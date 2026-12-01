@@ -9,10 +9,11 @@ import More from '@/components/More'
 import Paged from '@/components/Paged'
 import Fold from '@/components/Fold'
 import { SegRing } from '@/components/Viz'
-import { ts } from '@/components/Focus'
 import { STATE_HEX, STEP_STATUS } from '@/lib/next'
 import type { Item, SourceStat, ThreadDetail } from '@/lib/types'
 import '@/next.css'
+
+const ts = (i: Pick<Item, 'source_ts' | 'created'>) => Date.parse(i.source_ts ?? i.created ?? '') || 0
 
 const PR_LOOK = {
   MERGED: { Icon: GitMerge, color: 'var(--color-built)', label: 'merged' },

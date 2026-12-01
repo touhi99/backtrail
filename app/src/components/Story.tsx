@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { dayFmt, useApi } from '@/lib/api'
 import ItemActions from '@/components/ItemActions'
 import type { ClaimEdge, Item, SourceRaw, ThreadClaim, ThreadDetail } from '@/lib/types'
@@ -97,10 +97,6 @@ export function Thumb({ id, title, sub, href, about }: { id: number; title: stri
   return href ? <a href={href} target="_blank" rel="noreferrer" className={cls}>{body}</a> : <Link to={`/source/${id}`} className={cls}>{body}</Link>
 }
 
-function Mini({ n, label, color, children }: { n: ReactNode; label: string; color?: string; children?: ReactNode }) {
-  return <div className="flex items-center gap-2.5 rounded-2xl bg-white/[.035] px-3.5 py-2.5">{children}<div><div className="text-[22px] font-semibold leading-none tabular-nums" style={{ color }}>{n}</div><div className="mt-1 text-[12px] text-mut">{label}</div></div></div>
-}
-
 export function ProgressRing({ done, check, total, size = 40, color }: { done: number; check: number; total: number; size?: number; color: string }) {
   const r = size / 2 - 4, C = 2 * Math.PI * r, a = total ? done / total : 0, b = total ? (done + check) / total : 0
   return (
@@ -109,46 +105,6 @@ export function ProgressRing({ done, check, total, size = 40, color }: { done: n
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#facc15" strokeWidth={4} strokeLinecap="round" strokeDasharray={`${b * C} ${C}`} />
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${a * C} ${C}`} />
     </svg>
-  )
-}
-
-export function StoryHero({ s, state, color }: { s: Story; state: string; color: string }) {
-  const art = [...s.made].reverse().find((m) => m.kind === 'artifact' && m.n > 1)
-  const full = s.milestones.filter((m) => m.items.every((x) => DONE(x.state)))
-  const part = s.milestones.filter((m) => !full.includes(m) && m.done + m.check > 0)
-  const wins = s.events.filter((e) => !isYou(e.speaker) && /\b(merged|live|released|now run|works again|no longer|shipped|published)\b/i.test(e.t))
-  const why = [...s.events].reverse().find((e) => isYou(e.speaker) && e.type === 'rationale') ?? [...s.events].reverse().find((e) => /false|fail|drop|stop/i.test(e.t))
-  const ended = state === 'dropped' || state === 'parked'
-  const days = s.first && s.last ? (ts(s.last) - ts(s.first)) / DAY + 1 : 0
-  return (
-    <section className="nx-in mt-5 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-6 rounded-3xl border p-6 max-[1000px]:grid-cols-1" style={{ '--d': '60ms', borderColor: color + '40', background: `radial-gradient(120% 140% at 0% 0%, ${color}1c 0%, #141416 55%)` }}>
-      <div className="min-w-0">
-        <div className="rounded-2xl border p-4" style={{ borderColor: color + '38', background: color + '12' }}>
-          {ended && why ? <>
-            <div className="text-[12.5px] font-semibold" style={{ color }}>{state === 'dropped' ? 'Why it ended' : 'Why it is parked'}</div>
-            <div className="mt-1 text-[21px] font-semibold leading-snug" style={{ textWrap: 'balance' }}>{why.t}</div>
-            {why.q && <div className="mt-1.5 text-[13px] italic text-mut">“{wclip(why.q, 160)}”, {dayFmt(why.d)}</div>}
-          </> : <>
-            <div className="text-[12.5px] font-semibold" style={{ color }}>What exists now</div>
-            <ul className="mt-2 flex flex-col gap-2">
-              {full.map((m) => <li key={m.name} className="flex items-baseline gap-2.5 text-[15.5px] font-semibold"><Check size={15} style={{ color }} className="shrink-0 translate-y-0.5" />{m.name}<span className="ml-auto whitespace-nowrap text-[12.5px] font-normal text-mut">all {m.items.length} steps</span></li>)}
-              {part.map((m) => <li key={m.name} className="flex items-baseline gap-2.5 text-[15.5px] font-semibold"><Check size={15} style={{ color }} className="shrink-0 translate-y-0.5" />{m.name}<span className="ml-auto whitespace-nowrap text-[12.5px] font-normal text-mut">{m.done + m.check} of {m.items.length} steps</span></li>)}
-              {wins.slice(-3).map((e) => <li key={e.id} className="flex items-baseline gap-2.5 text-[15px] font-semibold"><Check size={15} style={{ color }} className="shrink-0 translate-y-0.5" />{e.t}<span className="ml-auto whitespace-nowrap text-[12.5px] font-normal text-mut">{dayFmt(e.d)}</span></li>)}
-              {!full.length && !part.length && !wins.length && <li className="text-[14px] text-mut">Nothing is recorded as finished yet.</li>}
-            </ul>
-          </>}
-        </div>
-        {s.openSteps.length > 0 && <a href="#steps" className="mt-3 block text-[13px] text-mut hover:text-ink">Next up: <span className="font-medium text-ink">{s.openSteps[0].title}</span>{s.openSteps.length > 1 ? `, and ${s.openSteps.length - 1} more open` : ''}</a>}
-        <div className="mt-4 grid grid-cols-4 gap-2.5 max-[700px]:grid-cols-2">
-          <Mini n={s.sessions.length} label={days ? `sessions in ${days} days` : 'sessions'} />
-          <Mini n={s.made.length} label="things made" color="#c084fc" />
-          {s.steps.length > 0 && <Mini n={<>{s.steps.filter((x) => DONE(x.state)).length}<span className="text-[13px] text-mut">/{s.steps.length}</span></>} label="steps done"><ProgressRing size={34} color={color} total={s.steps.length} done={s.steps.filter((x) => x.state === 'done').length} check={s.steps.filter((x) => x.state === 'looks_done').length} /></Mini>}
-          <Mini n={s.settled.length} label="decisions" color="#60a5fa" />
-        </div>
-      </div>
-      {art ? <Thumb id={art.id} title={art.t} sub={`latest thing made, ${dayFmt(art.d)}`} />
-        : <div className="grid place-items-center rounded-2xl border border-dashed border-line text-[13px] text-mut">No artifact was made for this thread.</div>}
-    </section>
   )
 }
 

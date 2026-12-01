@@ -1,0 +1,10 @@
+name: Feature
+description: Something Backtrail should record or show
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What is missing
+      description: The question about past sessions that Backtrail cannot answer today.
+    validations:
+      required: true

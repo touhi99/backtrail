@@ -127,7 +127,7 @@ pub fn apply(c: &Connection, v: &Value) -> anyhow::Result<String> {
     let yes = ids("corrections");
     let model = v["model"].as_str().context("no model")?;
     let now = crate::clock::now();
-    c.execute_batch("BEGIN")?;
+    c.execute_batch("BEGIN IMMEDIATE")?;
     for id in &turns {
         c.execute(
             "INSERT OR REPLACE INTO turn_tags(chunk_id, correction, model, ts) VALUES(?1,?2,?3,?4)",

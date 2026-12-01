@@ -1,9 +1,11 @@
+pub mod headless;
 mod parse;
 mod prs;
 
 use super::threads::SessionRules;
 use super::{Source, add_chunk, begin, finish, home_dir, mtime, slug};
 use crate::db::id64;
+use headless::{backfill_entry, retire_claims};
 use parse::{parse_pushes, parse_session};
 use prs::{backfill_prs, backfill_pushes, insert_prs, insert_pushes};
 use rusqlite::{Connection, params};
@@ -172,7 +174,8 @@ pub fn read_all(c: &Connection) -> (usize, usize) {
     }
     backfill_prs(c);
     backfill_pushes(c);
-    c.execute_batch("BEGIN").expect("write to database");
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
     for d in dirs.flatten() {
         let dn = d.file_name().to_string_lossy().to_string();
         let Some(proj) = project_of(&dn) else {
@@ -336,6 +339,8 @@ pub fn read_all(c: &Connection) -> (usize, usize) {
         }
     }
     c.execute_batch("COMMIT").expect("write to database");
+    backfill_entry(c);
+    retire_claims(c);
     (n, skipped)
 }
 

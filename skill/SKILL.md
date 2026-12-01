@@ -7,8 +7,8 @@ description: File decisions, steps and questions into the Backtrail store from r
 
 Backtrail indexes coding-agent sessions (Claude Code, Codex CLI, Gemini CLI, and any tool with a converter), notes
 and artifact snapshots. Claims are filed against threads and must
-cite an indexed source with a verbatim quote. The store is read through the `backtrail` binary
-(`target/release/backtrail` in the project folder). Never write status into notes.
+cite an indexed source with a verbatim quote. The store is read through the `backtrail` binary (also `bt`) on the
+PATH. Never write status into notes.
 
 ## Cheap path (default)
 

@@ -2,6 +2,7 @@
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
 TM="$DIR/../target/release/backtrail"
+[ -x "$TM" ] || TM="$DIR/../backtrail"
 MODEL="${BACKTRAIL_CORRECTIONS_MODEL:-haiku}"
 LABEL="$MODEL@2"
 export BACKTRAIL_COMPILE=1

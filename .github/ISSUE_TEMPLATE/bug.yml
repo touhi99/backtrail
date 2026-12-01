@@ -1,0 +1,29 @@
+name: Bug
+description: A wrong item, a missed decision, or a command that fails
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command or page, what it showed, and what was expected. For a wrong item, its id and the quoted line.
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Coding agent
+      options: [Claude Code, Codex CLI, Gemini CLI, Antigravity, Other]
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and Backtrail version
+      description: For example macOS 26.2, backtrail 0.2.0 (Homebrew)
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of bt status
+      render: text
