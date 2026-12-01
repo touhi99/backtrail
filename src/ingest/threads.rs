@@ -11,11 +11,21 @@ const UPSERT_THREAD: &str = "INSERT INTO threads(name,state,area,body,origin,cre
      ON CONFLICT(name) DO UPDATE SET area=?3";
 
 fn case_insensitive(pattern: &str) -> Regex {
-    Regex::new(&format!(
-        "(?i){}",
-        if pattern.is_empty() { "$^" } else { pattern }
-    ))
-    .expect("config regexes are checked when the config loads")
+    static COMPILED: std::sync::LazyLock<
+        std::sync::Mutex<std::collections::HashMap<String, Regex>>,
+    > = std::sync::LazyLock::new(Default::default);
+    COMPILED
+        .lock()
+        .expect("regex cache lock")
+        .entry(pattern.to_string())
+        .or_insert_with(|| {
+            Regex::new(&format!(
+                "(?i){}",
+                if pattern.is_empty() { "$^" } else { pattern }
+            ))
+            .expect("config regexes are checked when the config loads")
+        })
+        .clone()
 }
 
 pub fn seed(c: &Connection) {
@@ -116,7 +126,8 @@ pub fn assign_sessions(c: &Connection) {
         &[],
     );
     let ts = now();
-    c.execute_batch("BEGIN").expect("write to database");
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
     for s in sessions {
         let project = s["project"].as_str().unwrap_or("");
         let thread = match s["pinned"].as_str() {
@@ -139,10 +150,19 @@ pub fn assign_sessions(c: &Connection) {
                 ],
             )
             .expect("write to database");
+            crate::kg::entities::ensure(c, &thread, "project", &ts);
         }
         c.execute(
             "UPDATE sources SET thread=?2 WHERE id=?1",
             params![s["id"].as_i64(), thread],
+        )
+        .expect("write to database");
+    }
+    if cfg().threads.is_empty() {
+        c.execute(
+            "UPDATE threads SET state='moving' WHERE origin='seed' AND state='open' AND name IN
+             (SELECT thread FROM sources WHERE kind='session' AND last_ts >= date('now','-14 days'))",
+            [],
         )
         .expect("write to database");
     }

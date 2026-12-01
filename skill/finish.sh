@@ -2,6 +2,7 @@
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
 TM="$DIR/../target/release/backtrail"
+[ -x "$TM" ] || TM="$DIR/../backtrail"
 MODEL="${BACKTRAIL_FINISH_MODEL:-sonnet}"
 export BACKTRAIL_COMPILE=1
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"

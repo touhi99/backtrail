@@ -69,7 +69,12 @@ pub fn backup(c: &Connection) -> Option<String> {
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "db"))
+        .filter(|p| {
+            p.extension().is_some_and(|x| x == "db")
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.len() == name.len() && n.starts_with("backtrail-"))
+        })
         .collect();
     all.sort();
     while all.len() > 3 {

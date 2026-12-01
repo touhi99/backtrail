@@ -166,7 +166,8 @@ pub fn read_all(c: &Connection) -> (usize, usize) {
     let rules = SessionRules::load();
     let (mut n, mut skipped) = (0, 0);
     let mut seen = HashSet::new();
-    c.execute_batch("BEGIN").expect("write to database");
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
     for reader in &READERS {
         for p in (reader.files)() {
             let path = p.to_string_lossy().to_string();

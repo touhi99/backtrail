@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+target="${1:?usage: scripts/package TARGET BINARY OUT_DIR}"
+binary="${2:?usage: scripts/package TARGET BINARY OUT_DIR}"
+out="${3:?usage: scripts/package TARGET BINARY OUT_DIR}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+stage="$(mktemp -d)"
+cp "$binary" "$stage/backtrail"
+cp -R "$root/skill" "$stage/skill"
+mkdir -p "$out"
+tar -czf "$out/backtrail-$target.tar.gz" -C "$stage" backtrail skill
+rm -rf "$stage"
+echo "$out/backtrail-$target.tar.gz"

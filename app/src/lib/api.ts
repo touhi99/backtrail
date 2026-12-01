@@ -45,6 +45,3 @@ export const agoFmt = (t?: string | null) => {
   return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`
 }
 
-export const WHO: Record<string, string> = { owner: 'You', claude: 'Claude', suggested: 'Claude', compiled: 'Claude' }
-export const whoOrigin = (i: Pick<Item, 'origin'> | null | undefined) => (i?.origin === 'owner' ? 'You' : 'Claude')
-export const whoActor = (i: Pick<Item, 'origin' | 'by_actor'> | null | undefined) => WHO[i?.by_actor ?? ''] ?? whoOrigin(i)

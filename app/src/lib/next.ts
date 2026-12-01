@@ -21,20 +21,6 @@ export function useDetails(names: string[]) {
   return d
 }
 
-export const dayKey = (t?: string) => (t ?? '').slice(0, 10)
-
-export function dayCounts(detail: ThreadDetail | undefined, n: number, kind?: string): number[] {
-  const out: number[] = Array(n).fill(0)
-  const today = new Date(); today.setHours(12, 0, 0, 0)
-  for (const s of detail?.sources ?? []) {
-    if (kind && s.kind !== kind) continue
-    const k = dayKey(s.first_ts || s.last_ts)
-    if (!k) continue
-    const age = Math.round((today.getTime() - new Date(k + 'T12:00:00').getTime()) / 864e5)
-    if (age >= 0 && age < n) out[n - 1 - age]++
-  }
-  return out
-}
 
 export function nextStep(detail: ThreadDetail | undefined): string | null {
   const steps = (detail?.items ?? []).filter((i) => i.type === 'step' && i.state === 'open')

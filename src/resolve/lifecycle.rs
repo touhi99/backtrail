@@ -24,8 +24,9 @@ pub fn resolve(c: &Connection, id: &str, by: &str, reason: &str) -> anyhow::Resu
     let ts = now();
     if kind == "question" {
         c.execute(
-            "UPDATE claims SET state='answered', answer=?2, superseded_by=?3, updated=?4 WHERE id=?1",
-            params![id, reason, by, ts],
+            "UPDATE claims SET state='answered', answer=(SELECT CASE WHEN type='question' THEN ifnull(answer,title) ELSE title END FROM claims WHERE id=?2),
+               superseded_by=?2, updated=?3 WHERE id=?1",
+            params![id, by, ts],
         )
         ?;
     } else {

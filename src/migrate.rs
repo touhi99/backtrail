@@ -33,7 +33,7 @@ fn backup(c: &Connection, dir: &Path, name: &str) -> anyhow::Result<()> {
 }
 
 fn transaction<T>(c: &Connection, body: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
-    sql(c, "BEGIN")?;
+    sql(c, "BEGIN IMMEDIATE")?;
     match body() {
         Ok(v) => sql(c, "COMMIT").map(|()| v),
         Err(e) => {
@@ -62,6 +62,7 @@ pub fn run(c: &Connection, dir: &Path) -> anyhow::Result<()> {
     add_column(c, "turn_tags", "kind TEXT")?;
     add_column(c, "sources", "prs_read INTEGER NOT NULL DEFAULT 0")?;
     add_column(c, "sources", "pushes_read INTEGER NOT NULL DEFAULT 0")?;
+    add_column(c, "sources", "entry TEXT")?;
     sql(c, "CREATE INDEX IF NOT EXISTS chunks_hash ON chunks(hash)")?;
     if old_layout {
         unify(c)?;
@@ -71,6 +72,36 @@ pub fn run(c: &Connection, dir: &Path) -> anyhow::Result<()> {
     }
     if count(c, "PRAGMA user_version", &[]) < 2 {
         version_2(c, dir)?;
+    }
+    if count(c, "PRAGMA user_version", &[]) < 3 {
+        version_3(c, dir)?;
+    }
+    Ok(())
+}
+
+fn version_3(c: &Connection, dir: &Path) -> anyhow::Result<()> {
+    if count(c, "SELECT COUNT(*) FROM sources", &[]) > 0 {
+        backup(c, dir, "backtrail.pre-v3.db")?;
+    }
+    let n = transaction(c, || {
+        let n = c.execute(
+            "UPDATE claims SET answer=(SELECT CASE WHEN b.type='question' THEN ifnull(b.answer,b.title) ELSE b.title END
+                    FROM claims b WHERE b.id=claims.superseded_by)
+             WHERE type='question' AND state='answered'
+               AND superseded_by IN (SELECT id FROM claims)",
+            [],
+        )?;
+        sql(c, "PRAGMA user_version=3")?;
+        Ok(n)
+    })?;
+    if n > 0 {
+        logw(
+            c,
+            "migrate",
+            "v3",
+            "claims",
+            &format!("{n} answered questions show the deciding item's title"),
+        );
     }
     Ok(())
 }

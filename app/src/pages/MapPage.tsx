@@ -154,6 +154,7 @@ function Panel({ f, sel, close, reload, pick }: { f: Focus; sel: Sel; close: () 
       <div className="mt-4 flex flex-wrap gap-2">
         {it.type === 'step' && it.state !== 'done' && <button className="btn sm primary" onClick={async () => { await post('/api/tick', { id: it.id }); reload() }}>Mark done</button>}
         {it.type === 'step' && (it.state === 'open' || it.state === 'doing') && <button className="btn sm" onClick={async () => { await post('/api/doing', { id: it.id }); reload() }}>{it.state === 'doing' ? 'Stop' : 'Start'}</button>}
+        {it.type === 'step' && it.state === 'looks_done' && <button className="btn sm" onClick={async () => { await post('/api/notyet', { id: it.id }); reload() }}>Not yet</button>}
         {it.state === 'proposed' && <><button className="btn sm primary" onClick={async () => { await post('/api/review', { id: it.id, accept: true }); reload() }}>Accept</button><button className="btn sm" onClick={async () => { const reason = prompt('Why reject?') ?? ''; await post('/api/review', { id: it.id, accept: false, reason }); reload() }}>Reject</button></>}
       </div>
       {it.type === 'question' && it.state === 'open' && <form className="mt-4 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const r = await post<Done>('/api/answer', { id: it.id, text: ans }); if (r.ok) { setAns(''); reload() } }}><input className="input" maxLength={320} placeholder="Your answer" value={ans} onChange={(e) => setAns(e.target.value)} /><button className="btn primary">Answer</button></form>}

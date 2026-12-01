@@ -2,6 +2,7 @@
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
 TM="$DIR/../target/release/backtrail"
+[ -x "$TM" ] || TM="$DIR/../backtrail"
 MODEL="${BACKTRAIL_RESOLVE_MODEL:-sonnet}"
 export BACKTRAIL_COMPILE=1
 LIMIT=20; IDS=(); DRY=; REV=

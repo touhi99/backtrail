@@ -295,18 +295,23 @@ fn handle(c: &Connection, rq: &mut Request) -> Reply {
 fn background_scan() {
     let mut warned = false;
     loop {
-        let c = db::open();
-        crate::ingest::rescan(&c);
-        crate::resolve::expire(&c);
-        match crate::embed::run(&c, crate::config::cfg().embeddings.batch_cap) {
-            Err(e) if !warned => {
-                warned = true;
-                eprintln!("embed: {e} (further errors are not printed)");
+        let pass = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let c = db::open();
+            crate::ingest::rescan(&c);
+            crate::resolve::expire(&c);
+            match crate::embed::run(&c, crate::config::cfg().embeddings.batch_cap) {
+                Err(e) if !warned => {
+                    warned = true;
+                    eprintln!("embed: {e} (further errors are not printed)");
+                }
+                Ok(_) => warned = false,
+                Err(_) => {}
             }
-            Ok(_) => warned = false,
-            Err(_) => {}
+            start_sweep(&c);
+        }));
+        if pass.is_err() {
+            eprintln!("background scan failed; retrying in 5 minutes");
         }
-        start_sweep(&c);
         std::thread::sleep(Duration::from_secs(300));
     }
 }

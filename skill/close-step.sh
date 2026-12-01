@@ -2,6 +2,7 @@
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
 TM="$DIR/../target/release/backtrail"
+[ -x "$TM" ] || TM="$DIR/../backtrail"
 VMODEL="${BACKTRAIL_VERIFY_MODEL:-opus}"
 id="$1"; src="$2"; quote="$3"; dry="${4:-}"
 first="$("$TM" finish "$id" --source "$src" --quote "$quote" --verified --dry 2>&1)" || { echo "rejected: $first"; exit 0; }

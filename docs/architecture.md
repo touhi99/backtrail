@@ -33,7 +33,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | graph claim | A `state` (how something is), `rationale` (why a decision was made) or `relation` (between two threads) claim |
 | entity | A project, tool, model or topic that claims are about |
 | proposed, settled | A model files claims as proposed; the user settles a decision by stating it, accepting it in an app or writing it in a note |
-| keep rule | Settles a proposed decision, state or rationale claim automatically when the user typed it in a session, unless its title shares three or more words with an earlier claim of the same type in the same thread; then it is held for review |
+| keep rule | Settles a proposed decision, state or rationale claim automatically when the user typed it in a session, unless it cites the same quote as an earlier claim of the same type in the same thread, or its title shares three or more words with one; then it is held for review |
 | extraction | A model reading a session and proposing claims |
 | resolve | A model linking a new claim to earlier ones: a repeat, an answer to an open question, or a decision it reverses |
 | sweep | The background job that runs extraction, resolve, the GitHub check and step closing |
@@ -82,7 +82,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 - `claims` holds every stored claim in one table: decisions, steps, questions and turns (the work items), plus
   `state`, `rationale` and `relation:<kind>` claims. A claim names its thread, cites one chunk and a quote, and carries
   a `state` (`proposed`, `settled`, `rejected`, `superseded`; `open`, `doing`, `looks_done`, `done`, `parked` for steps;
-  `open`, `answered` for questions). The `fact` view is the graph's subset: decisions, state, rationale and relations,
+  `open`, `answered` for questions). A question the resolver answers takes the deciding item's title as its answer, and the resolver's reason stays in `log`. The `fact` view is the graph's subset: decisions, state, rationale and relations,
   with their entity names; steps, questions and turns are not in it. The columns `text` and `status` are read-only names
   for `title` and `state` that the graph queries use. A relation between projects is a claim about two entities; a
   replaced item points at its replacement in `superseded_by`. `review` is `auto` for a claim the keep rule kept and
@@ -123,7 +123,7 @@ Hooks, for each connected agent (events per agent: `harnesses.md`, "Support by t
   unchecked. The sweep holds `<data dir>/sweep.lock`, so only one runs at a time, and drains the queues: extraction
   (`skill/extract.sh`, one small-model call per session), resolution and reverse checks (`skill/resolve.sh`), `bt prs`,
   then `finish.sh --limit 15`. It logs to `<data dir>/logs/sweep.log`. `BACKTRAIL_COMPILE_ON_END=0` skips it.
-- Session states (`coverage.rs`): `excluded` (no user turn, Backtrail's own call or a probe prompt, duplicate id, or skipped by
+- Session states (`coverage.rs`): `excluded` (no user turn, Backtrail's own call or a probe prompt, a headless `claude -p` run with at most two user turns, duplicate id, or skipped by
   hand), `complete` (read, and no user turn newer than the read), `running` (file written in the last 30 minutes and
   no end mark), `unread`, `behind` (user turns after the last read; only those turns are sent), and `failed` (5
   failed attempts since the last read; the last error is shown). Unread and behind sessions are queued, including

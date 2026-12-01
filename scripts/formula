@@ -1,0 +1,62 @@
+#!/bin/bash
+set -euo pipefail
+version="${1:?usage: scripts/formula VERSION ARCHIVE_DIR [BASE_URL]}"
+dir="${2:?usage: scripts/formula VERSION ARCHIVE_DIR [BASE_URL]}"
+base="${3:-https://github.com/touhi99/backtrail/releases/download/v$version}"
+
+block() {
+  local file="backtrail-$1.tar.gz"
+  [ -f "$dir/$file" ] || return 0
+  local sum
+  sum=$(shasum -a 256 "$dir/$file" | cut -d' ' -f1)
+  printf '    %s do\n      url "%s/%s"\n      sha256 "%s"\n    end\n' "$2" "$base" "$file" "$sum"
+}
+
+cat <<RUBY
+class Backtrail < Formula
+  desc "Decisions, steps and questions from coding-agent sessions, each with its source"
+  homepage "https://github.com/touhi99/backtrail"
+  version "$version"
+  license "MIT"
+
+  on_macos do
+$(block aarch64-apple-darwin on_arm)
+$(block x86_64-apple-darwin on_intel)
+  end
+
+  on_linux do
+$(block x86_64-unknown-linux-gnu on_intel)
+  end
+
+  depends_on "gh"
+  uses_from_macos "python"
+
+  def install
+    libexec.install "backtrail", "skill"
+    bin.install_symlink libexec/"backtrail"
+    bin.install_symlink libexec/"backtrail" => "bt"
+  end
+
+  service do
+    run [opt_libexec/"backtrail", "serve"]
+    keep_alive true
+    log_path var/"log/backtrail.log"
+    error_log_path var/"log/backtrail.log"
+  end
+
+  def caveats
+    <<~EOS
+      Backtrail needs Ollama (the formula or the Ollama app) for embeddings.
+      Pull the embedding model, connect a coding agent and start the server:
+        ollama pull embeddinggemma-2:270m
+        bt hooks install --harness claude
+        brew services start backtrail
+        bt build
+    EOS
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/backtrail --version")
+  end
+end
+RUBY

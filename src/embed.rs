@@ -21,7 +21,7 @@ fn fill_hashes(c: &Connection) {
     if todo.is_empty() {
         return;
     }
-    c.execute_batch("BEGIN").ok();
+    c.execute_batch("BEGIN IMMEDIATE").ok();
     for (id, t) in todo {
         c.execute(
             "UPDATE chunks SET hash=?2 WHERE id=?1",
@@ -168,7 +168,7 @@ pub fn run(c: &Connection, limit: usize) -> anyhow::Result<(usize, i64)> {
     for group in todo.chunks(BATCH) {
         let texts: Vec<String> = group.iter().map(|g| g.1.clone()).collect();
         let vs = call(&texts, &e.document_prefix, 120)?;
-        c.execute_batch("BEGIN").ok();
+        c.execute_batch("BEGIN IMMEDIATE").ok();
         for ((h, _), v) in group.iter().zip(vs) {
             c.execute(
                 "INSERT OR REPLACE INTO vec(hash,model,v) VALUES(?1,?2,?3)",

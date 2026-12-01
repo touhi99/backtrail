@@ -20,16 +20,37 @@ pub fn read_repos(c: &Connection) -> (usize, usize) {
         return (0, 0);
     }
     let (mut n, mut skipped) = (0, 0);
-    for (rel, th) in &cfg().repos {
-        let dir = workspace.join(rel);
-        if !dir.join(".git").exists() {
-            continue;
-        }
-        let log = git(&dir, &["log", "-n", "400", "--format=%h|%aI|%s"]);
+    let read: Vec<_> = std::thread::scope(|scope| {
+        cfg()
+            .repos
+            .iter()
+            .map(|(rel, th)| (rel, th, workspace.join(rel)))
+            .filter(|(_, _, dir)| dir.join(".git").exists())
+            .map(|(rel, th, dir)| {
+                scope.spawn(move || {
+                    let log = git(&dir, &["log", "-n", "400", "--format=%h|%aI|%s"]);
+                    let st = if log.is_empty() {
+                        String::new()
+                    } else {
+                        git(
+                            &dir,
+                            &["--no-optional-locks", "status", "--porcelain=v1", "-b"],
+                        )
+                    };
+                    (rel, th, dir, log, st)
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|h| h.join().expect("git reader thread"))
+            .collect()
+    });
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
+    for (rel, th, dir, log, st) in read {
         if log.is_empty() {
             continue;
         }
-        let st = git(&dir, &["status", "--porcelain=v1", "-b"]);
         let source = Source {
             source_ref: &format!("git:{rel}"),
             kind: "commit",
@@ -84,5 +105,6 @@ pub fn read_repos(c: &Connection) -> (usize, usize) {
         finish(c, sid, &first, &last);
         n += 1;
     }
+    c.execute_batch("COMMIT").expect("write to database");
     (n, skipped)
 }

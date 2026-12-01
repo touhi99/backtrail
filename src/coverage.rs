@@ -1,4 +1,5 @@
 use crate::db::{count, rows, s};
+use crate::ingest::sessions::headless::{HEADLESS_ENTRY, HEADLESS_MAX_TURNS};
 use rusqlite::Connection;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -56,6 +57,7 @@ pub fn sessions(c: &Connection) -> Vec<Session> {
                 ifnull(s.last_ts,'') AS last_ts, ifnull(s.mtime,0) AS mtime,
                 (SELECT COUNT(*) FROM chunks WHERE source_id=s.id AND role='user') AS owner_turns,
                 EXISTS (SELECT 1 FROM chunks k WHERE k.source_id=s.id AND k.seq=0 AND (k.text LIKE 'BACKTRAIL-%' OR k.text LIKE 'Reply with%' OR k.text LIKE 'Read the file%' OR k.text LIKE 'Write a %')) AS internal,
+                (ifnull(s.entry,'')=?1 AND (SELECT COUNT(DISTINCT ts) FROM chunks WHERE source_id=s.id AND role='user')<=?2) AS headless,
                 (s.ref NOT LIKE 'session:%-%' AND EXISTS (SELECT 1 FROM sources t WHERE t.kind='session' AND t.path=s.path AND t.id!=s.id)) AS duplicate,
                 EXISTS (SELECT 1 FROM source_review r WHERE r.source_id=s.id) AS skipped,
                 ifnull((SELECT max(ts) FROM log l WHERE l.target=s.ref AND l.action IN {READ}),'') AS read_at,
@@ -63,7 +65,7 @@ pub fn sessions(c: &Connection) -> Vec<Session> {
          FROM sources s WHERE s.kind='session' ORDER BY s.last_ts DESC"
     );
     let now = now_secs();
-    rows(c, &sql, &[])
+    rows(c, &sql, &[&HEADLESS_ENTRY, &HEADLESS_MAX_TURNS])
         .iter()
         .map(|r| {
             let source = s(r, "ref").to_string();
@@ -88,6 +90,8 @@ pub fn sessions(c: &Connection) -> Vec<Session> {
             let idle = now - r["mtime"].as_i64().unwrap_or(0) >= IDLE_SECS;
             let (state, detail) = if r["owner_turns"].as_i64().unwrap_or(0) == 0 {
                 (State::Excluded, "no owner turn".to_string())
+            } else if flag("headless") {
+                (State::Excluded, "headless claude -p run".to_string())
             } else if flag("internal") {
                 (State::Excluded, "Backtrail's own call or a probe prompt".to_string())
             } else if flag("duplicate") {

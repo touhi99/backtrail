@@ -2,6 +2,7 @@
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
 TM="$DIR/../target/release/backtrail"
+[ -x "$TM" ] || TM="$DIR/../backtrail"
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 [ "${BACKTRAIL_COMPILE_ON_END:-1}" = "0" ] && exit 0
 HOME_DIR="$("$TM" home)" || exit 1
@@ -41,6 +42,7 @@ mkdir -p "$HOME_DIR/logs"
   done
   "$TM" prs >/dev/null 2>&1
   "$DIR/finish.sh" --limit 15
+  "$DIR/howto.sh" --limit 15
   "$DIR/corrections.sh" --batches 3
   "$TM" ingest >/dev/null 2>&1
   "$TM" status | head -1

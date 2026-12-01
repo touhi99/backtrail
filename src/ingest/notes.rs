@@ -53,7 +53,8 @@ fn read_markdown(c: &Connection) -> (usize, usize) {
         walk(dir, &mut files, "md");
     }
     let (mut read, mut unchanged) = (0, 0);
-    c.execute_batch("BEGIN").expect("write to database");
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
     for p in files {
         let rel = match memory_dirs.iter().find(|(dir, _)| p.starts_with(dir)) {
             Some((dir, label)) => format!(
@@ -123,7 +124,8 @@ pub fn read_artifacts(c: &Connection) -> (usize, usize) {
         return (0, 0);
     };
     let (mut read, mut unchanged) = (0, 0);
-    c.execute_batch("BEGIN").expect("write to database");
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
     for e in entries.flatten() {
         let artifact_id = e.file_name().to_string_lossy().to_string();
         let p = e.path().join("index.html");
@@ -184,7 +186,8 @@ fn read_screens(c: &Connection) -> (usize, usize) {
     let mut files = vec![];
     walk(&workspace.join(&cfg().screens_dir), &mut files, "html");
     let (mut read, mut unchanged) = (0, 0);
-    c.execute_batch("BEGIN").expect("write to database");
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
     for p in files {
         let Ok(raw) = std::fs::read_to_string(&p) else {
             continue;

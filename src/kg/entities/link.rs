@@ -1,62 +1,91 @@
 use crate::db::norm;
 use crate::kg::has_word;
+use aho_corasick::AhoCorasick;
 use rusqlite::{Connection, params};
 
-pub fn link_claim(c: &Connection, id: &str, thread: &str, hay: &str) -> usize {
-    let ents: Vec<(String, String, Vec<String>)> = {
+struct Entities {
+    names: Vec<(String, String)>,
+    aliases: Vec<(String, String)>,
+    finder: AhoCorasick,
+}
+
+impl Entities {
+    fn load(c: &Connection) -> Self {
         let mut st = c
             .prepare("SELECT e.id, e.name, ( SELECT group_concat(alias, char(31)) FROM entity_aliases a WHERE a.entity_id=e.id ) FROM entities e")
             .expect("prepare query");
-        st.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, Option<String>>(2)?.unwrap_or_default(),
-            ))
-        })
-        .expect("run query")
-        .map(|row| row.expect("decode query row"))
-        .map(|(i, n, a)| (i, n, a.split('\u{1f}').map(String::from).collect()))
-        .collect()
-    };
-    let hay = norm(hay);
-    let mut pairs: Vec<(&str, &str)> = ents
-        .iter()
-        .flat_map(|(eid, _, al)| {
-            al.iter()
-                .filter(|a| !a.is_empty())
-                .map(move |a| (a.as_str(), eid.as_str()))
-        })
-        .collect();
-    pairs.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.0.cmp(b.0)));
-    let mut masked = hay;
-    let mut by_alias: std::collections::HashSet<&str> = std::collections::HashSet::default();
-    let mut i = 0;
-    while i < pairs.len() {
-        let alias = pairs[i].0;
-        let hit = has_word(&masked, alias);
-        while i < pairs.len() && pairs[i].0 == alias {
-            if hit {
-                by_alias.insert(pairs[i].1);
+        let rows: Vec<(String, String, String)> = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                ))
+            })
+            .expect("run query")
+            .map(|row| row.expect("decode query row"))
+            .collect();
+        let mut aliases: Vec<(String, String)> = rows
+            .iter()
+            .flat_map(|(eid, _, al)| {
+                al.split('\u{1f}')
+                    .filter(|a| !a.is_empty())
+                    .map(move |a| (a.to_string(), eid.clone()))
+            })
+            .collect();
+        aliases.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.0.cmp(&b.0)));
+        let names = rows
+            .into_iter()
+            .map(|(eid, name, _)| (eid, norm(&name)))
+            .collect();
+        let finder = AhoCorasick::new(aliases.iter().map(|a| &a.0)).expect("alias matcher builds");
+        Self {
+            names,
+            aliases,
+            finder,
+        }
+    }
+
+    fn link(&self, c: &Connection, id: &str, thread: &str, hay: &str) -> usize {
+        let mut masked = norm(hay);
+        let mut present = vec![false; self.aliases.len()];
+        for m in self.finder.find_overlapping_iter(&masked) {
+            present[m.pattern().as_usize()] = true;
+        }
+        let mut by_alias: std::collections::HashSet<&str> = std::collections::HashSet::default();
+        let pairs = &self.aliases;
+        let mut i = 0;
+        while i < pairs.len() {
+            let alias = pairs[i].0.as_str();
+            let end = i + pairs[i..].iter().take_while(|p| p.0 == alias).count();
+            let hit = present[i..end].contains(&true) && has_word(&masked, alias);
+            while i < end {
+                if hit {
+                    by_alias.insert(pairs[i].1.as_str());
+                }
+                i += 1;
             }
-            i += 1;
+            if hit {
+                masked = mask_word(&masked, alias);
+            }
         }
-        if hit {
-            masked = mask_word(&masked, alias);
+        let thread = norm(thread);
+        let mut insert = c
+            .prepare_cached("INSERT OR IGNORE INTO claim_about(claim_id,entity_id,role) VALUES(?1,?2,'subject')")
+            .expect("prepare query");
+        let mut n = 0;
+        for (eid, name) in &self.names {
+            if *name == thread || by_alias.contains(eid.as_str()) {
+                insert.execute(params![id, eid]).expect("write to database");
+                n += 1;
+            }
         }
+        n
     }
-    let mut n = 0;
-    for (eid, name, _) in &ents {
-        if norm(name) == norm(thread) || by_alias.contains(eid.as_str()) {
-            c.execute(
-                "INSERT OR IGNORE INTO claim_about(claim_id,entity_id,role) VALUES(?1,?2,'subject')",
-                params![id, eid],
-            )
-            .expect("write to database");
-            n += 1;
-        }
-    }
-    n
+}
+
+pub fn link_claim(c: &Connection, id: &str, thread: &str, hay: &str) -> usize {
+    Entities::load(c).link(c, id, thread, hay)
 }
 
 fn mask_word(text: &str, word: &str) -> String {
@@ -92,7 +121,17 @@ pub fn relink_all(c: &Connection) -> usize {
         .expect("run query")
         .map(|row| row.expect("decode query row"))
         .collect();
-    rows.iter()
-        .map(|(id, th, hay)| link_claim(c, id, th, hay))
-        .sum()
+    let ents = Entities::load(c);
+    let tx = c.is_autocommit().then(|| {
+        rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)
+            .expect("begin transaction")
+    });
+    let n = rows
+        .iter()
+        .map(|(id, th, hay)| ents.link(c, id, th, hay))
+        .sum();
+    if let Some(tx) = tx {
+        tx.commit().expect("commit transaction");
+    }
+    n
 }

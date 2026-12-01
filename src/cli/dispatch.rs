@@ -70,6 +70,10 @@ pub(super) fn run() {
     exit_quietly_on_closed_stdout();
     let a = Args(std::env::args().skip(1).collect());
     let cmd = a.0.first().map_or("help", String::as_str);
+    if cmd == "--version" || cmd == "-V" {
+        println!("backtrail {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     if cmd == "hooks" {
         return hooks::run(&a.0);
     }

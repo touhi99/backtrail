@@ -16,7 +16,7 @@ pub fn keep(c: &Connection, id: &str) -> bool {
     let fact = rows(
         c,
         "SELECT c.type, ifnull(c.thread,'') AS thread, c.title, c.speaker, c.stated, ifnull(c.asserted_at,'') AS said,
-                c.stale, k.role, k.text
+                c.stale, ifnull(c.quote,'') AS quote, k.role, k.text
          FROM claims c LEFT JOIN chunks k ON k.id=c.chunk_id
          WHERE c.id=?1 AND c.state='proposed'",
         &[&id],
@@ -34,14 +34,17 @@ pub fn keep(c: &Connection, id: &str) -> bool {
     let mine = content_words(get("title"));
     let earlier = rows(
         c,
-        "SELECT id, title FROM claims
+        "SELECT id, title, ifnull(quote,'') AS quote FROM claims
          WHERE type=?1 AND ifnull(thread,'')=?2 AND id!=?3 AND state!='rejected' AND ifnull(asserted_at,'')<=?4",
         &[&get("type"), &get("thread"), &id, &get("said")],
     );
+    let quote = get("quote").trim();
     let repeat = earlier.iter().find(|e| {
-        mine.intersection(&content_words(e["title"].as_str().unwrap_or("")))
-            .count()
-            >= 3
+        (!quote.is_empty() && e["quote"].as_str().unwrap_or("").trim() == quote)
+            || mine
+                .intersection(&content_words(e["title"].as_str().unwrap_or("")))
+                .count()
+                >= 3
     });
     if let Some(e) = repeat {
         let why = format!(

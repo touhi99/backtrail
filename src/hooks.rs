@@ -317,9 +317,26 @@ fn link_skill(h: Harness, skill: &Path, action: &str) {
     }
 }
 
+fn outside_cellar(path: PathBuf) -> PathBuf {
+    let parts: Vec<_> = path.components().collect();
+    if let Some(i) = parts.iter().position(|c| c.as_os_str() == "Cellar")
+        && let (Some(name), Some(rest)) = (parts.get(i + 1), parts.get(i + 3..))
+    {
+        let mut opt: PathBuf = parts[..i].iter().collect();
+        opt.push("opt");
+        opt.push(name);
+        opt.extend(rest);
+        if opt.exists() {
+            return opt;
+        }
+    }
+    path
+}
+
 fn paths() -> anyhow::Result<(PathBuf, PathBuf, PathBuf)> {
     let exe = std::env::current_exe()
         .and_then(|p| p.canonicalize())
+        .map(outside_cellar)
         .map_err(|e| anyhow::anyhow!("cannot find this program: {e}"))?;
     let skill = exe
         .ancestors()

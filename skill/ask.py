@@ -10,6 +10,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BIN = HERE.parent / "target" / "release" / "backtrail"
+if not BIN.exists():
+    BIN = HERE.parent / "backtrail"
 MARK = "BACKTRAIL-CALL\n"
 CLIS = {"claude": "claude", "gemini": "gemini", "codex": "codex", "antigravity": "agy"}
 

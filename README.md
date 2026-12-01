@@ -38,34 +38,42 @@ Detail: [`docs/architecture.md`](docs/architecture.md). Per-agent setup: [`docs/
 
 ## Requirements
 
-- Rust 1.88+ and Node.js 22+ to build.
-- A coding agent CLI for the model that reads sessions: `claude`, `gemini` or `codex`
-- gh
+- A coding agent CLI for the model that reads sessions: `claude`, `gemini`, `codex` or `agy`
 - Ollama with `embeddinggemma-2:270m`, embeddings for semantic search
-- Swift, for the Mac app
+- gh
 
 ## Install
+
+```
+brew tap touhi99/backtrail https://github.com/touhi99/backtrail
+brew install touhi99/backtrail/backtrail
+ollama pull embeddinggemma-2:270m
+bt hooks install --harness claude
+brew services start backtrail
+bt build
+```
+
+From source, with Rust 1.89+, Node.js 22+ and Swift for the Mac app:
 
 ```
 ./install.sh
 bt build
 ```
 
-`install.sh` asks which agents to connect, adds Backtrail's hooks and skill to each, and on macOS installs a LaunchAgent that runs the server and builds the Mac app. Elsewhere, run `bt serve`. More:
+`install.sh` asks which agents to connect, adds Backtrail's hooks and skill to each, and on macOS installs a LaunchAgent that runs the server and builds the Mac app. More:
 [`docs/reference.md`](docs/reference.md).
 
-Claude Code can use the plugin instead:
+Claude Code can use the plugin in place of `bt hooks install`:
 
 ```
-BT_HOOKS=0 ./install.sh
 /plugin install backtrail --marketplace touhi99/backtrail
 ```
 
 ## Usage
 
-- Web app at `http://127.0.0.1:8799`, Mac app at `mac/Backtrail.app`.
-- `bt build` indexes all sessions and notes. The server then has the model read them in the background, and the brief
-  fills as it does.
+- Web app at `http://127.0.0.1:8799`. A source build also has a Mac app at `mac/Backtrail.app`.
+- `bt build` indexes all sessions and notes. The server then has the model read them in the background, one small-model
+  call per session plus one for each item that may reverse or finish an earlier one, and the brief fills as it does.
 - `bt search <words>` searches with sources. `bt brief` prints what was decided and what is next.
 - `bt hooks install --harness <agent>` connects another agent. `bt agent <agent>` changes which CLI reads sessions.
 

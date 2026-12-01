@@ -34,7 +34,7 @@ if [ -n "$gap" ]; then
 fi
 
 step "shell syntax"
-for f in install.sh mac/build.sh skill/*.sh scripts/check; do bash -n "$f"; done
+for f in install.sh mac/build.sh skill/*.sh hooks/*.sh scripts/check scripts/package scripts/formula; do bash -n "$f"; done
 
 slop="${SLOP_CHECK:-$HOME/.claude/hooks/slop_check.py}"
 if [ -f "$slop" ]; then
