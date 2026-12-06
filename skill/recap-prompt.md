@@ -26,4 +26,5 @@ Rules:
 - next: prefer open steps; a proposed step is fine when it plainly continues the latest work. Leave out proposed steps that look stale or already done in FINISHED STEPS.
 - rules: up to 5 decisions in force that would change what someone builds next. Skip settled trivia and one-off choices.
 - elsewhere: items whose subject is clearly a different project in OTHER THREADS (for example photo sync filed under a Mac app thread). When unsure, leave the item out.
+- Never put an item id or code formatting in prose fields; ids go only in next, steps, decisions, turn, rules and elsewhere.
 - An id must appear in the packet exactly. Empty strings and empty lists are correct when the packet does not support a field.

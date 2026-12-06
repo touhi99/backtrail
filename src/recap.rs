@@ -8,8 +8,16 @@ use std::fmt::Write as _;
 
 const STATUSES: [&str; 4] = ["active", "paused", "done", "dropped"];
 
+fn ids_out(text: &str) -> String {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE
+        .get_or_init(|| regex::Regex::new(r"\s*\(?\b[sd]-[0-9a-f]{8,}\b\)?").expect("id pattern"));
+    re.replace_all(&text.replace('`', ""), "").to_string()
+}
+
 fn clip(text: &str, max: usize) -> String {
-    let t = text.trim();
+    let clean = ids_out(text);
+    let t = clean.trim();
     if t.chars().count() <= max {
         return t.to_string();
     }

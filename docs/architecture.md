@@ -280,13 +280,16 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   branch; with no common ancestor, the commit lookup tells "no longer on main" from "not on GitHub". On-main results
   are checked again after a week, since history can be rewritten. A push whose output lost its `To` line is skipped.
 - `resolve.sh` uses a larger model than extraction, because a small model left real matches unresolved.
-- `recap.rs`: a project page opens on a written recap (headline, what it is, where it stands, why it stopped, how to
-  pick it up) because a "N days ago" line with a session title tells nothing after months away. The same call groups
-  the thread's steps and decisions into 3 to 6 parts with a goal each, so a step count says what it builds toward,
-  and names items filed under the wrong thread. Extraction files one session at a time and cannot see a whole thread,
-  so the recap is its own call. A recap is rewritten only when its fingerprint (source count, settled decision
-  count, last activity) changes. Ticking, keeping or skipping a step leaves it alone, so reviewing suggestions does
-  not queue a paid rewrite; keeping or moving a decision does, because decisions shape the recap. It uses sonnet: a full run over 31 threads cost $0.01 to $0.08 per thread.
+- `recap.rs`: a project page opens on the project's story from its first session to now, because a "N days ago" line
+  with a session title tells nothing after months away. One call per thread writes a headline (what it is and how far
+  it got), 2 to 6 dated chapters with a result and the decision that set each one's direction, where it stands, why it
+  stopped and how to pick it up. The packet holds every session, so chapters span the whole project; ranges come from
+  session dates, because step dates are filing dates. Stored chapters go back into the next packet so titles and ranges
+  stay put between rewrites. The same call groups steps and decisions into parts and names items filed under the wrong
+  thread. Extraction files one session at a time and cannot see a whole thread, so the recap is its own call. A recap is
+  rewritten only when its fingerprint (source count, settled decision count, last activity) changes. Ticking, keeping
+  or skipping a step leaves it alone, so reviewing suggestions does not queue a paid rewrite; keeping or moving a
+  decision does, because decisions shape the recap. It uses sonnet at $0.01 to $0.08 per thread.
 - `resolve/candidates.rs`: word stems are the first five letters, so "removed" and "remove" match; a shared word counts for more
   when few items use it. Reversal candidates add the most specific shared entities, because word overlap misses a
   reversal in other words and a broad entity has hundreds of claims.
