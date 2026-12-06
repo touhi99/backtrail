@@ -95,12 +95,11 @@ function Network({ tabs }: { tabs: React.ReactNode }) {
 
   return (
     <div className="nx-gmap">
-      <MentionsMap nodes={nodes} edges={g?.edges ?? []} sel={sel} setSel={(id) => { setSel(id); if (id) setTab('claims') }} wide={!open} />
-
-      <div className="absolute left-5 top-5 flex max-w-[calc(100%-420px)] flex-col gap-2.5 max-[900px]:max-w-[calc(100%-100px)]">
+      <div className="flex max-w-[calc(100%-400px)] shrink-0 flex-col gap-2.5 p-5 pb-2 max-[900px]:max-w-[calc(100%-60px)]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="nx-title">Explore</h1>{tabs}</div>
         <div className="rounded-2xl border border-line2 bg-panel/80 p-4 backdrop-blur-md"><Guide compact head={guideHead} asks={asks} /></div>
       </div>
+      <MentionsMap nodes={nodes} edges={g?.edges ?? []} sel={sel} setSel={(id) => { setSel(id); if (id) setTab('claims') }} wide={!open} />
 
       <button title={open ? 'Hide panel' : 'Show panel'} onClick={() => setOpen((v) => !v)} className="absolute right-5 top-5 z-10 inline-flex h-8 items-center gap-2 rounded-lg border border-line2 bg-raised/90 px-2.5 text-fine font-medium text-soft transition hover:bg-white/[.06]" style={{ display: open ? 'none' : undefined }}><PanelRightOpen size={15} /><span className="max-[900px]:hidden">Claims</span></button>
 
