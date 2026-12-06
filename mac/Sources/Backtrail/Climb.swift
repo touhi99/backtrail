@@ -170,6 +170,7 @@ struct Climb: View {
     let onPick: (Int) -> Void
     @State private var drawn: CGFloat = 0
     @State private var pulse = false
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let data = ClimbData(d)
@@ -177,6 +178,20 @@ struct Climb: View {
         let status = d["recap"]["recap"]["status"].str
         let ended = status == "dropped" || status == "done"
         let end = max(isoDay(Date().timeIntervalSince1970), data.last)
+        VStack(alignment: .leading, spacing: 0) {
+            chart(data, chs, status: status, ended: ended, end: end)
+            if width > 0 {
+                Became(d: d, color: color, geo: ClimbGeo(data, chs, w: width, ended: ended, end: end), focus: focus, onHover: onHover, onPick: onPick)
+            }
+        }
+        .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = $0 } })
+        .onAppear {
+            withAnimation(.timingCurve(0.3, 0.7, 0.2, 1, duration: 1.5).delay(0.1)) { drawn = 1 }
+            withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false)) { pulse = true }
+        }
+    }
+
+    private func chart(_ data: ClimbData, _ chs: [J], status: String, ended: Bool, end: String) -> some View {
         GeometryReader { geo in
             let g = ClimbGeo(data, chs, w: geo.size.width, ended: ended, end: end)
             ZStack(alignment: .topLeading) {
@@ -189,10 +204,6 @@ struct Climb: View {
             }
         }
         .frame(height: (chs.isEmpty ? 0 : 70) + 44 + 210 + 30)
-        .onAppear {
-            withAnimation(.timingCurve(0.3, 0.7, 0.2, 1, duration: 1.5).delay(0.1)) { drawn = 1 }
-            withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false)) { pulse = true }
-        }
     }
 
     private func bands(_ g: ClimbGeo, _ chs: [J]) -> some View {
@@ -321,5 +332,81 @@ struct Climb: View {
             }
         }
         .frame(height: g.AH, alignment: .top)
+    }
+}
+
+private struct Became: View {
+    let d: J
+    let color: Color
+    let geo: ClimbGeo
+    let focus: Int?
+    let onHover: (Int?) -> Void
+    let onPick: (Int) -> Void
+
+    struct Cell { let k: Int; let name: String; let part: String; let gone: Bool }
+
+    var body: some View {
+        let r = d["recap"]["recap"]
+        let chs = r["chapters"].arr
+        let cells = chs.enumerated().flatMap { k, c in
+            c["added"].arr.map { Cell(k: k, name: $0["name"].str, part: $0["part"].str, gone: false) }
+                + c["removed"].arr.map { Cell(k: k, name: $0["name"].str, part: $0["part"].str, gone: true) }
+        }
+        let names = r["parts"].arr.map { $0["name"].str }
+        let rows = (names + [""]).map { n in (n.isEmpty ? "Other" : n, cells.filter { n.isEmpty ? !names.contains($0.part) : $0.part == n }) }.filter { !$0.1.isEmpty }
+        if !cells.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text("What it became").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color)
+                    if !r["grew"].str.isEmpty { Text(youText(r["grew"].str)).font(.system(size: 15)).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true) }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows, id: \.0) { name, list in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(name).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.mut).padding(.top, 7)
+                            HStack(alignment: .top, spacing: 0) {
+                                ForEach(chs.indices, id: \.self) { k in
+                                    let gap = k == 0 ? geo.cs[0] - geo.sw / 2 : geo.cs[k] - geo.cs[k - 1] - geo.sw
+                                    Color.clear.frame(width: max(0, gap), height: 1)
+                                    VStack(spacing: 6) {
+                                        ForEach(list.filter { $0.k == k }, id: \.name) { c in chip(c) }
+                                    }
+                                    .frame(width: geo.sw - 16).padding(.horizontal, 8)
+                                }
+                            }
+                            .padding(.bottom, 8)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+                    }
+                }
+                .background(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        ForEach(chs.indices, id: \.self) { k in
+                            LinearGradient(colors: [color.opacity(0), color.opacity(focus == k ? 0.4 : 0.15), color.opacity(0)], startPoint: .top, endPoint: .bottom)
+                                .frame(width: 1).offset(x: geo.cs[k])
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .padding(.top, 22)
+        }
+    }
+
+    private func chip(_ c: Cell) -> some View {
+        let dim = focus != nil && focus != c.k
+        return Text((c.gone ? "− " : "") + c.name)
+            .font(.system(size: 12.5, weight: .medium)).strikethrough(c.gone).multilineTextAlignment(.center).lineLimit(2)
+            .foregroundStyle(c.gone ? Color(hex: 0x9897ab) : Color.ink)
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .background(c.gone ? Color.clear : color.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(c.gone ? Color.white.opacity(0.15) : color.opacity(0.33), style: StrokeStyle(lineWidth: 1, dash: c.gone ? [3, 3] : [])))
+            .shadow(color: dim || c.gone ? .clear : color.opacity(0.3), radius: 6)
+            .opacity(dim ? 0.35 : 1)
+            .contentShape(Rectangle())
+            .onHover { if $0 { onHover(c.k) } }
+            .onTapGesture { onPick(c.k) }
+            .help(c.gone ? "Removed: \(c.name)" : c.name)
     }
 }

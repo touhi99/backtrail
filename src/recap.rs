@@ -100,11 +100,27 @@ fn chapters(v: &Value, first: &str, last: &str, is_turn: &dyn Fn(&str) -> bool) 
                         return None;
                     }
                     let turn = ch["turn"].as_str().filter(|id| is_turn(id)).unwrap_or("");
+                    let things = |key: &str, max: usize| -> Vec<Value> {
+                        ch[key]
+                            .as_array()
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(|x| {
+                                        let name = clip(x["name"].as_str().or(x.as_str())?, 28);
+                                        let part = clip(x["part"].as_str().unwrap_or(""), 24);
+                                        (!name.is_empty()).then(|| json!({"name": name, "part": part}))
+                                    })
+                                    .take(max)
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    };
                     Some((
                         from.clone(),
                         to.clone(),
                         json!({"from": from, "to": to, "title": title,
-                               "result": clip(ch["result"].as_str().unwrap_or(""), 90), "turn": turn}),
+                               "result": clip(ch["result"].as_str().unwrap_or(""), 90), "turn": turn,
+                               "added": things("added", 5), "removed": things("removed", 3)}),
                     ))
                 })
                 .collect()
@@ -173,7 +189,14 @@ pub fn queue(c: &Connection, limit: usize) {
 fn line(out: &mut String, r: &Value, fields: &[&str]) {
     let parts: Vec<String> = fields
         .iter()
-        .map(|f| s(r, f).replace('\n', " "))
+        .map(|f| match r[*f].as_array() {
+            Some(a) => a
+                .iter()
+                .filter_map(|x| x["name"].as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            None => s(r, f).replace('\n', " "),
+        })
         .filter(|v| !v.is_empty())
         .collect();
     let _ = writeln!(out, "- {}", parts.join(" | "));
@@ -276,7 +299,7 @@ pub fn packet(c: &Connection, thread: &str) {
         &format!(
             "SELECT substr(ts,1,10) AS d, repo || '#' || number AS pr, ifnull(state,'') AS state, ifnull(title,'') AS title
              FROM session_pr WHERE thread IN ({f})
-             GROUP BY url ORDER BY ts DESC LIMIT 10"
+             GROUP BY url ORDER BY ts DESC LIMIT 60"
         ),
         &["d", "pr", "state", "title"],
     );
@@ -292,10 +315,14 @@ pub fn packet(c: &Connection, thread: &str) {
     if !previous.is_empty() {
         let _ = writeln!(
             out,
-            "\nPREVIOUS CHAPTERS (from | to | title | result | turn); keep their titles and ranges unless the packet contradicts them:"
+            "\nPREVIOUS CHAPTERS (from | to | title | result | turn | added | removed); keep their titles, ranges and names unless the packet contradicts them:"
         );
         for ch in &previous {
-            line(&mut out, ch, &["from", "to", "title", "result", "turn"]);
+            line(
+                &mut out,
+                ch,
+                &["from", "to", "title", "result", "turn", "added", "removed"],
+            );
         }
     }
     section(
@@ -421,6 +448,7 @@ pub fn apply(c: &Connection, thread: &str, v: &Value) -> anyhow::Result<String> 
         "status": status,
         "what": clip(v["what"].as_str().unwrap_or(""), 240),
         "stands": clip(v["stands"].as_str().unwrap_or(""), 240),
+        "grew": clip(v["grew"].as_str().unwrap_or(""), 220),
         "stopped": clip(v["stopped"].as_str().unwrap_or(""), 200),
         "restart": clip(v["restart"].as_str().unwrap_or(""), 160),
         "next": ids(&v["next"], &is_next, 3),

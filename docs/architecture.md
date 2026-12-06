@@ -295,6 +295,10 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   and would read as a big climb. Chapters are bands with their titles above. Release flags come from merged PR titles
   that hold a version number, the one fact that marks a release reliably. Gaps over 30 days and the quiet stretch up to today
   are squeezed and labelled with their length, so a year away still leaves room for the work.
+  Under it, "What it became" lays out what each chapter added and removed (from the recap's chapter `added` and
+  `removed` lists) in one row per part and one column per chapter, aligned to the chapter titles. Each thing shows
+  once, in the chapter that brought it, so empty early cells and full later ones show the growth; removed things are
+  struck through where they went.
 - `resolve/candidates.rs`: word stems are the first five letters, so "removed" and "remove" match; a shared word counts for more
   when few items use it. Reversal candidates add the most specific shared entities, because word overlap misses a
   reversal in other words and a broad entity has hundreds of claims.

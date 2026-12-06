@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { dayFmt } from '@/lib/api'
-import { useWidth } from '@/components/Story'
 import { range } from '@/components/Chapters'
-import type { ThreadDetail } from '@/lib/types'
+import { useWidth, you } from '@/components/Story'
+import type { Thing, ThreadDetail } from '@/lib/types'
 
 const DAY = 864e5
 const ms = (d: string) => Date.parse(d.slice(0, 10) + 'T12:00:00')
@@ -172,7 +172,7 @@ export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadD
         {quiet >= 3 && (
           <g className="pointer-events-none">
             <line x1={mid(last)} x2={ex} y1={ey} y2={ey} stroke="#ffffff55" strokeDasharray="2 5" />
-            <text x={ex - mid(last) > 150 ? (mid(last) + ex) / 2 : ex} y={ey - 12} textAnchor={ex - mid(last) > 150 ? 'middle' : 'end'} fontSize={12.5} fontWeight={500} fill="#b8b7c6">Quiet for {quietFor(quiet)}</text>
+            {!phone && <text x={ex - mid(last) > 150 ? (mid(last) + ex) / 2 : ex} y={ey - 12} textAnchor={ex - mid(last) > 150 ? 'middle' : 'end'} fontSize={12.5} fontWeight={500} fill="#b8b7c6">Quiet for {quietFor(quiet)}</text>}
           </g>
         )}
         {ended ? (
@@ -192,17 +192,77 @@ export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadD
         )}
         <text x={0} y={H - 4} fontSize={11.5} fill="#8f8ea0">Started {dayFmt(first)}</text>
       </svg>
-      {phone && n > 0 && (
-        <div className="mt-3 flex flex-col gap-1">
-          {chs.map((c, k) => (
-            <button key={'r' + c.from} type="button" onClick={() => onPick(k)} className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-left" style={{ background: focus === k ? color + '1f' : undefined }}>
-              <span className="flex size-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-[#0b0b12]" style={{ background: color, opacity: k === n - 1 ? 1 : 0.75 }}>{k + 1}</span>
-              <span className="min-w-0 flex-1 truncate text-body font-medium">{c.title}</span>
-              <span className="shrink-0 text-cap text-mut">{range(c.from, c.to)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <Became d={d} color={color} cs={cs} sw={sw} phone={phone} focus={focus} onHover={onHover} onPick={onPick} />
+    </div>
+  )
+}
+
+type Cell = { k: number; t: Thing; gone: boolean }
+
+function Chip({ c, color, dim, onHover, onPick }: { c: Cell; color: string; dim: boolean; onHover: (k: number | null) => void; onPick: (k: number) => void }) {
+  return (
+    <button type="button" onMouseEnter={() => onHover(c.k)} onClick={() => onPick(c.k)} title={c.gone ? `Removed: ${c.t.name}` : c.t.name}
+      className="line-clamp-2 max-w-full rounded-[11px] border px-2.5 py-[3px] text-center text-[12.5px] font-medium leading-tight transition-opacity"
+      style={c.gone ? { borderColor: '#ffffff26', borderStyle: 'dashed', color: '#9897ab', textDecoration: 'line-through', opacity: dim ? 0.35 : 1 }
+        : { borderColor: color + '55', background: color + '1f', color: '#f1f0f7', opacity: dim ? 0.35 : 1, boxShadow: dim ? undefined : `0 0 14px -6px ${color}` }}>
+      {c.gone ? '− ' : ''}{c.t.name}
+    </button>
+  )
+}
+
+function Became({ d, color, cs, sw, phone, focus, onHover, onPick }: { d: ThreadDetail; color: string; cs: number[]; sw: number; phone: boolean; focus: number | null; onHover: (k: number | null) => void; onPick: (k: number) => void }) {
+  const r = d.recap?.recap
+  const chs = r?.chapters ?? []
+  const cells: Cell[] = chs.flatMap((c, k) => [...(c.added ?? []).map((t) => ({ k, t, gone: false })), ...(c.removed ?? []).map((t) => ({ k, t, gone: true }))])
+  if (!cells.length) return null
+  const names = (r?.parts ?? []).map((p) => p.name)
+  const rows = [...names, ''].map((name) => ({ name: name || 'Other', cells: cells.filter((c) => (name ? c.t.part === name : !names.includes(c.t.part))) })).filter((row) => row.cells.length)
+  const head = (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <span className="text-fine font-semibold" style={{ color }}>What it became</span>
+      {r?.grew && <span className="text-[15px] text-soft">{you(r.grew)}</span>}
+    </div>
+  )
+  if (phone) {
+    return (
+      <div className="mt-5 flex flex-col gap-3">
+        {head}
+        {chs.map((c, k) => {
+          const mine = cells.filter((x) => x.k === k)
+          return (
+            <div key={c.from} className="flex flex-col gap-1.5">
+              <button type="button" onClick={() => onPick(k)} className="flex items-center gap-2.5 text-left">
+                <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full text-[10.5px] font-bold text-[#0b0b12]" style={{ background: color, opacity: k === chs.length - 1 ? 1 : 0.75 }}>{k + 1}</span>
+                <span className="min-w-0 flex-1 truncate text-body font-medium">{c.title}</span>
+                <span className="shrink-0 text-cap text-mut">{range(c.from, c.to)}</span>
+              </button>
+              {mine.length > 0 && <div className="flex flex-wrap gap-1.5 pl-[30px]">{mine.map((x) => <Chip key={x.t.name} c={x} color={color} dim={false} onHover={() => {}} onPick={onPick} />)}</div>}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+  return (
+    <div className="mt-6 flex flex-col gap-2">
+      {head}
+      <div className="relative mt-1 flex flex-col">
+        {chs.map((c, k) => <span key={'g' + c.from} className="pointer-events-none absolute inset-y-0 w-px" style={{ left: cs[k], background: `linear-gradient(${color}00, ${color}${focus === k ? '66' : '26'}, ${color}00)` }} />)}
+        {rows.map((row) => {
+          const per = chs.map((_, k) => row.cells.filter((c) => c.k === k))
+          const tall = Math.max(1, ...per.map((p) => p.length))
+          return (
+            <div key={row.name} className="relative border-t border-white/[.07]" style={{ height: 26 + tall * 30 }}>
+              <span className="absolute left-0 top-1.5 text-cap font-medium text-mut">{row.name}</span>
+              {per.map((list, k) => list.length > 0 && (
+                <div key={k} className="absolute flex flex-col items-center gap-1.5" style={{ left: cs[k] - sw / 2 + 8, width: sw - 16, top: 24 }}>
+                  {list.map((c) => <Chip key={c.t.name} c={c} color={color} dim={focus !== null && focus !== k} onHover={onHover} onPick={onPick} />)}
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
