@@ -54,6 +54,73 @@ pub fn last_active(c: &Connection, thread: &str) -> String {
     .unwrap_or_default()
 }
 
+pub fn first_active(c: &Connection, thread: &str) -> String {
+    let fam = in_family(&family(c, thread));
+    rows(
+        c,
+        &format!(
+            "SELECT MIN(first_ts) AS d FROM sources WHERE thread IN ({fam}) AND kind IN ('session','commit','artifact')"
+        ),
+        &[],
+    )
+    .first()
+    .map(|r| s(r, "d").get(..10).unwrap_or("").to_string())
+    .unwrap_or_default()
+}
+
+fn day(v: &Value) -> Option<String> {
+    let d = v.as_str()?.get(..10)?;
+    (d.len() == 10 && d.as_bytes()[4] == b'-' && d.as_bytes()[7] == b'-').then(|| d.to_string())
+}
+
+fn chapters(v: &Value, first: &str, last: &str, is_turn: &dyn Fn(&str) -> bool) -> Vec<Value> {
+    let mut list: Vec<(String, String, Value)> = v
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|ch| {
+                    let title = clip(ch["title"].as_str().unwrap_or(""), 40);
+                    let mut from = day(&ch["from"])?;
+                    let mut to = day(&ch["to"]).unwrap_or_else(|| from.clone());
+                    if !first.is_empty() && from.as_str() < first {
+                        from = first.to_string();
+                    }
+                    if !last.is_empty() && to.as_str() > last {
+                        to = last.to_string();
+                    }
+                    if title.is_empty() || to < from {
+                        return None;
+                    }
+                    let turn = ch["turn"].as_str().filter(|id| is_turn(id)).unwrap_or("");
+                    Some((
+                        from.clone(),
+                        to.clone(),
+                        json!({"from": from, "to": to, "title": title,
+                               "result": clip(ch["result"].as_str().unwrap_or(""), 90), "turn": turn}),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    list.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut out: Vec<Value> = Vec::new();
+    let mut end = String::new();
+    for (from, to, ch) in list {
+        if from <= end {
+            continue;
+        }
+        end = to;
+        out.push(ch);
+        if out.len() == 6 {
+            break;
+        }
+    }
+    if let Some(l) = out.last_mut().filter(|_| !last.is_empty()) {
+        l["to"] = json!(last);
+    }
+    out
+}
+
 pub fn fingerprint(c: &Connection, thread: &str) -> String {
     let fam = in_family(&family(c, thread));
     let r = rows(
@@ -120,7 +187,7 @@ pub fn packet(c: &Connection, thread: &str) {
         s(th, "kind"),
         s(th, "parent"),
         fam[1..].join(", "),
-        s(th, "first").get(..10).unwrap_or(""),
+        first_active(c, thread),
         last_active(c, thread),
         &now()[..10]
     );
@@ -136,11 +203,10 @@ pub fn packet(c: &Connection, thread: &str) {
     };
     section(
         &mut out,
-        "SESSIONS (date | title), first ones then the latest",
+        "SESSIONS, oldest first (date | title)",
         &format!(
-            "SELECT * FROM (SELECT substr(first_ts,1,10) AS d, title FROM sources WHERE thread IN ({f}) AND kind='session' ORDER BY first_ts LIMIT 4)
-             UNION SELECT * FROM (SELECT substr(first_ts,1,10) AS d, title FROM sources WHERE thread IN ({f}) AND kind='session' ORDER BY first_ts DESC LIMIT 14)
-             ORDER BY d"
+            "SELECT substr(first_ts,1,10) AS d, title FROM sources WHERE thread IN ({f}) AND kind='session'
+             ORDER BY first_ts LIMIT 200"
         ),
         &["d", "title"],
     );
@@ -206,6 +272,24 @@ pub fn packet(c: &Connection, thread: &str) {
         ),
         &["d", "pr", "state", "title"],
     );
+    let previous: Vec<Value> = rows(
+        c,
+        "SELECT recap FROM thread_recap WHERE thread=?1",
+        &[&thread],
+    )
+    .first()
+    .and_then(|r| serde_json::from_str::<Value>(s(r, "recap")).ok())
+    .and_then(|v| v["chapters"].as_array().cloned())
+    .unwrap_or_default();
+    if !previous.is_empty() {
+        let _ = writeln!(
+            out,
+            "\nPREVIOUS CHAPTERS (from | to | title | result | turn); keep their titles and ranges unless the packet contradicts them:"
+        );
+        for ch in &previous {
+            line(&mut out, ch, &["from", "to", "title", "result", "turn"]);
+        }
+    }
     section(
         &mut out,
         "OTHER THREADS (name | summary), for items filed here by mistake",
@@ -258,6 +342,16 @@ pub fn apply(c: &Connection, thread: &str, v: &Value) -> anyhow::Result<String> 
         })
     };
     let is_decision = |id: &str| find(id).is_some_and(|k| s(k, "type") == "decision");
+    let away: HashSet<&str> = v["elsewhere"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|e| e["id"].as_str()).collect())
+        .unwrap_or_default();
+    let is_turn = |id: &str| {
+        !away.contains(id)
+            && find(id).is_some_and(|k| {
+                s(k, "type") == "decision" && matches!(s(k, "state"), "settled" | "superseded")
+            })
+    };
     let threads: HashSet<String> = strings(c, "SELECT name FROM threads", &[])
         .into_iter()
         .collect();
@@ -322,6 +416,7 @@ pub fn apply(c: &Connection, thread: &str, v: &Value) -> anyhow::Result<String> 
         "stopped": clip(v["stopped"].as_str().unwrap_or(""), 200),
         "restart": clip(v["restart"].as_str().unwrap_or(""), 160),
         "next": ids(&v["next"], &is_next, 3),
+        "chapters": chapters(&v["chapters"], &first_active(c, thread), &last_active(c, thread), &is_turn),
         "parts": parts,
         "rules": rules,
         "elsewhere": elsewhere,
@@ -341,7 +436,8 @@ pub fn apply(c: &Connection, thread: &str, v: &Value) -> anyhow::Result<String> 
         v["_cost"].as_str().unwrap_or(""),
     );
     Ok(format!(
-        "recap: {headline} ({} parts, {} rules, {} elsewhere)",
+        "recap: {headline} ({} chapters, {} parts, {} rules, {} elsewhere)",
+        recap["chapters"].as_array().map_or(0, Vec::len),
         recap["parts"].as_array().map_or(0, Vec::len),
         recap["rules"].as_array().map_or(0, Vec::len),
         recap["elsewhere"].as_array().map_or(0, Vec::len)
@@ -379,14 +475,18 @@ pub fn view(c: &Connection, thread: &str) -> Value {
     .first()
     .is_some_and(|r| s(r, "action") == "recap-start" && s(r, "ts") > cutoff.as_str());
     let last = last_active(c, thread);
+    let first = first_active(c, thread);
     match stored.first() {
-        None => json!({"recap": null, "fresh": false, "running": running, "last": last}),
+        None => {
+            json!({"recap": null, "fresh": false, "running": running, "first": first, "last": last})
+        }
         Some(r) => json!({
             "recap": serde_json::from_str::<Value>(s(r, "recap")).unwrap_or(Value::Null),
             "fresh": s(r, "fingerprint") == fingerprint(c, thread),
             "as_of": s(r, "as_of"),
             "written": s(r, "updated"),
             "running": running,
+            "first": first,
             "last": last,
         }),
     }

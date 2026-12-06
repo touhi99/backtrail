@@ -285,8 +285,8 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   the thread's steps and decisions into 3 to 6 parts with a goal each, so a step count says what it builds toward,
   and names items filed under the wrong thread. Extraction files one session at a time and cannot see a whole thread,
   so the recap is its own call. A recap is rewritten only when its fingerprint (source count, settled decision
-  count, last activity) changes; keep, skip and move clicks leave it alone, so reviewing suggestions does not queue a
-  paid rewrite. It uses sonnet: a full run over 31 threads cost $0.01 to $0.08 per thread.
+  count, last activity) changes. Ticking, keeping or skipping a step leaves it alone, so reviewing suggestions does
+  not queue a paid rewrite; keeping or moving a decision does, because decisions shape the recap. It uses sonnet: a full run over 31 threads cost $0.01 to $0.08 per thread.
 - `resolve/candidates.rs`: word stems are the first five letters, so "removed" and "remove" match; a shared word counts for more
   when few items use it. Reversal candidates add the most specific shared entities, because word overlap misses a
   reversal in other words and a broad entity has hundreds of claims.

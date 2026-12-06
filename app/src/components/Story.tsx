@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { dayFmt, useApi } from '@/lib/api'
 import ItemActions from '@/components/ItemActions'
@@ -9,9 +9,6 @@ type Made = { d: string; t: string; id: number; kind: string; n: number }
 type StoryEvent = ThreadClaim & { d: string; t: string }
 type SettledEntry = { t: string; q: string | null; who: string; ok: boolean; d: string | null; item?: Item; answer?: boolean }
 
-const DAY = 864e5
-const ts = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))
-const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
 const isYou = (who?: string) => who === 'owner' || who === 'you'
 export const you = (t?: string) => !t ? '' : t
   .replace(/\bthe owner's\b/g, 'your').replace(/\bOwner's\b/g, 'Your').replace(/\bowner's\b/g, 'your')
@@ -19,7 +16,7 @@ export const you = (t?: string) => !t ? '' : t
   .replace(/\bYou (wants|needs|judges|counts|treats|thinks|prefers|likes)\b/g, (_, v) => 'You ' + v.slice(0, -1))
   .replace(/\bYou does\b/g, 'You do')
   .replace(/\ban you\b/g, 'your').replace(/\bAn you\b/g, 'Your')
-  .replace(/\b([Yy]ou) (wants|needs|judges|counts|treats|thinks|prefers|likes|asks|says|uses|approves|merges|decides|reviews|accepts|checks|sees|gets|keeps|owns|runs|reads|confirms|rejects|picks|chooses|plays|types|has)\b/g, (_, y: string, v: string) => `${y} ${v === 'has' ? 'have' : v.slice(0, -1)}`)
+  .replace(/\b([Yy]ou) (wants|needs|judges|counts|treats|thinks|prefers|likes|asks|says|uses|approves|merges|decides|reviews|accepts|checks|sees|gets|keeps|owns|runs|reads|confirms|rejects|picks|chooses|plays|types|writes|works|starts|builds|has)\b/g, (_, y: string, v: string) => `${y} ${v === 'has' ? 'have' : v.slice(0, -1)}`)
 const wclip = (s: string, n: number) => s.length <= n ? s : s.slice(0, s.lastIndexOf(' ', n)).replace(/[,;:]$/, '') + '…'
 const words = (s: string) => new Set(s.toLowerCase().split(/\W+/).filter((w) => w.length > 2))
 const similar = (a: string, b: string) => { const A = words(a), B = words(b); const i = [...A].filter((w) => B.has(w)).length; return i / Math.max(1, Math.min(A.size, B.size)) }
@@ -82,69 +79,6 @@ export function Thumb({ id, title, sub, href, about }: { id: number; title: stri
   )
   const cls = 'group flex min-w-0 flex-col gap-2'
   return href ? <a href={href} target="_blank" rel="noreferrer" className={cls}>{body}</a> : <Link to={`/source/${id}`} className={cls}>{body}</Link>
-}
-
-export function JourneyRail({ s, color }: { s: Story; color: string }) {
-  const [ref, cw] = useWidth<HTMLDivElement>()
-  const [tip, setTip] = useState<{ x: number; y: number; h: ReactNode } | null>(null)
-  const W = Math.max(860, cw), L = 24, R = 24, PW = W - L - R
-  const first = s.first, last = s.last
-  const calc = useMemo(() => {
-    if (!first || !last) return null
-    const span = Math.max(1, (ts(last) - ts(first)) / DAY)
-    const x = (d: string) => L + ((ts(d < first ? first : d > last ? last : d) - ts(first)) / DAY) / span * PW
-    const per: Record<string, Session[]> = {}
-    s.sessions.forEach((q) => (per[q.d] ??= []).push(q))
-    const mx = Math.max(1, ...Object.values(per).map((v) => v.length))
-    const score = (e: StoryEvent) => (isYou(e.speaker) ? 2 : 0) + (e.type === 'rationale' ? 1 : 0) + (/\b(live|released|merged|uninstalled|stopped|dropped|removed|works|now run)\b/i.test(e.t) ? 2 : 0)
-    const byScore = [...s.events].sort((a, b) => score(b) - score(a))
-    const wk = (e: StoryEvent) => Math.floor((ts(e.d) - ts(first)) / DAY / 7)
-    const best = new Map<number, StoryEvent>(); byScore.forEach((e) => { if (!best.has(wk(e))) best.set(wk(e), e) })
-    const cand = [...best.values(), ...byScore.filter((e) => ![...best.values()].includes(e))]
-    const rows: number[][] = [[], []], pins: (StoryEvent & { r: number })[] = []
-    for (const e of cand) { if (pins.length >= 6) break; const xe = x(e.d); for (let r = 0; r < 2; r++) if (rows[r].every((q) => Math.abs(q - xe) > 216)) { rows[r].push(xe); pins.push({ ...e, r }); break } }
-    return { span, x, per, mx, pins }
-  }, [s, first, last, PW])
-  if (!calc) return null
-  const { span, x, per, mx, pins } = calc
-  const AX = 270, H = AX + 30
-  const pts: [number, number][] = []
-  for (let k = 0; k <= span; k++) { const d = iso(ts(first!) + k * DAY); pts.push([x(d), AX - ((per[d]?.length ?? 0) / mx) * 64]) }
-  let path = `M${pts[0][0]} ${AX} L${pts[0][0]} ${pts[0][1]}`
-  for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i], [pa, pb] = pts[i - 1], m = (pa + a) / 2; path += ` C${m} ${pb}, ${m} ${b}, ${a} ${b}` }
-  path += ` L${pts[pts.length - 1][0]} ${AX} Z`
-  const tick = span > 21 ? 7 : span > 8 ? 2 : 1
-  const show = (e: React.MouseEvent, h: ReactNode) => { const r = ref.current!.getBoundingClientRect(); setTip({ x: e.clientX - r.left + ref.current!.scrollLeft, y: e.clientY - r.top, h }) }
-  return (
-    <section className="nx-panel nx-in mt-5 px-5 pb-4 pt-4" style={{ '--d': '120ms' }}>
-      <h3 className="text-head font-semibold">Journey</h3>
-      <div ref={ref} className="relative overflow-x-auto" onMouseLeave={() => setTip(null)}>
-        <div className="relative" style={{ width: W, height: H }}>
-          <svg width={W} height={H} className="absolute inset-0">
-            <defs><linearGradient id="jr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".5" /><stop offset="1" stopColor={color} stopOpacity=".04" /></linearGradient></defs>
-            <path d={path} fill="url(#jr)" />
-            <line x1={L} x2={W - R} y1={AX} y2={AX} stroke="#2a2a30" strokeWidth={1.5} />
-            {Array.from({ length: Math.floor(span / tick) + 1 }, (_, k) => iso(ts(first!) + k * tick * DAY)).map((d) => <text key={d} x={x(d)} y={AX + 17} fill="#6b6b75" fontSize={11} textAnchor="middle">{dayFmt(d)}</text>)}
-            {Object.entries(per).map(([d, v]) => <rect key={d} x={x(d) - 9} y={AX - 70} width={18} height={70} fill="transparent" onMouseMove={(e) => show(e, <><div className="font-semibold">{dayFmt(d)}, {v.length} session{v.length > 1 ? 's' : ''}</div><ul className="mt-1 list-disc pl-4 text-mut">{v.map((q) => <li key={q.id}>{q.t}</li>)}</ul></>)} />)}
-            {pins.map((e) => { const xe = x(e.d), c = isYou(e.speaker) ? '#34d399' : '#8b8b95'; return <g key={e.id}><line x1={xe} x2={xe} y1={(e.r ? 100 : 0) + 64} y2={AX - 4} stroke={c} strokeOpacity={0.5} strokeDasharray="2 3" /><circle cx={xe} cy={AX} r={4} fill={c} /></g> })}
-            {s.events.filter((e) => !pins.some((p) => p.id === e.id)).map((e) => <circle key={e.id} cx={x(e.d)} cy={AX} r={3} fill={isYou(e.speaker) ? '#34d399' : '#8b8b95'} fillOpacity={0.75} onMouseMove={(ev) => show(ev, <><div className="font-semibold">{dayFmt(e.d)}, {isYou(e.speaker) ? 'you' : 'Claude'}</div><div className="mt-1 text-mut">{e.t}</div></>)} />)}
-            {s.made.filter((m) => m.kind === 'artifact').map((m) => { const xm = x(m.d); return <rect key={m.id} x={xm - 5} y={AX - 5} width={10} height={10} transform={`rotate(45 ${xm} ${AX})`} fill="#c084fc" stroke="#141416" strokeWidth={2} onMouseMove={(e) => show(e, <><div className="font-semibold">Made, {dayFmt(m.d)}</div><div className="mt-1 text-mut">{m.t}</div></>)} /> })}
-          </svg>
-          {pins.map((e) => { const xe = x(e.d), you_ = isYou(e.speaker); return (
-            <div key={e.id} title={e.q ?? ''} className="absolute w-[200px] rounded-xl border px-2.5 py-2 text-fine leading-snug" style={{ left: Math.min(Math.max(xe - 100, 0), W - 202), top: e.r ? 100 : 0, background: '#1a1a1e', borderColor: you_ ? '#34d39966' : '#2a2a30' }}>
-              <div className="mb-0.5 text-cap" style={{ color: you_ ? '#34d399' : '#6b6b75' }}>{dayFmt(e.d)}, {you_ ? 'you' : 'Claude'}</div>{wclip(e.t, 80)}
-            </div>) })}
-          {tip && <div className="pointer-events-none absolute z-10 max-w-[340px] rounded-xl border border-line bg-raised px-3 py-2 text-fine shadow-xl" style={{ left: Math.min(tip.x + 12, W - 350), top: tip.y + 12 }}>{tip.h}</div>}
-        </div>
-      </div>
-      <div className="mt-2 flex flex-wrap gap-4 text-fine text-mut">
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: color, opacity: 0.6 }} />Sessions per day</span>
-        <span className="flex items-center gap-1.5"><span className="size-2 rotate-45 bg-[#c084fc]" />Made</span>
-        <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#34d399]" />Something you said</span>
-        <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#8b8b95]" />Something Claude found</span>
-      </div>
-    </section>
-  )
 }
 
 export function Settled({ s, done }: { s: Story; done: () => void }) {

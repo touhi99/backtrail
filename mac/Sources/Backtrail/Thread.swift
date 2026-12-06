@@ -7,7 +7,6 @@ let STEP_STATUS: [String: (String, Color, String)] = [
 
 struct ThreadView: View {
     @EnvironmentObject var store: Store
-    @Environment(\.openURL) private var openURL
     let name: String
     @State private var d: J?
 
@@ -22,6 +21,7 @@ struct ThreadView: View {
     @State private var view = View_(rawValue: Snapshot.env["BACKTRAIL_VIEW"] ?? "") ?? .parts
     @State private var shelf = Shelf(rawValue: Snapshot.env["BACKTRAIL_TAB"] ?? "") ?? .steps
     @State private var story: Story?
+    @State private var chapter: Int?
     @State private var showRejected = false
 
     enum View_: String { case parts, rules, history, filed }
@@ -50,7 +50,7 @@ struct ThreadView: View {
         let asks = [
             GuideAsk(id: "parts", label: "What is each part for?", active: view == .parts) { view = .parts },
             GuideAsk(id: "rules", label: "Which rules hold?", active: view == .rules) { view = .rules },
-            GuideAsk(id: "history", label: "What happened, when?", active: view == .history) { view = .history },
+            GuideAsk(id: "history", label: "How did it get here?", active: view == .history) { view = .history },
             GuideAsk(id: "filed", label: "Everything filed", active: view == .filed) { view = .filed },
         ]
 
@@ -81,10 +81,13 @@ struct ThreadView: View {
                     .buttonStyle(BtnStyle(kind: .primary))
             }
 
-            RecapCard(d: d, color: c) {
-                view = .filed
-                shelf = .suggestions
-                withAnimation { proxy.scrollTo("asks", anchor: .top) }
+            RecapCard(d: d, color: c) { k in
+                view = .history
+                chapter = k
+                Task {
+                    try? await Task.sleep(nanoseconds: 120_000_000)
+                    withAnimation { proxy.scrollTo("chapter-\(k)", anchor: .center) }
+                }
             }
 
             AsksRow(asks: asks).id("asks")
@@ -95,18 +98,8 @@ struct ThreadView: View {
             case .rules:
                 if let story { RulesView(d: d, story: story, color: c) }
             case .history:
-                let prs = d["prs"].arr
-                let merged = prs.filter { $0["state"].str == "MERGED" }
-                if let m = merged.first {
-                    Button { if let u = URL(string: m["url"].str) { openURL(u) } } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: prLook("MERGED").icon).foregroundStyle(Color.accent)
-                            Text("\(prs.count) pull requests, \(merged.count) merged. Latest: \(m["title"].str.isEmpty ? "#\(m["number"].int)" : m["title"].str)\(m["merged_on"].str.isEmpty ? "" : ", \(dayFmt(m["merged_on"].s))")")
-                        }
-                        .font(.system(size: 13.5)).foregroundStyle(Color.soft)
-                    }
-                    .buttonStyle(.plain)
-                }
+                ChapterList(d: d, color: c, focus: chapter)
+                if let story { MadeView(s: story) }
                 Button { store.go(.map(name)) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(c)
@@ -116,10 +109,6 @@ struct ThreadView: View {
                     .font(.system(size: 13.5)).foregroundStyle(Color.soft)
                 }
                 .buttonStyle(.plain)
-                if let story {
-                    JourneyView(s: story, color: c)
-                    MadeView(s: story)
-                }
             case .filed:
                 filed(d, items, c)
             }

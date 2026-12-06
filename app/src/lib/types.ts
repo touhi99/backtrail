@@ -128,6 +128,7 @@ export type ThreadDetail = {
   recap?: RecapView
 }
 
+export type Chapter = { from: string; to: string; title: string; result: string; turn: string }
 export type RecapPart = { name: string; goal: string; steps: string[]; decisions: string[] }
 export type Recap = {
   headline: string
@@ -137,11 +138,12 @@ export type Recap = {
   stopped: string
   restart: string
   next: string[]
+  chapters?: Chapter[]
   parts: RecapPart[]
   rules: { id: string; why: string }[]
   elsewhere: { id: string; to: string }[]
 }
-export type RecapView = { recap: Recap | null; fresh: boolean; running: boolean; last: string; as_of?: string; written?: string }
+export type RecapView = { recap: Recap | null; fresh: boolean; running: boolean; first?: string; last: string; as_of?: string; written?: string }
 
 export type PendingSource = {
   id: number

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, GitMerge, Network, Plus } from 'lucide-react'
-import { dayFmt, hueOf, useApi } from '@/lib/api'
+import { ArrowRight, Network, Plus } from 'lucide-react'
+import { hueOf, useApi } from '@/lib/api'
 import { useShell } from '@/components/Shell'
-import { buildStory, JourneyRail, Made } from '@/components/Story'
+import { buildStory, Made } from '@/components/Story'
+import { ChapterList } from '@/components/Chapters'
 import { Asks } from '@/components/Guide'
 import Recap from '@/components/Recap'
 import Parts from '@/components/Parts'
@@ -23,7 +24,8 @@ export default function Thread() {
   const focus = sp.get('item')
   const [view, setView] = useState<View>('parts')
   const [shelf, setShelf] = useState<Shelf>('steps')
-  useEffect(() => { setView('parts'); setShelf('steps') }, [name])
+  const [chapter, setChapter] = useState<number | null>(null)
+  useEffect(() => { setView('parts'); setShelf('steps'); setChapter(null) }, [name])
   useEffect(() => { const h = () => reload(); window.addEventListener('tm:changed', h); return () => window.removeEventListener('tm:changed', h) }, [reload])
   const story = useMemo(() => (d?.thread ? buildStory(d) : null), [d])
   const refresh = useCallback(() => { reload(); reloadShell() }, [reload, reloadShell])
@@ -41,12 +43,10 @@ export default function Thread() {
   const th = d.thread
   const hue = hueOf(th.name, today?.threads)
   const color = hue === '#71717a' ? STATE_HEX[th.state] ?? '#8b8b95' : hue
-  const prs = d.prs ?? []
-  const merged = prs.filter((p) => p.state === 'MERGED')
   const asks = [
     { key: 'parts', label: 'What is each part for?', active: view === 'parts', on: () => setView('parts') },
     { key: 'rules', label: 'Which rules hold?', active: view === 'rules', on: () => setView('rules') },
-    { key: 'history', label: 'What happened, when?', active: view === 'history', on: () => setView('history') },
+    { key: 'history', label: 'How did it get here?', active: view === 'history', on: () => setView('history') },
     { key: 'filed', label: 'Everything filed', active: view === 'filed', on: () => setView('filed') },
   ]
 
@@ -70,7 +70,7 @@ export default function Thread() {
           <button className="btn primary" onClick={() => capture(th.name)}><Plus size={14} />Add</button>
         </header>
 
-        <Recap d={d} color={color} done={refresh} onSuggestions={() => { setView('filed'); setShelf('suggestions'); setTimeout(() => document.getElementById('filed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }} />
+        <Recap d={d} color={color} done={refresh} onChapter={(k) => { setView('history'); setChapter(k); setTimeout(() => document.getElementById(`chapter-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80) }} />
 
         <div className="nx-in flex flex-col gap-4" id="filed" style={{ '--d': '80ms' } as React.CSSProperties}>
           <Asks asks={asks} />
@@ -78,14 +78,9 @@ export default function Thread() {
           {view === 'rules' && <Rules d={d} story={story} color={color} />}
           {view === 'history' && (
             <div className="flex flex-col gap-4">
-              {merged.length > 0 && (
-                <a href={merged[0].url} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 self-start text-body text-soft hover:text-ink">
-                  <GitMerge size={15} className="text-built" />{prs.length} pull requests, {merged.length} merged. Latest: {merged[0].title || `#${merged[0].number}`}{merged[0].merged_on ? `, ${dayFmt(merged[0].merged_on)}` : ''}
-                </a>
-              )}
-              <Link to={`/thread/${encodeURIComponent(th.name)}/map`} className="flex items-center gap-2 self-start text-body text-soft hover:text-ink"><Network size={15} style={{ color }} />Map of how its notes, items and other projects connect<ArrowRight size={13} /></Link>
-              <JourneyRail s={story} color={color} />
+              <ChapterList d={d} color={color} focus={chapter} />
               <Made s={story} />
+              <Link to={`/thread/${encodeURIComponent(th.name)}/map`} className="flex items-center gap-2 self-start text-body text-soft hover:text-ink"><Network size={15} style={{ color }} />Map of how its notes, items and other projects connect<ArrowRight size={13} /></Link>
             </div>
           )}
           {view === 'filed' && <Filed d={d} story={story} shelf={shelf} setShelf={setShelf} focus={focus} color={color} done={refresh} />}

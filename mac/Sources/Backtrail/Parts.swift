@@ -91,9 +91,6 @@ private struct PartLane: View {
 
     var body: some View {
         let steps = marks.filter { $0.kind != .decision }
-        let kept = steps.filter { $0.kind != .suggested }
-        let suggested = steps.count - kept.count
-        let built = kept.filter { $0.kind == .built }.count
         let todo = steps.first { $0.kind == .open } ?? steps.first { $0.kind == .suggested }
         let latest = marks.last { $0.kind == .built || $0.kind == .decision }
         let decisions = marks.filter { $0.kind == .decision }
@@ -110,11 +107,6 @@ private struct PartLane: View {
                     VStack(alignment: .leading, spacing: 6) {
                         PartTrack(marks: marks, color: color, t0: t0)
                         HStack(spacing: 12) {
-                            if !kept.isEmpty {
-                                Text("\(built) of \(kept.count) built").fontWeight(.medium)
-                                    .foregroundStyle(built == kept.count ? color : Color.mut)
-                            }
-                            if suggested > 0 { Text("\(suggested) suggested").foregroundStyle(Color(hex: 0xa9a3ff)) }
                             if let todo {
                                 (Text("Next here: ") + Text(youText(todo.i["title"].str)).foregroundStyle(Color.soft)).lineLimit(1)
                             } else if let latest {

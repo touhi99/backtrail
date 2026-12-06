@@ -73,9 +73,6 @@ function Axis({ t0 }: { t0: number }) {
 function Lane({ p, byId, color, open, toggle, t0, last }: { p: RecapPart; byId: Map<string, Item>; color: string; open: boolean; toggle: () => void; t0: number; last: string }) {
   const marks = marksOf(p, byId, last)
   const steps = marks.filter((m) => m.kind !== 'decision')
-  const kept = steps.filter((m) => m.kind !== 'suggested')
-  const suggested = steps.length - kept.length
-  const built = kept.filter((m) => m.kind === 'built').length
   const todo = steps.find((m) => m.kind === 'open') ?? steps.find((m) => m.kind === 'suggested')
   const latest = [...marks].reverse().find((m) => m.kind === 'built' || m.kind === 'decision')
   const decisions = marks.filter((m) => m.kind === 'decision')
@@ -89,8 +86,6 @@ function Lane({ p, byId, color, open, toggle, t0, last }: { p: RecapPart; byId: 
         <div className="min-w-0 max-[860px]:col-span-2 max-[860px]:row-start-2">
           <Track marks={marks} color={color} t0={t0} />
           <div className="mt-1.5 truncate text-fine text-mut">
-            {kept.length > 0 && <span className="mr-3 font-medium" style={{ color: built === kept.length ? color : undefined }}>{built} of {kept.length} built</span>}
-            {suggested > 0 && <span className="mr-3 text-[#a9a3ff]">{suggested} suggested</span>}
             {todo ? <>Next here: <span className="text-soft">{you(todo.i.title)}</span></> : latest ? <>Latest: <span className="text-soft">{you(latest.i.title)}</span></> : null}
           </div>
         </div>
