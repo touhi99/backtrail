@@ -290,6 +290,11 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   rewritten only when its fingerprint (source count, settled decision count, last activity) changes. Ticking, keeping
   or skipping a step leaves it alone, so reviewing suggestions does not queue a paid rewrite; keeping or moving a
   decision does, because decisions shape the recap. It uses sonnet at $0.01 to $0.08 per thread.
+- Climb chart (`Climb.tsx`, `Climb.swift`): the story is drawn as one rising line, the running total of finished steps,
+  merged PRs and sessions. Decisions are dots on the line, not part of its height: a talk-heavy day files 40 decisions
+  and would read as a big climb. Chapters are bands with their titles above. Release flags come from merged PR titles
+  that hold a version number, the one fact that marks a release reliably. Gaps over 30 days and the quiet stretch up to today
+  are squeezed and labelled with their length, so a year away still leaves room for the work.
 - `resolve/candidates.rs`: word stems are the first five letters, so "removed" and "remove" match; a shared word counts for more
   when few items use it. Reversal candidates add the most specific shared entities, because word overlap misses a
   reversal in other words and a broad entity has hundreds of claims.

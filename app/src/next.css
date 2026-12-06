@@ -42,3 +42,8 @@
 .nx-strands .nx-pulse { transform-box: fill-box; transform-origin: center; animation: nx-pulse 2.8s ease-out infinite; }
 @keyframes nx-pulse { 0% { transform: scale(.7); opacity: .9; } 100% { transform: scale(1.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .nx-strands .nx-pulse { animation: none; } }
+
+.nx-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: nx-draw 1.5s cubic-bezier(.3, .7, .2, 1) .1s forwards; }
+@keyframes nx-draw { to { stroke-dashoffset: 0; } }
+.nx-pulse-dot { transform-box: fill-box; transform-origin: center; animation: nx-pulse 2.4s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .nx-draw { animation: none; stroke-dashoffset: 0; } .nx-pulse-dot { animation: none; } }

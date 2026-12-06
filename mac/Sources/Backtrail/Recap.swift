@@ -94,13 +94,34 @@ struct NextCard: View {
     @EnvironmentObject var store: Store
     let i: J
     let part: String?
+    var big = false
     @State private var busy = false
 
     var body: some View {
+        Group {
+            if big {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(youText(i["title"].str)).font(.system(size: 17, weight: .semibold)).lineLimit(3).fixedSize(horizontal: false, vertical: true).help(i["title"].str)
+                    meta
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    meta
+                    Text(youText(i["title"].str)).font(.system(size: 13.5, weight: .medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .help(i["title"].str)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Color.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
+            }
+        }
+        .opacity(busy ? 0.5 : 1).disabled(busy)
+    }
+
+    private var meta: some View {
         let state = i["state"].str
         let look = NEXT_LOOK[state] ?? NEXT_LOOK["open"]!
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
+        return HStack(spacing: 8) {
                 Text(look.0).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(look.1)
                 if let part {
                     Text(part).font(.system(size: 11.5)).foregroundStyle(Color.soft).lineLimit(1)
@@ -117,14 +138,7 @@ struct NextCard: View {
                 } else if state == "looks_done" {
                     Button { act("/api/tick") } label: { Label("It works", systemImage: "checkmark") }.buttonStyle(BtnStyle(kind: .ok, small: true))
                 }
-            }
-            Text(youText(i["title"].str)).font(.system(size: 13.5, weight: .medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                .help(i["title"].str)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
-        .opacity(busy ? 0.5 : 1).disabled(busy)
     }
 
     private func act(_ path: String, _ extra: [String: Any] = [:]) {
@@ -144,6 +158,9 @@ struct RecapCard: View {
     let onChapter: (Int) -> Void
     @State private var asked = false
     @State private var showAway = false
+    @State private var hover: Int?
+    @State private var pin: Int?
+    @State private var more = false
 
     var body: some View {
         let view = d["recap"]
@@ -172,18 +189,13 @@ struct RecapCard: View {
                 Text(has ? headlineText(r) : (d["decided"].arr.first.map { "Latest decision: \($0["title"].str)" } ?? d["thread"]["summary"].str))
                     .font(.system(size: 28, weight: .bold)).tracking(-0.6).lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 900, alignment: .leading).padding(.top, 16)
-                StoryStrip(d: d, color: color, onPick: onChapter).padding(.top, 30)
-            }
-            .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 10)
-
-            Divider().overlay(Color.line).padding(.top, 16)
-            VStack(alignment: .leading, spacing: 20) {
                 if has {
-                    let stopped = !r["stopped"].str.isEmpty && (days >= 7 || r["status"].str != "active")
-                    HStack(alignment: .top, spacing: 40) {
-                        if !r["stands"].str.isEmpty { fact("Where it stands", r["stands"].str, dot: true) }
-                        if stopped { fact("When you stopped", r["stopped"].str, dot: false) }
+                    Climb(d: d, color: color, focus: hover ?? pin, onHover: { hover = $0 }, onPick: { k in pin = pin == k ? nil : k }).padding(.top, 30)
+                    HStack(alignment: .top, spacing: 16) {
+                        leadCard(r, chs: r["chapters"].arr, days: days).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        nextBox(r, next: next, partOf: partOf, days: days).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 26)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("A recap tells this project's story from its first session to now, written from its own sessions and decisions.")
@@ -192,26 +204,10 @@ struct RecapCard: View {
                             .buttonStyle(BtnStyle(kind: .primary)).disabled(running)
                     }
                     .padding(16).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line2, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(["dropped", "done"].contains(r["status"].str) ? "If you come back to it" : days >= 7 || r["status"].str == "paused" ? "Pick it up" : "Up next")
-                            .font(.system(size: 15, weight: .semibold))
-                        if let s = r["restart"].s, !s.isEmpty { Text(youText(s)).font(.system(size: 13.5)).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true) }
-                    }
-                    if next.isEmpty {
-                        Text(["done", "dropped"].contains(r["status"].str) ? "Nothing open. This project is closed." : "No open step.")
-                            .font(.system(size: 13.5)).foregroundStyle(Color.mut)
-                    } else {
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach(next, id: \.id) { i in NextCard(i: i, part: partOf[i.id]).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
+                    .padding(.top, 20)
                 }
             }
-            .padding(.horizontal, 32).padding(.vertical, 24).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.black.opacity(0.2))
+            .padding(.horizontal, 34).padding(.top, 30).padding(.bottom, 30)
 
             if has || !away.isEmpty {
                 Divider().overlay(Color.line)
@@ -274,16 +270,81 @@ struct RecapCard: View {
         .onChange(of: view["written"].str) { asked = false }
     }
 
-    private func fact(_ label: String, _ text: String, dot: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 7) {
-                if dot { Circle().fill(color).frame(width: 6, height: 6).shadow(color: color, radius: 4) }
-                Text(label)
+    private func leadCard(_ r: J, chs: [J], days: Int) -> some View {
+        let focus = hover ?? pin
+        let st = r["status"].str
+        let stopped = r["stopped"].str
+        let lead: (String, String) = (st == "dropped" || st == "done") && !stopped.isEmpty ? (st == "done" ? "How it ended" : "Why it stopped", stopped)
+            : (days >= 7 || st == "paused") && !stopped.isEmpty ? ("When you stopped", stopped) : ("Where it stands", r["stands"].str)
+        return VStack(alignment: .leading, spacing: 8) {
+            if let k = focus, k < chs.count {
+                chapterFocus(k, chs)
+            } else {
+                HStack(spacing: 7) {
+                    Circle().fill(color).frame(width: 6, height: 6).shadow(color: color, radius: 4)
+                    Text(lead.0)
+                }
+                .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color)
+                Text(youText(lead.1)).font(.system(size: 17)).foregroundStyle(Color.ink.opacity(0.95)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.mut)
-            Text(youText(text)).font(.system(size: 15)).foregroundStyle(Color.ink.opacity(0.9)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 22).padding(.vertical, 18)
+        .background(color.opacity(focus != nil ? 0.09 : 0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(color.opacity(focus != nil ? 0.4 : 0.33), lineWidth: 1))
+        .shadow(color: focus != nil ? color.opacity(0.35) : .clear, radius: 18)
+    }
+
+    @ViewBuilder private func chapterFocus(_ k: Int, _ chs: [J]) -> some View {
+        let c = chs[k]
+        let turn = c["turn"].str.isEmpty ? nil : d["items"].arr.first { $0.id == c["turn"].str }
+        Text("\(k == chs.count - 1 ? "Now" : "Chapter \(k + 1)"), \(rangeText(c["from"].str, c["to"].str))").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color)
+        Text(c["title"].str).font(.system(size: 20, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+        if !c["result"].str.isEmpty { Text(youText(c["result"].str)).font(.system(size: 15)).foregroundStyle(Color.soft).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
+        if let turn {
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 1).fill(Color(hex: 0xece9ff)).frame(width: 7, height: 7).rotationEffect(.degrees(45))
+                Text(youText(turn["title"].str)).lineLimit(1)
+            }
+            .font(.system(size: 12.5)).foregroundStyle(Color.soft).help(turn["quote"].s.map { "“\($0)”" } ?? "")
+        }
+        Button { onChapter(k) } label: { Label("What was built and decided", systemImage: "arrow.right").labelStyle(TrailingIcon()) }
+            .buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color).padding(.top, 2)
+    }
+
+    private func nextBox(_ r: J, next: [J], partOf: [String: String], days: Int) -> some View {
+        let st = r["status"].str
+        let ended = st == "dropped" || st == "done"
+        let restart = r["restart"].str
+        let dup = next.first.map { restart.lowercased().contains($0["title"].str.lowercased().prefix(24)) } ?? false
+        let restartFirst = !restart.isEmpty && (ended || days >= 30) && !dup
+        let shown = more ? next : Array(next.prefix(1))
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(ended ? "If you come back to it" : days >= 7 || st == "paused" ? "Pick it up" : "Next step")
+                Spacer(minLength: 0)
+                if next.count > 1 {
+                    Button { withAnimation(.easeOut(duration: 0.15)) { more.toggle() } } label: {
+                        HStack(spacing: 4) {
+                            Text(more ? "Show less" : "\(next.count - 1) more")
+                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(more ? 180 : 0))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color.soft)
+                }
+            }
+            .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.mut)
+            if restartFirst { Text(youText(restart)).font(.system(size: 16, weight: .medium)).fixedSize(horizontal: false, vertical: true) }
+            if next.isEmpty && !restartFirst {
+                Text(ended ? "Nothing open. This project is closed." : restart.isEmpty ? "No open step." : youText(restart)).font(.system(size: 13.5)).foregroundStyle(Color.mut)
+            }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { k, i in
+                NextCard(i: i, part: partOf[i.id], big: k == 0 && !restartFirst)
+            }
+        }
+        .padding(.horizontal, 22).padding(.vertical, 18)
+        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
     }
 
     private func write() {
