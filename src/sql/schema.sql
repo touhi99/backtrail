@@ -287,3 +287,13 @@ CREATE TABLE IF NOT EXISTS turn_tags(
   ts TEXT,
   kind TEXT
 );
+
+-- A short written recap of a thread, made by a small model from the thread's own items. `fingerprint` names the
+-- state it was written from, so a changed thread gets a new one.
+CREATE TABLE IF NOT EXISTS thread_recap(
+  thread TEXT PRIMARY KEY,
+  recap TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  as_of TEXT NOT NULL,
+  updated TEXT
+);

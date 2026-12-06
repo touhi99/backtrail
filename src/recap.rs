@@ -1,0 +1,420 @@
+use crate::clock::now;
+use crate::db::{count, logw, rows, s, strings};
+use anyhow::Context;
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
+use std::collections::HashSet;
+use std::fmt::Write as _;
+
+const STATUSES: [&str; 4] = ["active", "paused", "done", "dropped"];
+
+fn clip(text: &str, max: usize) -> String {
+    let t = text.trim();
+    if t.chars().count() <= max {
+        return t.to_string();
+    }
+    let cut: String = t.chars().take(max).collect();
+    match cut.rfind(' ') {
+        Some(i) if i > max / 2 => format!("{}…", &cut[..i]),
+        _ => format!("{cut}…"),
+    }
+}
+
+fn family(c: &Connection, thread: &str) -> Vec<String> {
+    std::iter::once(thread.to_string())
+        .chain(strings(
+            c,
+            "SELECT name FROM threads WHERE parent=?1 ORDER BY name",
+            &[&thread],
+        ))
+        .collect()
+}
+
+fn in_family(fam: &[String]) -> String {
+    fam.iter()
+        .map(|t| format!("'{}'", t.replace('\'', "''")))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+pub fn last_active(c: &Connection, thread: &str) -> String {
+    let fam = in_family(&family(c, thread));
+    rows(
+        c,
+        &format!(
+            "SELECT MAX(d) AS d FROM (
+               SELECT MAX(last_ts) AS d FROM sources WHERE thread IN ({fam}) AND kind IN ('session','commit','artifact','owner')
+               UNION ALL SELECT MAX(COALESCE(NULLIF(asserted_at,''), created)) FROM claims
+                 WHERE thread IN ({fam}) AND type IN ('decision','step') AND state NOT IN ('rejected','parked'))"
+        ),
+        &[],
+    )
+    .first()
+    .map(|r| s(r, "d").get(..10).unwrap_or("").to_string())
+    .unwrap_or_default()
+}
+
+pub fn fingerprint(c: &Connection, thread: &str) -> String {
+    let fam = in_family(&family(c, thread));
+    let r = rows(
+        c,
+        &format!(
+            "SELECT (SELECT COUNT(*) FROM sources WHERE thread IN ({fam}) AND kind IN ('session','commit','artifact')) AS n,
+                    (SELECT COUNT(*) FROM claims WHERE thread IN ({fam}) AND type='decision' AND state='settled') AS k"
+        ),
+        &[],
+    );
+    let r = r.first().cloned().unwrap_or(Value::Null);
+    format!("{}|{}|{}", r["n"], r["k"], last_active(c, thread))
+}
+
+pub fn queue(c: &Connection, limit: usize) {
+    let mut n = 0;
+    for t in strings(
+        c,
+        "SELECT name FROM thread_stat WHERE name!='Unsorted' ORDER BY last DESC",
+        &[],
+    ) {
+        if n >= limit {
+            break;
+        }
+        let has_items = count(
+            c,
+            "SELECT COUNT(*) FROM claims WHERE thread=?1 AND type IN ('decision','step')",
+            &[&t],
+        ) > 0;
+        let stored = strings(
+            c,
+            "SELECT fingerprint FROM thread_recap WHERE thread=?1",
+            &[&t],
+        );
+        if has_items && stored.first().map(String::as_str) != Some(fingerprint(c, &t).as_str()) {
+            println!("{t}");
+            n += 1;
+        }
+    }
+}
+
+fn line(out: &mut String, r: &Value, fields: &[&str]) {
+    let parts: Vec<String> = fields
+        .iter()
+        .map(|f| s(r, f).replace('\n', " "))
+        .filter(|v| !v.is_empty())
+        .collect();
+    let _ = writeln!(out, "- {}", parts.join(" | "));
+}
+
+pub fn packet(c: &Connection, thread: &str) {
+    let th = rows(c, "SELECT * FROM thread_stat WHERE name=?1", &[&thread]);
+    let Some(th) = th.first() else {
+        eprintln!("no such thread");
+        std::process::exit(1)
+    };
+    let fam = family(c, thread);
+    let f = in_family(&fam);
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "BACKTRAIL-RECAP\nTHREAD {thread}\nSUMMARY {}\nKIND {}\nPARENT {}\nSUB-THREADS {}\nFIRST ACTIVITY {}\nLAST ACTIVITY {}\nTODAY {}",
+        s(th, "summary"),
+        s(th, "kind"),
+        s(th, "parent"),
+        fam[1..].join(", "),
+        s(th, "first").get(..10).unwrap_or(""),
+        last_active(c, thread),
+        &now()[..10]
+    );
+    let section = |out: &mut String, head: &str, sql: &str, fields: &[&str]| {
+        let rs = rows(c, sql, &[]);
+        if rs.is_empty() {
+            return;
+        }
+        let _ = writeln!(out, "\n{head}:");
+        for r in &rs {
+            line(out, r, fields);
+        }
+    };
+    section(
+        &mut out,
+        "SESSIONS (date | title), first ones then the latest",
+        &format!(
+            "SELECT * FROM (SELECT substr(first_ts,1,10) AS d, title FROM sources WHERE thread IN ({f}) AND kind='session' ORDER BY first_ts LIMIT 4)
+             UNION SELECT * FROM (SELECT substr(first_ts,1,10) AS d, title FROM sources WHERE thread IN ({f}) AND kind='session' ORDER BY first_ts DESC LIMIT 14)
+             ORDER BY d"
+        ),
+        &["d", "title"],
+    );
+    section(
+        &mut out,
+        "OPEN STEPS (id | state | thread | title | detail); proposed = suggested by Claude, not yet accepted",
+        &format!(
+            "SELECT id, state, thread, title, substr(ifnull(body,''),1,160) AS body FROM claims
+             WHERE thread IN ({f}) AND type='step' AND state IN ('open','doing','looks_done','proposed')
+             ORDER BY created DESC LIMIT 40"
+        ),
+        &["id", "state", "thread", "title", "body"],
+    );
+    section(
+        &mut out,
+        "FINISHED STEPS, latest first (id | date | thread | title)",
+        &format!(
+            "SELECT id, substr(COALESCE(NULLIF(asserted_at,''), created),1,10) AS d, thread, title FROM claims
+             WHERE thread IN ({f}) AND type='step' AND state IN ('done','looks_done')
+             ORDER BY d DESC LIMIT 200"
+        ),
+        &["id", "d", "thread", "title"],
+    );
+    section(
+        &mut out,
+        "DECISIONS IN FORCE (id | date | thread | title | quote)",
+        &format!(
+            "SELECT * FROM (SELECT id, substr(COALESCE(NULLIF(asserted_at,''), created),1,10) AS d, thread, title,
+                    substr(ifnull(quote,''),1,140) AS quote FROM claims
+             WHERE thread IN ({f}) AND type='decision' AND state='settled'
+               AND IFNULL(stale,'') NOT LIKE 'superseded%' AND IFNULL(superseded_by,'')=''
+             ORDER BY d DESC LIMIT 70) ORDER BY d"
+        ),
+        &["id", "d", "thread", "title", "quote"],
+    );
+    section(
+        &mut out,
+        "DECISIONS LATER REPLACED (date | old | replaced by)",
+        &format!(
+            "SELECT substr(COALESCE(NULLIF(o.asserted_at,''), o.created),1,10) AS d, o.title AS old, n.title AS new
+             FROM claims o JOIN claims n ON n.id=o.superseded_by
+             WHERE o.thread IN ({f}) AND o.type='decision' ORDER BY d DESC LIMIT 12"
+        ),
+        &["d", "old", "new"],
+    );
+    section(
+        &mut out,
+        "FACTS STATED (date | who | text)",
+        &format!(
+            "SELECT substr(asserted_at,1,10) AS d, speaker, title FROM claims
+             WHERE thread IN ({f}) AND type IN ('state','rationale') AND state!='rejected'
+             ORDER BY asserted_at DESC LIMIT 25"
+        ),
+        &["d", "speaker", "title"],
+    );
+    section(
+        &mut out,
+        "PULL REQUESTS (date | repo#number | state | title)",
+        &format!(
+            "SELECT substr(ts,1,10) AS d, repo || '#' || number AS pr, ifnull(state,'') AS state, ifnull(title,'') AS title
+             FROM session_pr WHERE thread IN ({f})
+             GROUP BY url ORDER BY ts DESC LIMIT 10"
+        ),
+        &["d", "pr", "state", "title"],
+    );
+    section(
+        &mut out,
+        "OTHER THREADS (name | summary), for items filed here by mistake",
+        &format!(
+            "SELECT name, substr(ifnull(body,''),1,90) AS body FROM threads WHERE name NOT IN ({f}) AND name!='Unsorted' ORDER BY name"
+        ),
+        &["name", "body"],
+    );
+    print!("{out}");
+}
+
+fn ids(v: &Value, ok: &dyn Fn(&str) -> bool, max: usize) -> Vec<String> {
+    let mut seen = HashSet::new();
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().or_else(|| x["id"].as_str()))
+                .filter(|id| ok(id) && seen.insert((*id).to_string()))
+                .take(max)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn apply(c: &Connection, thread: &str, v: &Value) -> anyhow::Result<String> {
+    let fam = family(c, thread);
+    let f = in_family(&fam);
+    let known: Vec<Value> = rows(
+        c,
+        &format!(
+            "SELECT id, type, state, thread, IFNULL(stale,'') AS stale, IFNULL(superseded_by,'') AS sup FROM claims WHERE thread IN ({f})"
+        ),
+        &[],
+    );
+    let find = |id: &str| known.iter().find(|k| s(k, "id") == id);
+    let is_step = |id: &str| find(id).is_some_and(|k| s(k, "type") == "step");
+    let is_next = |id: &str| {
+        find(id).is_some_and(|k| {
+            s(k, "type") == "step"
+                && matches!(s(k, "state"), "open" | "doing" | "looks_done" | "proposed")
+        })
+    };
+    let is_rule = |id: &str| {
+        find(id).is_some_and(|k| {
+            s(k, "type") == "decision"
+                && s(k, "state") == "settled"
+                && !s(k, "stale").starts_with("superseded")
+                && s(k, "sup").is_empty()
+        })
+    };
+    let is_decision = |id: &str| find(id).is_some_and(|k| s(k, "type") == "decision");
+    let threads: HashSet<String> = strings(c, "SELECT name FROM threads", &[])
+        .into_iter()
+        .collect();
+    let headline = clip(v["headline"].as_str().unwrap_or(""), 160);
+    anyhow::ensure!(!headline.is_empty(), "no headline");
+    let status = v["status"]
+        .as_str()
+        .filter(|x| STATUSES.contains(x))
+        .unwrap_or("active");
+    let parts: Vec<Value> = v["parts"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| {
+                    let name = clip(p["name"].as_str().unwrap_or(""), 28);
+                    let steps = ids(&p["steps"], &is_step, 40);
+                    let decisions = ids(&p["decisions"], &is_decision, 60);
+                    (!name.is_empty() && (!steps.is_empty() || !decisions.is_empty())).then(|| {
+                        json!({"name": name, "goal": clip(p["goal"].as_str().unwrap_or(""), 130),
+                               "steps": steps, "decisions": decisions})
+                    })
+                })
+                .take(6)
+                .collect()
+        })
+        .unwrap_or_default();
+    let rules: Vec<Value> = v["rules"]
+        .as_array()
+        .map(|a| {
+            let mut seen = HashSet::new();
+            a.iter()
+                .filter_map(|r| {
+                    let id = r["id"].as_str()?;
+                    (is_rule(id) && seen.insert(id.to_string())).then(
+                        || json!({"id": id, "why": clip(r["why"].as_str().unwrap_or(""), 150)}),
+                    )
+                })
+                .take(5)
+                .collect()
+        })
+        .unwrap_or_default();
+    let elsewhere: Vec<Value> = v["elsewhere"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|e| {
+                    let id = e["id"].as_str()?;
+                    let to = e["to"].as_str().unwrap_or("");
+                    let k = find(id)?;
+                    (threads.contains(to) && to != s(k, "thread"))
+                        .then(|| json!({"id": id, "to": to}))
+                })
+                .take(40)
+                .collect()
+        })
+        .unwrap_or_default();
+    let recap = json!({
+        "headline": headline,
+        "status": status,
+        "what": clip(v["what"].as_str().unwrap_or(""), 240),
+        "stands": clip(v["stands"].as_str().unwrap_or(""), 240),
+        "stopped": clip(v["stopped"].as_str().unwrap_or(""), 200),
+        "restart": clip(v["restart"].as_str().unwrap_or(""), 160),
+        "next": ids(&v["next"], &is_next, 3),
+        "parts": parts,
+        "rules": rules,
+        "elsewhere": elsewhere,
+    });
+    let as_of = last_active(c, thread);
+    c.execute(
+        "INSERT INTO thread_recap(thread, recap, fingerprint, as_of, updated) VALUES(?1,?2,?3,?4,?5)
+         ON CONFLICT(thread) DO UPDATE SET recap=excluded.recap, fingerprint=excluded.fingerprint,
+           as_of=excluded.as_of, updated=excluded.updated",
+        params![thread, recap.to_string(), fingerprint(c, thread), as_of, now()],
+    )?;
+    logw(
+        c,
+        "recap",
+        "recap",
+        thread,
+        v["_cost"].as_str().unwrap_or(""),
+    );
+    Ok(format!(
+        "recap: {headline} ({} parts, {} rules, {} elsewhere)",
+        recap["parts"].as_array().map_or(0, Vec::len),
+        recap["rules"].as_array().map_or(0, Vec::len),
+        recap["elsewhere"].as_array().map_or(0, Vec::len)
+    ))
+}
+
+pub fn apply_cli(c: &Connection, thread: &str) {
+    let mut raw = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut raw).ok();
+    match serde_json::from_str::<Value>(&raw)
+        .map_err(anyhow::Error::from)
+        .and_then(|v| apply(c, thread, &v))
+    {
+        Ok(m) => println!("{m}"),
+        Err(e) => {
+            logw(c, "recap", "recap-failed", thread, &e.to_string());
+            eprintln!("rejected: {e}");
+            std::process::exit(1)
+        }
+    }
+}
+
+pub fn view(c: &Connection, thread: &str) -> Value {
+    let stored = rows(
+        c,
+        "SELECT recap, fingerprint, as_of, updated FROM thread_recap WHERE thread=?1",
+        &[&thread],
+    );
+    let cutoff = crate::clock::iso(crate::clock::secs() - 300);
+    let running = rows(
+        c,
+        "SELECT action, ts FROM log WHERE target=?1 AND action IN ('recap-start','recap','recap-failed') ORDER BY id DESC LIMIT 1",
+        &[&thread],
+    )
+    .first()
+    .is_some_and(|r| s(r, "action") == "recap-start" && s(r, "ts") > cutoff.as_str());
+    let last = last_active(c, thread);
+    match stored.first() {
+        None => json!({"recap": null, "fresh": false, "running": running, "last": last}),
+        Some(r) => json!({
+            "recap": serde_json::from_str::<Value>(s(r, "recap")).unwrap_or(Value::Null),
+            "fresh": s(r, "fingerprint") == fingerprint(c, thread),
+            "as_of": s(r, "as_of"),
+            "written": s(r, "updated"),
+            "running": running,
+            "last": last,
+        }),
+    }
+}
+
+pub fn start(c: &Connection, thread: &str) -> anyhow::Result<Value> {
+    anyhow::ensure!(
+        count(c, "SELECT COUNT(*) FROM threads WHERE name=?1", &[&thread]) > 0,
+        "no such thread"
+    );
+    let exe = std::env::current_exe().and_then(|p| p.canonicalize())?;
+    let script = exe
+        .ancestors()
+        .map(|a| a.join("skill/recap.sh"))
+        .find(|p| p.exists())
+        .context("skill/recap.sh not found next to the build")?;
+    let log = std::env::temp_dir().join("backtrail-recap.log");
+    let out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log)?;
+    let mut child = std::process::Command::new(script)
+        .arg(thread)
+        .stdin(std::process::Stdio::null())
+        .stdout(out.try_clone()?)
+        .stderr(out)
+        .spawn()?;
+    std::thread::spawn(move || child.wait());
+    logw(c, "owner", "recap-start", thread, "");
+    Ok(json!({"ok": true}))
+}

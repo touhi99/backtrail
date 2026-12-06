@@ -234,6 +234,7 @@ fn post(c: &Connection, path: &str, body: &Value) -> Option<Value> {
             },
         )),
         "/api/move" => done(items::move_to(c, id, text("thread"))),
+        "/api/recap" => done_or_error(crate::recap::start(c, text("thread"))),
         "/api/supersede" => done(items::supersede(c, id, text("reason"))),
         "/api/kg/entity" => {
             let name = text("name").trim();

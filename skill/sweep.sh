@@ -43,6 +43,7 @@ mkdir -p "$HOME_DIR/logs"
   "$TM" prs >/dev/null 2>&1
   "$DIR/finish.sh" --limit 15
   "$DIR/howto.sh" --limit 15
+  "$DIR/recap.sh" --limit 5
   "$DIR/corrections.sh" --batches 3
   "$TM" ingest >/dev/null 2>&1
   "$TM" status | head -1

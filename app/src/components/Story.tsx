@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { RotateCcw } from 'lucide-react'
 import { dayFmt, useApi } from '@/lib/api'
 import ItemActions from '@/components/ItemActions'
 import type { ClaimEdge, Item, SourceRaw, ThreadClaim, ThreadDetail } from '@/lib/types'
@@ -19,6 +18,8 @@ export const you = (t?: string) => !t ? '' : t
   .replace(/\bThe owner\b/g, 'You').replace(/\bthe owner\b/g, 'you').replace(/\bOwner\b/g, 'You').replace(/\bowner\b/g, 'you')
   .replace(/\bYou (wants|needs|judges|counts|treats|thinks|prefers|likes)\b/g, (_, v) => 'You ' + v.slice(0, -1))
   .replace(/\bYou does\b/g, 'You do')
+  .replace(/\ban you\b/g, 'your').replace(/\bAn you\b/g, 'Your')
+  .replace(/\b([Yy]ou) (wants|needs|judges|counts|treats|thinks|prefers|likes|asks|says|uses|approves|merges|decides|reviews|accepts|checks|sees|gets|keeps|owns|runs|reads|confirms|rejects|picks|chooses|plays|types|has)\b/g, (_, y: string, v: string) => `${y} ${v === 'has' ? 'have' : v.slice(0, -1)}`)
 const wclip = (s: string, n: number) => s.length <= n ? s : s.slice(0, s.lastIndexOf(' ', n)).replace(/[,;:]$/, '') + '…'
 const words = (s: string) => new Set(s.toLowerCase().split(/\W+/).filter((w) => w.length > 2))
 const similar = (a: string, b: string) => { const A = words(a), B = words(b); const i = [...A].filter((w) => B.has(w)).length; return i / Math.max(1, Math.min(A.size, B.size)) }
@@ -30,7 +31,7 @@ export function AlsoConsidered({ also }: { also: ClaimEdge[] }) {
   )
 }
 
-function useWidth<T extends HTMLElement>() {
+export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [w, setW] = useState(0)
   useLayoutEffect(() => {
@@ -51,20 +52,6 @@ export function buildStory(d: ThreadDetail) {
     .map((s) => ({ d: (s.kind === 'commit' ? s.last_ts : s.first_ts).slice(0, 10), t: s.title ?? '', id: s.id, kind: s.kind, n: s.nchunks ?? 0 }))
     .sort((a, b) => a.d.localeCompare(b.d))
   const steps = live.filter((i) => i.type === 'step')
-  const groups = new Map<string, Item[]>()
-  for (const s of steps) {
-    const m = s.title.match(/^([A-Z]+)-(\d+)/), n = /^\d+ ·/.test(s.title)
-    const key = m ? m[1] : n ? '#' : 'other'
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key)!.push(s)
-  }
-  const num = (s: Item) => +(s.title.match(/(\d+)/)?.[1] ?? 0)
-  const milestones = [...groups.entries()].map(([k, items]) => {
-    items.sort((a, b) => (k === 'other' ? 0 : num(a) - num(b)))
-    const ds = items.map((x) => (x.updated ?? x.created ?? '').slice(0, 10)).filter(Boolean).sort()
-    const name = k === 'other' ? 'Other steps' : k === '#' ? 'Numbered plan' : `${k}-${num(items[0])} to ${k}-${num(items[items.length - 1])}`
-    return { name, items, done: items.filter((x) => x.state === 'done').length, check: items.filter((x) => x.state === 'looks_done').length, d0: ds[0], d1: ds[ds.length - 1] }
-  }).sort((a, b) => (a.name === 'Other steps' ? 1 : b.name === 'Other steps' ? -1 : (a.d0 ?? '').localeCompare(b.d0 ?? '')))
   const claims = d.claims ?? []
   const events: StoryEvent[] = claims.filter((c) => (c.type === 'state' || c.type === 'rationale') && c.d).map((c) => ({ ...c, d: c.d ?? '', t: you(c.text) }))
   const turns = claims.filter((c) => c.type === 'decision' && c.status === 'superseded' && c.newer && similar(c.text, c.newer) < 0.6)
@@ -79,7 +66,7 @@ export function buildStory(d: ThreadDetail) {
     .forEach((c) => add({ t: you(c.text), q: c.q, who: c.speaker, ok: false, d: c.d }))
   const openSteps = steps.filter((s) => !DONE(s.state))
   const dates = [...sessions.map((s) => s.d), ...made.filter((m) => m.kind === 'artifact').map((m) => m.d), ...events.map((e) => e.d)].filter((x) => x > '2000').sort()
-  return { sessions, made, steps, milestones, events, turns, settled, openSteps, first: dates[0], last: dates[dates.length - 1] }
+  return { sessions, made, steps, events, turns, settled, openSteps, first: dates[0], last: dates[dates.length - 1] }
 }
 
 export function Thumb({ id, title, sub, href, about }: { id: number; title: string; sub?: string; href?: string; about?: string }) {
@@ -95,17 +82,6 @@ export function Thumb({ id, title, sub, href, about }: { id: number; title: stri
   )
   const cls = 'group flex min-w-0 flex-col gap-2'
   return href ? <a href={href} target="_blank" rel="noreferrer" className={cls}>{body}</a> : <Link to={`/source/${id}`} className={cls}>{body}</Link>
-}
-
-export function ProgressRing({ done, check, total, size = 40, color }: { done: number; check: number; total: number; size?: number; color: string }) {
-  const r = size / 2 - 4, C = 2 * Math.PI * r, a = total ? done / total : 0, b = total ? (done + check) / total : 0
-  return (
-    <svg width={size} height={size} className="shrink-0" style={{ transform: 'rotate(-90deg)' }}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#26262b" strokeWidth={4} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#facc15" strokeWidth={4} strokeLinecap="round" strokeDasharray={`${b * C} ${C}`} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${a * C} ${C}`} />
-    </svg>
-  )
 }
 
 export function JourneyRail({ s, color }: { s: Story; color: string }) {
@@ -131,7 +107,7 @@ export function JourneyRail({ s, color }: { s: Story; color: string }) {
   }, [s, first, last, PW])
   if (!calc) return null
   const { span, x, per, mx, pins } = calc
-  const AX = 270, MSY = AX + 40, H = MSY + s.milestones.length * 26 + 8
+  const AX = 270, H = AX + 30
   const pts: [number, number][] = []
   for (let k = 0; k <= span; k++) { const d = iso(ts(first!) + k * DAY); pts.push([x(d), AX - ((per[d]?.length ?? 0) / mx) * 64]) }
   let path = `M${pts[0][0]} ${AX} L${pts[0][0]} ${pts[0][1]}`
@@ -141,7 +117,7 @@ export function JourneyRail({ s, color }: { s: Story; color: string }) {
   const show = (e: React.MouseEvent, h: ReactNode) => { const r = ref.current!.getBoundingClientRect(); setTip({ x: e.clientX - r.left + ref.current!.scrollLeft, y: e.clientY - r.top, h }) }
   return (
     <section className="nx-panel nx-in mt-5 px-5 pb-4 pt-4" style={{ '--d': '120ms' }}>
-      <div className="flex items-baseline gap-3"><h3 className="text-head font-semibold">Journey</h3><span className="text-fine text-mut">hover a mark for detail</span></div>
+      <h3 className="text-head font-semibold">Journey</h3>
       <div ref={ref} className="relative overflow-x-auto" onMouseLeave={() => setTip(null)}>
         <div className="relative" style={{ width: W, height: H }}>
           <svg width={W} height={H} className="absolute inset-0">
@@ -153,9 +129,6 @@ export function JourneyRail({ s, color }: { s: Story; color: string }) {
             {pins.map((e) => { const xe = x(e.d), c = isYou(e.speaker) ? '#34d399' : '#8b8b95'; return <g key={e.id}><line x1={xe} x2={xe} y1={(e.r ? 100 : 0) + 64} y2={AX - 4} stroke={c} strokeOpacity={0.5} strokeDasharray="2 3" /><circle cx={xe} cy={AX} r={4} fill={c} /></g> })}
             {s.events.filter((e) => !pins.some((p) => p.id === e.id)).map((e) => <circle key={e.id} cx={x(e.d)} cy={AX} r={3} fill={isYou(e.speaker) ? '#34d399' : '#8b8b95'} fillOpacity={0.75} onMouseMove={(ev) => show(ev, <><div className="font-semibold">{dayFmt(e.d)}, {isYou(e.speaker) ? 'you' : 'Claude'}</div><div className="mt-1 text-mut">{e.t}</div></>)} />)}
             {s.made.filter((m) => m.kind === 'artifact').map((m) => { const xm = x(m.d); return <rect key={m.id} x={xm - 5} y={AX - 5} width={10} height={10} transform={`rotate(45 ${xm} ${AX})`} fill="#c084fc" stroke="#141416" strokeWidth={2} onMouseMove={(e) => show(e, <><div className="font-semibold">Made, {dayFmt(m.d)}</div><div className="mt-1 text-mut">{m.t}</div></>)} /> })}
-            {s.milestones.map((m, i) => { const y = MSY + i * 26, a = x(m.d0 ?? first!) - 6, b = Math.max(x(m.d1 ?? first!) + 6, a + 14), f = (m.done + m.check) / m.items.length, lx = b + 8 > W - 200 ? a - 8 : b + 8
-              return <g key={m.name}><rect x={a} y={y} width={b - a} height={16} rx={8} fill={color} fillOpacity={0.14} stroke={color} strokeOpacity={0.4} /><rect x={a} y={y} width={(b - a) * f} height={16} rx={8} fill={color} fillOpacity={0.5} />
-                <text x={lx} y={y + 12} fill="#e4e4e7" fontSize={12} fontWeight={600} textAnchor={lx < a ? 'end' : 'start'}>{m.name} <tspan fill="#8b8b95" fontWeight={400}>{m.done + m.check}/{m.items.length}</tspan></text></g> })}
           </svg>
           {pins.map((e) => { const xe = x(e.d), you_ = isYou(e.speaker); return (
             <div key={e.id} title={e.q ?? ''} className="absolute w-[200px] rounded-xl border px-2.5 py-2 text-fine leading-snug" style={{ left: Math.min(Math.max(xe - 100, 0), W - 202), top: e.r ? 100 : 0, background: '#1a1a1e', borderColor: you_ ? '#34d39966' : '#2a2a30' }}>
@@ -171,37 +144,6 @@ export function JourneyRail({ s, color }: { s: Story; color: string }) {
         <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#8b8b95]" />Something Claude found</span>
       </div>
     </section>
-  )
-}
-
-const DOT: Record<string, string> = { done: '#34d399', looks_done: '#facc15' }
-
-export function Milestones({ s, color }: { s: Story; color: string }) {
-  const [openM, setOpenM] = useState<Record<string, boolean>>({})
-  if (!s.milestones.length && !s.turns.length) return null
-  const order: Record<string, number> = { doing: 0, open: 1, looks_done: 2, done: 3 }
-  return (
-    <div className={`mt-5 grid gap-4 ${s.turns.length && s.milestones.length ? 'grid-cols-2 max-[1000px]:grid-cols-1' : ''}`}>
-      {s.milestones.length > 0 && <section className="nx-panel nx-in p-5" style={{ '--d': '180ms' }}>
-        <h3 className="mb-3 text-head font-semibold">Milestones</h3>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
-          {s.milestones.map((m) => { const its = [...m.items].sort((a, b) => (order[a.state] ?? 4) - (order[b.state] ?? 4)); const all = openM[m.name]
-            return (
-              <div key={m.name} className="flex flex-col gap-2.5 rounded-2xl bg-white/[.035] p-3.5">
-                <div className="flex items-center gap-3"><ProgressRing done={m.done} check={m.check} total={m.items.length} size={44} color={color} />
-                  <div className="min-w-0"><div className="text-head font-semibold">{m.name}</div><div className="text-fine text-mut">{m.done + m.check} of {m.items.length} done{m.check ? `, ${m.check} for you to check` : ''}</div></div></div>
-                <ul className="flex flex-col gap-1">{(all ? its : its.slice(0, 4)).map((x) => <li key={x.id} className="flex gap-2 text-fine text-mut"><span className="mt-[6px] size-[7px] shrink-0 rounded-full" style={DOT[x.state] ? { background: DOT[x.state] } : { border: '1.5px solid #8b8b95' }} /><Link to={`?item=${x.id}`} className="hover:text-ink">{x.title}</Link></li>)}</ul>
-                {its.length > 4 && <button type="button" className="text-left text-fine font-medium text-accent hover:underline" onClick={() => setOpenM({ ...openM, [m.name]: !all })}>{all ? 'Show fewer' : `Show ${its.length - 4} more`}</button>}
-              </div>) })}
-        </div>
-      </section>}
-      {s.turns.length > 0 && <section className="nx-panel nx-in p-5" style={{ '--d': '200ms' }}>
-        <h3 className="mb-3 text-head font-semibold">Changed course</h3>
-        <div className="flex flex-col gap-2.5">{s.turns.slice(-6).reverse().map((t, i) => (
-          <div key={i} className="grid grid-cols-[28px_minmax(0,1fr)] gap-3 rounded-xl bg-white/[.035] p-3"><span className="grid size-7 place-items-center rounded-lg bg-[#fbbf24]/15 text-[#fbbf24]"><RotateCcw size={14} /></span>
-            <div><div className="text-body text-mut line-through decoration-[#fb7185]/60">{t.t}</div><div className="mt-0.5 text-body">{t.n}</div><div className="mt-1 text-cap text-mut">{dayFmt(t.d)}</div></div></div>))}</div>
-      </section>}
-    </div>
   )
 }
 

@@ -101,7 +101,8 @@ pub fn thread(c: &Connection, name: &str) -> Value {
         }
     }
     json!({"thread": thread.first(), "children": children, "items": items, "sources": sources, "claims": claims, "decided": decisions,
-           "artifacts": artifacts, "prs": prs, "agent": agent_start(name)})
+           "artifacts": artifacts, "prs": prs, "agent": agent_start(name),
+           "recap": crate::recap::view(c, name)})
 }
 
 fn agent_start(thread: &str) -> Value {
