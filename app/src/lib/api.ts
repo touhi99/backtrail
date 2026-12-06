@@ -45,3 +45,12 @@ export const agoFmt = (t?: string | null) => {
   return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`
 }
 
+
+export const HUES = ['#7aa2ff', '#5fd4c4', '#c99bf0', '#ffb38a', '#ff6fae', '#ffd166', '#43c6ff', '#9b8cff']
+export function hueOf(name: string, threads: { name: string; state: string }[] | undefined) {
+  const list = threads ?? []
+  const moving = list.filter((t) => t.state === 'moving').map((t) => t.name)
+  const i = moving.indexOf(name)
+  if (i >= 0) return HUES[i % HUES.length]
+  return '#71717a'
+}

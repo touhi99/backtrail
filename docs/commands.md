@@ -26,7 +26,7 @@ The complete CLI and the scripts that call it. Hooks, `skill/*.sh` and agents ca
 | `link <A> <B> <kind>` | Record a thread-to-thread relation by the user, without a quote |
 | `assign <session ref> <thread>` | Pin a session to a thread |
 | `search <words> [--thread T] [--kind session\|note\|artifact\|commit] [--state S] [--from DATE] [--to DATE] [--text]` | Search with filters. `--state` keeps chunks whose source has a filed item in that state. `--text` forces keyword-only |
-| `embed [--limit N]` | Embed chunks that have no vector yet (needs the embedding server; see the `embeddings` key) |
+| `embed [--limit N]` | Embed claims and chunks that have no vector yet (needs the embedding server; see the `embeddings` key) |
 | `show <ref>` | Print a source's chunks |
 | `check [--pairs]` | Report the last 7 days of filing (items filed, how many the user moved to another project or retired, how many `rehome` moved), lost quotes, session files not indexed yet, orphan threads, stale work, PR counts by GitHub state, done steps whose session's PRs all closed unmerged, and claims that a PR merged which GitHub contradicts; `--pairs` lists candidate contradictions |
 | `prs [--all]` | Read the GitHub state of PRs that sessions linked (`gh pr list`, one call per repo). Without `--all`, only repos with an open or unchecked PR whose last read is over an hour old. Then checks unchecked pushes to `main` (and on-main ones a week old) with the compare API; the sweep runs this |
@@ -47,7 +47,7 @@ The complete CLI and the scripts that call it. Hooks, `skill/*.sh` and agents ca
 | `log [--n N]` | Print the append-only change log |
 | `backup` | Copy the database to `<data dir>/backups` (also daily on rescan, newest 3 kept) |
 | `kg` | Print claim and entity counts |
-| `kg find "<question>"` | Router for history questions: lineage trace, entity page, claims matched by their own words, then the hybrid search (claims that cite the best chunks, else the chunks). Prints "no record" on a miss. When claims about an entity are newer than any shown, a line gives the latest date |
+| `kg find "<question>"` | Router for history questions: lineage trace, entity page, claims matched by words and by vector (each with what replaced it and why), then the hybrid search (claims that cite the best chunks, else the chunks). Prints "no record" on a miss or when nothing found is related. When claims about an entity are newer than any shown, a line gives the latest date |
 | `kg page <entity> [--budget N]` | Entity page within a token budget: newest claims in full, older ones rolled up by month |
 | `--as-of YYYY-MM-DD` on `kg find`, `page`, `trace` and `neighbors` | Answer from the claims in force that day: said by then, not ended yet. A claim ends on the earliest of its `valid_to`, the day its replacement was said and its `retire` log entry. Claims show as `in force then`; "newer claims exist" notes and chunks dated after the day are left out. A claim marked superseded with none of those ends on its last update (proposals parked after 14 days) or on the day of the resolver's `stale` check: the day the system noticed, not the day the world changed |
 | `kg trace <entity>` / `kg why <words>` / `kg neighbors <entity>` / `kg passage <words>` | Dated lineage, claim lookup by words, shared-claim neighbours (`neighbors --depth 1-3`, default 1; fan-out capped per hop, hubs ranked down, about 2500 tokens, cuts counted; logged as `kg-query`), the hybrid search routed to claims |

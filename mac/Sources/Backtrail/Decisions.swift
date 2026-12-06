@@ -29,7 +29,7 @@ struct DLink {
     init(_ j: J) { a = j["a"].str; b = j["b"].str; kind = j["kind"].str; reason = j["reason"].str }
 }
 
-private func restateHeads(_ decs: [Dec], _ links: [DLink]) -> [String: Dec] {
+func restateHeads(_ decs: [Dec], _ links: [DLink]) -> [String: Dec] {
     var parent = Dictionary(uniqueKeysWithValues: decs.map { ($0.id, $0.id) })
     func find(_ x: String) -> String {
         var r = x
@@ -82,56 +82,48 @@ private func drawStars(_ ctx: GraphicsContext, _ sz: CGSize) {
 
 struct GraphView: View {
     @EnvironmentObject var store: Store
-    @State private var mode = "decisions"
-    var project: String?
+    @State private var mode = "lanes"
 
     var body: some View {
         Group {
             if mode == "mentions" {
                 MentionsGraph(tabs: AnyView(GraphTabs(mode: $mode)))
-            } else if mode == "trail" {
-                TrailPage(tabs: AnyView(GraphTabs(mode: $mode)))
             } else {
-                DecisionsView(tabs: AnyView(GraphTabs(mode: $mode)), initialProject: project).id(project ?? "")
+                LanesView(tabs: AnyView(GraphTabs(mode: $mode)))
             }
         }
-        .onAppear {
-            if store.openTopics { mode = "mentions" }
-            if let m = store.graphMode { mode = m; store.graphMode = nil }
-        }
+        .onAppear { if let m = store.graphMode { mode = m; store.graphMode = nil } }
     }
 }
 
 struct GraphTabs: View {
     @Binding var mode: String
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach([("decisions", "Decisions"), ("mentions", "Mentions"), ("trail", "Trail")], id: \.0) { key, label in
+        HStack(spacing: 2) {
+            ForEach([("lanes", "Lanes"), ("mentions", "Mentions")], id: \.0) { key, label in
                 Button { mode = key } label: {
-                    Text(label).font(.system(size: 12.5, weight: .medium)).padding(.horizontal, 12).frame(height: 28)
-                        .background(mode == key ? GREEN.opacity(0.15) : .white.opacity(0.04), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.line2, lineWidth: 1))
-                        .foregroundStyle(mode == key ? GREEN : Color.soft)
+                    Text(label).font(.system(size: 12.5, weight: .medium)).padding(.horizontal, 11).frame(height: 26)
+                        .background(mode == key ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(mode == key ? Color.white.opacity(0.05) : .clear, lineWidth: 1))
+                        .foregroundStyle(mode == key ? Color.ink : Color.mut)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
+        .padding(2)
+        .background(Color.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
     }
 }
 
 struct DecisionsView: View {
     @EnvironmentObject var store: Store
-    let tabs: AnyView
-    @State private var project: String?
+    let project: String
     @State private var focus: String?
     @State private var closed = false
-    @State private var overview: J?
     @State private var view: J?
 
-    init(tabs: AnyView, initialProject: String?) {
-        self.tabs = tabs
-        _project = State(initialValue: initialProject)
-    }
 
     private var decisions: [Dec] { view?["decisions"].arr.map(Dec.init) ?? [] }
     private var links: [DLink] { view?["links"].arr.map(DLink.init) ?? [] }
@@ -146,54 +138,32 @@ struct DecisionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center, spacing: 16) {
-                Text(project ?? "Graph").font(.system(size: 32, weight: .semibold)).tracking(-0.5)
-                tabs
-                Spacer()
-                if project != nil {
-                    Button { project = nil; focus = nil; closed = false } label: { Label("All projects", systemImage: "arrow.left") }
-                        .buttonStyle(BtnStyle(kind: .ghost))
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(project).font(.system(size: 13)).foregroundStyle(Color.mut)
+                Text("Decisions").font(.system(size: 22, weight: .semibold)).tracking(-0.3)
             }
-            if let project {
-                if view != nil {
-                    HStack(alignment: .top, spacing: 16) {
-                        StrandsCanvas(project: project, decisions: decisions, links: links, focus: shownFocus) { id in
-                            if id == shownFocus { closed = true } else { focus = id; closed = false }
-                        }
-                        .background(DarkStage())
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
-                        .overlay(alignment: .topTrailing) { Legend(items: [("dot", GREEN, "Now"), ("ring", REPLACED, "Replaced"), ("line", AMBER, "Changed")]) }
-                        if let f = shownFocus {
-                            ChainPanel(id: f, project: project) { closed = true }.frame(width: 360).id(f)
-                        }
+            if view != nil {
+                HStack(alignment: .top, spacing: 16) {
+                    StrandsCanvas(project: project, decisions: decisions, links: links, focus: shownFocus) { id in
+                        if id == shownFocus { closed = true } else { focus = id; closed = false }
                     }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else if let overview {
-                OverviewCanvas(data: overview) { p in project = p; focus = nil; closed = false }
                     .background(DarkStage())
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
-                    .overlay(alignment: .topTrailing) {
-                        Legend(items: [("dot", STATE_COLOR["moving"]!, STATE_NAME["moving"]!), ("dot", STATE_COLOR["built"]!, STATE_NAME["built"]!),
-                                       ("line", AMBER, "Changed"), ("dash", Color.moving, "Built on")])
+                    .overlay(alignment: .topTrailing) { Legend(items: [("dot", GREEN, "Now"), ("ring", REPLACED, "Replaced"), ("line", AMBER, "Changed")]) }
+                    if let f = shownFocus {
+                        ChainPanel(id: f, project: project) { closed = true }.frame(width: 360).id(f)
                     }
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(ZStack { Color.bg; PageGlow() })
-        .task(id: "\(project ?? "")-\(store.tick)") {
-            if let project {
-                view = try? await API.get("/api/kg/decisions?project=\(API.q(project))")
-            } else {
-                overview = try? await API.get("/api/kg/decisions")
-            }
+        .background(PageGlow())
+        .task(id: "\(project)-\(store.tick)") {
+            view = try? await API.get("/api/kg/decisions?project=\(API.q(project))")
         }
     }
 }
@@ -216,7 +186,6 @@ private struct Legend: View {
                     switch shape {
                     case "ring": Circle().strokeBorder(c, lineWidth: 1.6).frame(width: 10, height: 10)
                     case "line": Capsule().fill(c).frame(width: 16, height: 2)
-                    case "dash": DashLine().stroke(c, style: StrokeStyle(lineWidth: 2, dash: [3, 3])).frame(width: 16, height: 2)
                     default: Circle().fill(c).frame(width: 10, height: 10).shadow(color: c, radius: 4)
                     }
                     Text(label)
@@ -226,162 +195,6 @@ private struct Legend: View {
         .font(.system(size: 12)).foregroundStyle(Color.mut)
         .padding(.horizontal, 18).padding(.top, 14)
         .allowsHitTesting(false)
-    }
-}
-
-private struct DashLine: Shape {
-    func path(in r: CGRect) -> Path { var p = Path(); p.move(to: CGPoint(x: 0, y: r.midY)); p.addLine(to: CGPoint(x: r.width, y: r.midY)); return p }
-}
-
-private struct OverviewCanvas: View {
-    let data: J
-    let open: (String) -> Void
-    @State private var hover: String?
-    @State private var cache = LayoutCache()
-
-    private var projects: [J] { data["projects"].arr }
-    private var edges: [J] { data["edges"].arr.filter { $0["kind"].str != "shared" } }
-    private func radius(_ p: J) -> CGFloat { 10 + sqrt(CGFloat(p["n"].int)) * 2.6 }
-    private func color(_ p: J) -> Color { STATE_COLOR[p["state"].str] ?? .mut }
-
-    var body: some View {
-        GeometryReader { geo in
-            let sz = geo.size
-            let pos = cache.positions(for: sz) { layout($0) }
-            ZStack(alignment: .topLeading) {
-                Canvas { ctx, sz in
-                    drawStars(ctx, sz)
-                    for e in edges {
-                        guard let a = pos[e["a"].str], let b = pos[e["b"].str],
-                              let pa = projects.first(where: { $0["name"].str == e["a"].str }),
-                              let pb = projects.first(where: { $0["name"].str == e["b"].str }) else { continue }
-                        let dx = b.x - a.x, dy = b.y - a.y, d = max(hypot(dx, dy), 1)
-                        let s = CGPoint(x: a.x + dx / d * (radius(pa) + 4), y: a.y + dy / d * (radius(pa) + 4))
-                        let t = CGPoint(x: b.x - dx / d * (radius(pb) + 6), y: b.y - dy / d * (radius(pb) + 6))
-                        let m = CGPoint(x: (s.x + t.x) / 2 - dy * 0.15, y: (s.y + t.y) / 2 + dx * 0.15)
-                        var p = Path(); p.move(to: s); p.addQuadCurve(to: t, control: m)
-                        let lit = hover == nil || e["a"].str == hover || e["b"].str == hover
-                        if e["kind"].str == "changed" {
-                            ctx.stroke(p, with: .color(AMBER.opacity(lit ? 0.9 : 0.06)), lineWidth: lit && hover != nil ? 2.4 : 1.6)
-                            let ang = atan2(t.y - m.y, t.x - m.x)
-                            var head = Path()
-                            head.move(to: t)
-                            head.addLine(to: CGPoint(x: t.x - 9 * cos(ang - 0.45), y: t.y - 9 * sin(ang - 0.45)))
-                            head.addLine(to: CGPoint(x: t.x - 9 * cos(ang + 0.45), y: t.y - 9 * sin(ang + 0.45)))
-                            head.closeSubpath()
-                            ctx.fill(head, with: .color(AMBER.opacity(lit ? 0.9 : 0.06)))
-                        } else {
-                            ctx.stroke(p, with: .color(Color.moving.opacity(lit ? 0.5 : 0.05)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 5]))
-                        }
-                    }
-                    for p in projects {
-                        guard let q = pos[p["name"].str] else { continue }
-                        let r = radius(p), c = color(p)
-                        var g = ctx
-                        g.opacity = near(p["name"].str) ? 1 : 0.18
-                        g.fill(Path(ellipseIn: CGRect(x: q.x - r - 14, y: q.y - r - 14, width: (r + 14) * 2, height: (r + 14) * 2)), with: .color(c.opacity(0.12)))
-                        let body = Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: r * 2, height: r * 2))
-                        g.fill(body, with: .radialGradient(Gradient(colors: [.white.opacity(0.55), c, c.opacity(0.6)]),
-                                                           center: CGPoint(x: q.x - r * 0.3, y: q.y - r * 0.4), startRadius: 0, endRadius: r * 1.2))
-                        if p["turns"].int > 0 {
-                            let frac = min(Double(p["turns"].int), 12) / 30
-                            var arc = Path()
-                            arc.addArc(center: q, radius: r + 3, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * frac), clockwise: false)
-                            g.stroke(arc, with: .color(AMBER.opacity(0.75)), lineWidth: 1.5)
-                        }
-                        g.draw(Text(p["name"].str).font(.system(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0xe4e4e7)),
-                               at: CGPoint(x: q.x, y: q.y + r + 9), anchor: .top)
-                    }
-                }
-                if let h = hover, let p = projects.first(where: { $0["name"].str == h }), let q = pos[h] {
-                    let r = radius(p)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(dayFmt(p["headline"]["day"].str)).font(.system(size: 11.5)).foregroundStyle(Color.mut)
-                        Text(p["headline"]["title"].str).font(.system(size: 13.5)).lineLimit(3)
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .frame(width: 270, alignment: .leading)
-                    .background(Color(hex: 0x0f0f12).opacity(0.96), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
-                    .offset(x: min(max(q.x - 135, 12), sz.width - 282), y: q.y + r + 30 > sz.height - 110 ? q.y - r - 100 : q.y + r + 30)
-                    .allowsHitTesting(false)
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(coordinateSpace: .local) { loc in if let n = nodeAt(loc, pos) { open(n) } }
-            .onContinuousHover(coordinateSpace: .local) { phase in
-                switch phase {
-                case .active(let loc): let n = nodeAt(loc, pos); if n != hover { hover = n }
-                case .ended: hover = nil
-                }
-            }
-        }
-    }
-
-    private func near(_ n: String) -> Bool {
-        guard let h = hover else { return true }
-        return n == h || edges.contains { ($0["a"].str == h && $0["b"].str == n) || ($0["b"].str == h && $0["a"].str == n) }
-    }
-
-    private func nodeAt(_ loc: CGPoint, _ pos: [String: CGPoint]) -> String? {
-        projects.first { p in pos[p["name"].str].map { hypot($0.x - loc.x, $0.y - loc.y) <= radius(p) + 8 } ?? false }?["name"].str
-    }
-
-    private func layout(_ sz: CGSize) -> [String: CGPoint] {
-        let W = sz.width, H = sz.height
-        let linked = Set(edges.flatMap { [$0["a"].str, $0["b"].str] })
-        let core = projects.filter { linked.contains($0["name"].str) }, loose = projects.filter { !linked.contains($0["name"].str) }
-        var p: [String: CGPoint] = [:]
-        let ga = Double.pi * (3 - sqrt(5.0))
-        for (i, x) in core.enumerated() {
-            let r = 40 + sqrt(Double(i + 1)) * 46
-            p[x["name"].str] = CGPoint(x: W / 2 + cos(Double(i) * ga) * r * 1.5, y: H / 2 + sin(Double(i) * ga) * r)
-        }
-        for (i, x) in loose.enumerated() {
-            let a = Double(i) / Double(max(loose.count, 1)) * .pi * 2 + 0.3
-            p[x["name"].str] = CGPoint(x: W / 2 + cos(a) * W * 0.42, y: H / 2 + sin(a) * H * 0.4)
-        }
-        let rad = Dictionary(uniqueKeysWithValues: projects.map { ($0["name"].str, radius($0)) })
-        let names = projects.map { $0["name"].str }
-        for _ in 0..<500 {
-            for i in names.indices { for j in (i + 1)..<names.count {
-                let a = p[names[i]]!, b = p[names[j]]!
-                let dx = a.x - b.x, dy = a.y - b.y, d = max(hypot(dx, dy), 1)
-                let want = rad[names[i]]! + rad[names[j]]! + 90
-                if d < want {
-                    let k = (want - d) / d * 0.5
-                    p[names[i]] = CGPoint(x: a.x + dx * k, y: a.y + dy * k)
-                    p[names[j]] = CGPoint(x: b.x - dx * k, y: b.y - dy * k)
-                }
-            } }
-            for e in edges {
-                guard let a = p[e["a"].str], let b = p[e["b"].str] else { continue }
-                let dx = b.x - a.x, dy = b.y - a.y, d = max(hypot(dx, dy), 1), k = (d - 190) / d * 0.02
-                p[e["a"].str] = CGPoint(x: a.x + dx * k, y: a.y + dy * k)
-                p[e["b"].str] = CGPoint(x: b.x - dx * k, y: b.y - dy * k)
-            }
-            for n in names {
-                var q = p[n]!
-                let r = rad[n]!
-                q.x += (W / 2 - q.x) * 0.004; q.y += (H / 2 - q.y) * 0.006
-                q.x = min(W - r - 70, max(r + 70, q.x)); q.y = min(H - r - 40, max(r + 30, q.y))
-                p[n] = q
-            }
-        }
-        return p
-    }
-}
-
-private final class LayoutCache {
-    private var size: CGSize = .zero
-    private var pos: [String: CGPoint] = [:]
-
-    func positions(for sz: CGSize, compute: (CGSize) -> [String: CGPoint]) -> [String: CGPoint] {
-        if sz.width > 0, sz != size || pos.isEmpty {
-            size = sz
-            pos = compute(sz)
-        }
-        return pos
     }
 }
 
@@ -613,8 +426,8 @@ private struct ChainPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(dayFmt(s.h.day)).foregroundStyle(alive ? GREEN : Color.mut)
-                if alive { Text("Now").font(.system(size: 11, weight: .medium)).padding(.horizontal, 8).padding(.vertical, 1).background(GREEN.opacity(0.14), in: Capsule()).foregroundStyle(GREEN) }
-                if s.h.thread != project { Text(s.h.thread).font(.system(size: 11)).padding(.horizontal, 8).padding(.vertical, 1).overlay(Capsule().strokeBorder(Color.line2)).foregroundStyle(Color.soft) }
+                if alive { Text("Now").font(.system(size: 11, weight: .medium)).padding(.horizontal, 8).padding(.vertical, 1).background(GREEN.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).foregroundStyle(GREEN) }
+                if s.h.thread != project { Text(s.h.thread).font(.system(size: 11)).padding(.horizontal, 8).padding(.vertical, 1).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.line2)).foregroundStyle(Color.soft) }
             }
             .font(.system(size: 12))
             Button {
@@ -662,7 +475,7 @@ private struct FlowChips: View {
                         Text(b["title"].str).lineLimit(1)
                     }
                     .font(.system(size: 12)).padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Color.purple.opacity(0.13), in: Capsule()).foregroundStyle(Color.purple)
+                    .background(Color.purple.opacity(0.13), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).foregroundStyle(Color.purple)
                 }
                 .buttonStyle(.plain).help(b["title"].str)
             }

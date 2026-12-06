@@ -110,6 +110,15 @@ CREATE TABLE IF NOT EXISTS vec(
   v BLOB NOT NULL
 );
 
+-- One embedding per graph claim (decision, state, rationale, relation); `hash` is of the embedded text, so an edited
+-- claim is embedded again.
+CREATE TABLE IF NOT EXISTS claim_vec(
+  claim_id TEXT PRIMARY KEY,
+  hash TEXT NOT NULL,
+  model TEXT NOT NULL,
+  v BLOB NOT NULL
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(text, tokenize='porter unicode61');
 
 -- One table of claims: decisions, steps, questions, turns (items) and rationale, state and relation claims.

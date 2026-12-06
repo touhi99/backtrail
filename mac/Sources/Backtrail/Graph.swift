@@ -6,13 +6,9 @@ let KIND_COLOR: [String: Color] = [
 private let CLAIM_STATUS: [String: (String, Color)] = [
     "active": ("kept", .accent), "proposed": ("suggested", .mut), "superseded": ("replaced", .open), "retracted": ("rejected", .dropped),
 ]
-private let GW: CGFloat = 1300, GH: CGFloat = 1000
-
-private func shortName(_ s: String) -> String {
+func shortName(_ s: String) -> String {
     s.replacingOccurrences(of: #" \(.*\)"#, with: "", options: .regularExpression)
 }
-
-private func nodeRadius(claims: Int) -> CGFloat { min(46, (9 + sqrt(Double(claims)) * 2.1) * 1.15) }
 
 final class GraphData {
     nonisolated(unsafe) static var shared: GraphData?
@@ -23,11 +19,10 @@ final class GraphData {
     let names: [String]
     let kinds: [String]
     let colors: [Color]
-    let radius: [CGFloat]
     let claims: [Int]
     let edges: [(a: Int, b: Int, w: CGFloat, topic: Bool)]
     let adj: [[(n: Int, w: Int)]]
-    let pos: [CGPoint]
+    let ring: RingLayout
     let signature: String
 
     init(_ r: J) {
@@ -39,7 +34,6 @@ final class GraphData {
         kinds = ns.map { $0["kind"].str }
         colors = kinds.map { KIND_COLOR[$0] ?? .mut }
         claims = ns.map { $0["claims"].int }
-        radius = claims.map { nodeRadius(claims: $0) }
         var es: [(a: Int, b: Int, w: CGFloat, topic: Bool)] = []
         var adj = Array(repeating: [(n: Int, w: Int)](), count: ns.count)
         let kinds = self.kinds
@@ -51,47 +45,16 @@ final class GraphData {
         }
         edges = es
         self.adj = adj.map { $0.sorted { $0.w > $1.w } }
+        ring = ringLayout(ids: ids, names: ns.map { $0["name"].str }, kinds: kinds, claims: claims, adj: adj)
         signature = "\(ns.count)-\(es.count)-\(claims.reduce(0, +))"
-        pos = GraphData.layout(isTopic: kinds.map { $0 == "topic" }, edges: es)
     }
 
-    private static func layout(isTopic: [Bool], edges: [(a: Int, b: Int, w: CGFloat, topic: Bool)]) -> [CGPoint] {
-        let SX = GW / 880, SY = GH / 700
-        let n = isTopic.count
-        var px = [CGFloat](repeating: 0, count: n), py = px
-        let main = (0..<n).filter { !isTopic[$0] }, topics = (0..<n).filter { isTopic[$0] }
-        for (i, id) in main.enumerated() {
-            let a = Double(i) / Double(main.count) * .pi * 2
-            px[id] = GW / 2 + cos(a) * 200 * SX; py[id] = GH / 2 + sin(a) * 170 * SY
-        }
-        for (i, id) in topics.enumerated() {
-            let a = Double(i) / Double(topics.count) * .pi * 2 - .pi / 2
-            px[id] = GW / 2 + cos(a) * 390 * SX; py[id] = GH / 2 + 30 + sin(a) * 285 * SY
-        }
-        let springs = edges.filter { !$0.topic }.map { ($0.a, $0.b, min(1 + log($0.w), 3)) }
-        let rep = 17000 * SX * SX, rest = 165 * SX
-        var fx = [CGFloat](repeating: 0, count: n), fy = fx
-        for _ in 0..<360 {
-            for i in 0..<n { fx[i] = 0; fy[i] = 0 }
-            for i in 0..<n {
-                for j in (i + 1)..<n {
-                    let dx = px[i] - px[j], dy = py[i] - py[j]
-                    let d2 = max(dx * dx + dy * dy, 60), d = d2.squareRoot(), k = rep / d2 / d
-                    fx[i] += dx * k; fy[i] += dy * k; fx[j] -= dx * k; fy[j] -= dy * k
-                }
-            }
-            for (a, b, s) in springs {
-                let dx = px[b] - px[a], dy = py[b] - py[a], d = max((dx * dx + dy * dy).squareRoot(), 1)
-                let k = (d - rest) * 0.008 * s / d
-                fx[a] += dx * k; fy[a] += dy * k; fx[b] -= dx * k; fy[b] -= dy * k
-            }
-            for i in main {
-                let gx = fx[i] + (GW / 2 - px[i]) * 0.0035, gy = fy[i] + (GH / 2 - py[i]) * 0.007
-                px[i] = min(GW - 70, max(70, px[i] + max(-10, min(10, gx))))
-                py[i] = min(GH - 50, max(40, py[i] + max(-10, min(10, gy))))
-            }
-        }
-        return (0..<n).map { CGPoint(x: px[$0], y: py[$0]) }
+    func related(_ i: Int) -> [(n: Int, w: Int)] {
+        let strong = adj[i].filter { $0.w >= 2 }
+        let pool = strong.count >= 3 ? strong : adj[i]
+        let me = Double(claims[i])
+        func score(_ x: (n: Int, w: Int)) -> Double { Double(x.w) / (me * Double(max(claims[x.n], 1))).squareRoot() }
+        return Array(pool.sorted { score($0) > score($1) }.prefix(10))
     }
 
     static func load() async -> GraphData? {
@@ -116,25 +79,20 @@ struct MentionsGraph: View {
     @EnvironmentObject var store: Store
     @State private var data: GraphData? = GraphData.shared
     @State private var sel = ""
-    @State private var k: CGFloat = 1
-    @State private var pan: CGSize = .zero
-    @State private var panelOpen = true
+    @State private var panelOpen = false
 
     var body: some View {
         GeometryReader { geo in
             let canvas = CGSize(width: geo.size.width - (panelOpen ? 400 : 0), height: geo.size.height - 110)
             ZStack(alignment: .topLeading) {
                 if let data {
-                    GraphCanvas(data: data, sel: $sel, k: $k, pan: $pan, size: canvas)
+                    MentionsMap(data: data, sel: $sel)
+                        .frame(width: canvas.width, height: canvas.height)
                         .offset(y: 110)
                 }
 
                 header
                     .padding(.leading, 32).padding(.top, 28)
-
-                zoomButtons
-                    .padding(.leading, 20).padding(.bottom, 20)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
 
                 if panelOpen {
                     ClaimsPanel(sel: $sel, data: data, close: { panelOpen = false })
@@ -142,8 +100,13 @@ struct MentionsGraph: View {
                         .padding(16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 } else {
-                    Button { panelOpen = true } label: { Image(systemName: "sidebar.right") }
-                        .buttonStyle(BtnStyle()).help("Show panel")
+                    Button { panelOpen = true } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sidebar.right")
+                            Text("Claims")
+                        }
+                    }
+                        .buttonStyle(BtnStyle()).help("Show the claims panel")
                         .padding(20).frame(maxWidth: .infinity, alignment: .topTrailing)
                 }
             }
@@ -157,128 +120,19 @@ struct MentionsGraph: View {
         )
         .task(id: store.tick) {
             if let d = await GraphData.load(), d !== data { data = d }
+            if sel.isEmpty, let n = ProcessInfo.processInfo.environment["BACKTRAIL_ENTITY"], let d = data, let i = d.names.firstIndex(of: n) { sel = d.ids[i] }
         }
+        .onChange(of: sel) { _, v in panelOpen = !v.isEmpty }
         .background(Button("Deselect") { sel = "" }.keyboardShortcut(.escape, modifiers: []).opacity(0))
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 16) { Text("Explore").font(.system(size: 22, weight: .semibold)).tracking(-0.3).allowsHitTesting(false); tabs }
             Text("Entities from sessions and notes, with the claims filed about each").font(.system(size: 13)).foregroundStyle(Color.mut).allowsHitTesting(false)
-            HStack(spacing: 16) { Text("Graph").font(.system(size: 28, weight: .semibold)).tracking(-0.4).allowsHitTesting(false); tabs }
-            HStack(spacing: 12) {
-                ForEach(["project", "service", "tool", "model", "site", "topic"], id: \.self) { kd in
-                    HStack(spacing: 5) { Circle().fill(KIND_COLOR[kd]!).frame(width: 7, height: 7); Text(kd) }
-                }
-                Text("Size is claims; a line means claims name both").foregroundStyle(Color.mut.opacity(0.8))
-            }
-            .font(.system(size: 11.5)).foregroundStyle(Color.mut)
-            .allowsHitTesting(false)
         }
     }
 
-    private var zoomButtons: some View {
-        VStack(spacing: 6) {
-            ForEach([("plus", "Zoom in"), ("minus", "Zoom out"), ("arrow.up.left.and.arrow.down.right", "Reset view")], id: \.0) { icon, label in
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        switch icon {
-                        case "plus": k = min(3, k * 1.25)
-                        case "minus": k = max(0.5, k / 1.25)
-                        default: k = 1; pan = .zero
-                        }
-                    }
-                } label: { Image(systemName: icon).font(.system(size: 12, weight: .semibold)).frame(width: 14) }
-                .buttonStyle(BtnStyle()).help(label)
-            }
-        }
-    }
-}
-
-private struct GraphCanvas: View {
-    let data: GraphData
-    @Binding var sel: String
-    @Binding var k: CGFloat
-    @Binding var pan: CGSize
-    let size: CGSize
-    @State private var hover = -1
-    @State private var dragStart: CGSize?
-    @State private var pinchStart: CGFloat?
-
-    var body: some View {
-        let scale = min(size.width / GW, size.height / GH) * k
-        let selI = data.index[sel] ?? -1
-        let focus = hover >= 0 ? hover : selI
-        let nbr = focus >= 0 ? Set(data.adj[focus].map(\.n)) : []
-        Canvas { ctx, sz in
-            ctx.translateBy(x: sz.width / 2 + pan.width, y: sz.height / 2 + pan.height)
-            ctx.scaleBy(x: scale, y: scale)
-            ctx.translateBy(x: -GW / 2, y: -GH / 2)
-            let dimLine = Color(hex: 0xa1a1aa).opacity(focus >= 0 ? 0.05 : 0.16)
-            var lit = Path()
-            for e in data.edges {
-                let on = focus >= 0 && (e.a == focus || e.b == focus)
-                if !on && e.topic { continue }
-                var p = Path(); p.move(to: data.pos[e.a]); p.addLine(to: data.pos[e.b])
-                if on { lit.addPath(p) } else { ctx.stroke(p, with: .color(dimLine), lineWidth: 0.8 + log(1 + e.w) * 0.8) }
-            }
-            ctx.stroke(lit, with: .color(Color.accent.opacity(0.85)), lineWidth: 2.2)
-            for i in data.ids.indices {
-                let p = data.pos[i], r = data.radius[i], c = data.colors[i]
-                let on = i == selI, hot = i == hover
-                var g = ctx
-                g.opacity = focus < 0 || i == focus || nbr.contains(i) ? 1 : 0.22
-                g.fill(Path(ellipseIn: CGRect(x: p.x - r - 12, y: p.y - r - 12, width: (r + 12) * 2, height: (r + 12) * 2)),
-                       with: .color(c.opacity(on ? 0.28 : hot ? 0.2 : 0.1)))
-                let body = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
-                g.fill(body, with: .radialGradient(Gradient(colors: [.white.opacity(0.55), c, c.opacity(0.75)]),
-                                                   center: CGPoint(x: p.x - r * 0.3, y: p.y - r * 0.4), startRadius: 0, endRadius: r * 1.2))
-                g.stroke(body, with: .color(on ? .white : .white.opacity(hot ? 0.6 : 0.25)), lineWidth: on ? 2.5 : 1)
-                g.draw(Text(data.names[i]).font(.system(size: on ? 21 : 18, weight: on || hot ? .semibold : .medium))
-                    .foregroundColor(on || hot ? .white : Color(hex: 0xd4d4d8)),
-                       at: CGPoint(x: p.x, y: p.y + r + 14), anchor: .top)
-                g.draw(Text("\(data.claims[i]) claims").font(.system(size: 14)).foregroundColor(.mut),
-                       at: CGPoint(x: p.x, y: p.y + r + 38), anchor: .top)
-            }
-        }
-        .frame(width: size.width, height: size.height)
-        .clipped()
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 2)
-            .onChanged { v in
-                if dragStart == nil { dragStart = pan }
-                pan = CGSize(width: dragStart!.width + v.translation.width, height: dragStart!.height + v.translation.height)
-            }
-            .onEnded { _ in dragStart = nil })
-        .simultaneousGesture(MagnifyGesture()
-            .onChanged { v in
-                if pinchStart == nil { pinchStart = k }
-                k = min(3, max(0.5, pinchStart! * v.magnification))
-            }
-            .onEnded { _ in pinchStart = nil })
-        .onTapGesture(coordinateSpace: .local) { loc in
-            let i = nodeAt(loc, scale: scale)
-            sel = i < 0 || data.ids[i] == sel ? "" : data.ids[i]
-        }
-        .onContinuousHover(coordinateSpace: .local) { phase in
-            switch phase {
-            case .active(let loc):
-                let i = nodeAt(loc, scale: scale)
-                if i != hover { hover = i }
-            case .ended: hover = -1
-            }
-        }
-    }
-
-    private func nodeAt(_ loc: CGPoint, scale: CGFloat) -> Int {
-        let gx = (loc.x - pan.width - size.width / 2) / scale + GW / 2
-        let gy = (loc.y - pan.height - size.height / 2) / scale + GH / 2
-        var best = -1, bestD = CGFloat.infinity
-        for i in data.pos.indices {
-            let d = hypot(data.pos[i].x - gx, data.pos[i].y - gy)
-            if d <= data.radius[i] + 8 + 6 / scale, d < bestD { best = i; bestD = d }
-        }
-        return best
-    }
 }
 
 private struct ClaimsPanel: View {
@@ -288,7 +142,7 @@ private struct ClaimsPanel: View {
     let data: GraphData?
     let close: () -> Void
     private var nodes: [J] { data?.nodes ?? [] }
-    private var shownTab: String { !sel.isEmpty && tab == "topics" ? "claims" : tab }
+    private var shownTab: String { tab }
     @State private var tab = "claims"
     @State private var q = ""
     @State private var status = ""
@@ -296,11 +150,9 @@ private struct ClaimsPanel: View {
     @State private var det: J?
     @State private var lineage: [J] = []
     @State private var shown = 8
-    @State private var sug: J?
 
     var body: some View {
         let cur = nodes.first { $0.id == sel }
-        let toReview = (sug?["entities"].arr.count ?? 0) + (sug?["aliases"].arr.count ?? 0)
         let byId = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0) })
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
@@ -331,8 +183,8 @@ private struct ClaimsPanel: View {
                                     }
                                     .font(.system(size: 11.5)).foregroundStyle(Color.soft)
                                     .padding(.horizontal, 8).frame(height: 24)
-                                    .background(Color.white.opacity(0.04), in: Capsule())
-                                    .overlay(Capsule().strokeBorder(Color.line2, lineWidth: 1))
+                                    .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -343,7 +195,6 @@ private struct ClaimsPanel: View {
                     HStack(spacing: 4) {
                         tabButton("claims", "Claims", det.map { "\($0["total"].int)" })
                         tabButton("lineage", "Lineage", lineageFor(cur).isEmpty ? nil : "\(lineageFor(cur).count)")
-                        if cur == nil { tabButton("topics", "Topics", toReview > 0 ? "\(toReview)" : nil, badge: .open) }
                     }
                     .padding(4).background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     Button(action: close) { Image(systemName: "sidebar.right") }.buttonStyle(BtnStyle(kind: .ghost)).help("Hide panel")
@@ -355,7 +206,6 @@ private struct ClaimsPanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     switch shownTab {
-                    case "topics": TopicsPanel(sug: sug) { store.changed() }
                     case "lineage": lineageList(cur)
                     default: claims(cur: cur)
                     }
@@ -372,13 +222,11 @@ private struct ClaimsPanel: View {
             det = try? await API.get("/api/kg/claims?entity=\(API.q(sel))&q=\(API.q(q))&status=\(status)&speaker=\(speaker)")
         }
         .task { if let l = try? await API.get("/api/kg/lineage") { lineage = l.arr } }
-        .onAppear { if store.openTopics { tab = "topics"; store.openTopics = false } }
-        .task(id: store.tick) { sug = try? await API.get("/api/kg/suggest") }
     }
 
     private func neighbours(_ id: String) -> [(String, Int)] {
         guard let data, let i = data.index[id] else { return [] }
-        return data.adj[i].map { (data.ids[$0.n], $0.w) }
+        return data.related(i).map { (data.ids[$0.n], $0.w) }
     }
 
     private func lineageFor(_ cur: J?) -> [J] {
@@ -397,7 +245,7 @@ private struct ClaimsPanel: View {
                 if let n {
                     Text(n).font(.system(size: 11)).monospacedDigit().foregroundStyle(badge ?? Color.mut)
                         .padding(.horizontal, badge == nil ? 0 : 6)
-                        .background(badge.map { $0.opacity(0.15) } ?? .clear, in: Capsule())
+                        .background(badge.map { $0.opacity(0.15) } ?? .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
             }
             .font(.system(size: 13, weight: .medium))
@@ -419,8 +267,8 @@ private struct ClaimsPanel: View {
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(on ? Color.accent : Color.soft)
             .padding(.horizontal, 9).frame(height: 26)
-            .background(on ? Color.accent.opacity(0.15) : Color.white.opacity(0.04), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.line2, lineWidth: 1))
+            .background(on ? Color.accent.opacity(0.15) : Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -463,7 +311,7 @@ private struct ClaimsPanel: View {
                             if i > 0 { Text("→").foregroundStyle(Color.mut) }
                             Button { pick(name: n) } label: {
                                 Text(shortName(n)).padding(.horizontal, 8).frame(height: 22)
-                                    .overlay(Capsule().strokeBorder(Color.line2, lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                         }
@@ -505,7 +353,7 @@ private struct ClaimCard: View {
                     Image(systemName: c["speaker"].str == "owner" ? "person.fill" : "sparkles").font(.system(size: 9))
                     Text(c["speaker"].str == "owner" ? "You" : c["speaker"].str == "assistant" ? "Claude" : "Unknown")
                 }
-                .foregroundStyle(Color.soft).padding(.horizontal, 6).padding(.vertical, 1).background(Color.white.opacity(0.06), in: Capsule())
+                .foregroundStyle(Color.soft).padding(.horizontal, 6).padding(.vertical, 1).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 Spacer()
                 Circle().fill(st.1).frame(width: 6, height: 6)
                 Text(st.0).foregroundStyle(st.1)
@@ -523,7 +371,7 @@ private struct ClaimCard: View {
                             }
                             .font(.system(size: 11.5)).foregroundStyle(Color.soft)
                             .padding(.horizontal, 8).frame(height: 22)
-                            .overlay(Capsule().strokeBorder(Color.line2, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }

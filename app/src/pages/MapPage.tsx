@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeChange, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { ArrowLeft, Bug, CircleHelp, ExternalLink, FileText, ListTodo, Plus, Scale, Sparkles, X } from 'lucide-react'
@@ -21,27 +21,26 @@ const stateColor = (s: string) => STATE[s]?.color ?? '#52525b'
 
 function CenterCard({ data: d }: NodeProps<Node<CenterData>>) {
   return (
-    <div className="relative w-[320px] overflow-hidden rounded-[26px] border border-line2 bg-gradient-to-b from-[#1c1c20] to-[#121214] p-5 shadow-[0_24px_60px_rgba(0,0,0,.55),inset_0_1px_0_rgba(255,255,255,.06)]">
+    <div className="relative w-[320px] overflow-hidden rounded-xl border border-line2 bg-panel p-5 shadow-[0_16px_48px_rgba(0,0,0,.5)]">
       <H />
-      <div className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full" style={{ background: `radial-gradient(circle, ${stateColor(d.state ?? '')}40, transparent 65%)` }} />
-      <div className="relative flex items-center gap-3"><span className="nx-glyph size-11 text-[18px] font-semibold" style={{ background: `color-mix(in srgb, ${stateColor(d.state ?? '')} 16%, transparent)`, color: stateColor(d.state ?? '') }}>{d.name?.[0]}</span>
-        <div className="flex items-center gap-2 text-[12px] text-mut"><span className="size-2.5 rounded-full" style={{ background: stateColor(d.state ?? '') }} />{STATE[d.state ?? '']?.label}{d.kind && <span className="chip">{d.kind}</span>}</div></div>
-      <div className="relative mt-3 text-[24px] font-semibold leading-tight tracking-tight">{d.name}</div>
-      <div className="relative mt-1.5 text-[13px] leading-5 text-soft">{d.summary}</div>
-      <div className="relative mt-3 flex flex-wrap gap-1.5 text-[12px]"><span className="chip">{d.notes} notes and artifacts</span><span className="chip">{d.sessions} conversations</span>{d.commits > 0 && <span className="chip">{d.commits} commit lines</span>}</div>
+      <div className="relative flex items-center gap-3"><span className="nx-glyph size-11 text-sub font-semibold" style={{ background: `color-mix(in srgb, ${stateColor(d.state ?? '')} 16%, transparent)`, color: stateColor(d.state ?? '') }}>{d.name?.[0]}</span>
+        <div className="flex items-center gap-2 text-fine text-mut"><span className="size-2.5 rounded-full" style={{ background: stateColor(d.state ?? '') }} />{STATE[d.state ?? '']?.label}{d.kind && <span className="chip">{d.kind}</span>}</div></div>
+      <div className="relative mt-3 text-title font-semibold leading-tight tracking-tight">{d.name}</div>
+      <div className="relative mt-1.5 text-body leading-5 text-soft">{d.summary}</div>
+      <div className="relative mt-3 flex flex-wrap gap-1.5 text-fine"><span className="chip">{d.notes} notes and artifacts</span><span className="chip">{d.sessions} conversations</span>{d.commits > 0 && <span className="chip">{d.commits} commit lines</span>}</div>
     </div>
   )
 }
 
 function NoteCard({ data: n }: NodeProps<Node<NoteData>>) {
   return (
-    <div className={`node-card w-[300px] rounded-[18px] border border-line bg-gradient-to-b from-[#171719] to-[#111113] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,.04)] ${n.sel ? 'sel' : ''}`} style={{ opacity: n.dim ? 0.3 : 1 }}>
+    <div className={`node-card w-[300px] rounded-2xl border border-line bg-panel p-3.5 ${n.sel ? 'sel' : ''}`} style={{ opacity: n.dim ? 0.3 : 1 }}>
       <H />
-      <div className="flex items-center gap-2.5"><span className="nx-glyph size-8 shrink-0" style={{ background: n.kind === 'artifact' ? '#c084fc1f' : '#8b8b951f', color: n.kind === 'artifact' ? '#c084fc' : '#a1a1aa' }}>{n.kind === 'artifact' ? <Sparkles size={15} /> : <FileText size={15} />}</span><span className="truncate text-[13.5px] font-semibold">{n.title}</span></div>
-      <div className="mt-2 line-clamp-3 min-h-[48px] text-[12.5px] leading-[1.35] text-soft">{n.gist || 'No summary line yet.'}</div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px] text-mut">
+      <div className="flex items-center gap-2.5"><span className="nx-glyph size-8 shrink-0" style={{ background: n.kind === 'artifact' ? '#c084fc1f' : '#8b8b951f', color: n.kind === 'artifact' ? '#c084fc' : '#a1a1aa' }}>{n.kind === 'artifact' ? <Sparkles size={15} /> : <FileText size={15} />}</span><span className="truncate text-body font-semibold">{n.title}</span></div>
+      <div className="mt-2 line-clamp-3 min-h-[48px] text-fine leading-[1.35] text-soft">{n.gist || 'No summary line yet.'}</div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-cap text-mut">
         <span>{n.outline.length > 0 ? `${n.outline.length} sections` : 'one section'}</span>
-        {n.cited > 0 && <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-accent">{n.cited} {n.cited === 1 ? 'item' : 'items'} cite it</span>}
+        {n.cited > 0 && <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-accent">{n.cited} {n.cited === 1 ? 'item' : 'items'} cite it</span>}
         {n.links > 0 && <span>{n.links} linked notes</span>}
       </div>
     </div>
@@ -53,19 +52,19 @@ function ItemCard({ data: i }: NodeProps<Node<ItemData>>) {
   const Icon = i.tag === 'bug' ? Bug : ITEM_ICON[i.type] ?? ListTodo
   const color = i.type === 'question' ? 'var(--color-open)' : i.state === 'done' ? 'var(--color-built)' : i.tag === 'bug' ? 'var(--color-dropped)' : 'var(--color-mut)'
   return (
-    <div className={`node-card w-[250px] rounded-2xl border border-line bg-gradient-to-b from-[#171719] to-[#111113] px-3 py-2.5 ${i.sel ? 'sel' : ''}`} style={{ opacity: i.dim ? 0.3 : 1 }}>
+    <div className={`node-card w-[250px] rounded-2xl border border-line bg-panel px-3 py-2.5 ${i.sel ? 'sel' : ''}`} style={{ opacity: i.dim ? 0.3 : 1 }}>
       <H />
-      <div className="flex items-start gap-2.5"><span className="nx-glyph mt-px size-6 shrink-0 !rounded-lg" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}><Icon size={13} /></span><span className={`line-clamp-2 text-[12.5px] leading-[1.3] ${i.state === 'done' ? 'text-mut line-through' : ''}`}>{i.title}</span></div>
-      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-mut"><span className="capitalize">{i.type}</span>{i.state === 'doing' && <span className="text-moving">doing</span>}{i.state === 'looks_done' && <span className="text-accent">looks done?</span>}{i.state === 'proposed' && <span className="text-moving">suggested</span>}</div>
+      <div className="flex items-start gap-2.5"><span className="nx-glyph mt-px size-6 shrink-0 !rounded-lg" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}><Icon size={13} /></span><span className={`line-clamp-2 text-fine leading-[1.3] ${i.state === 'done' ? 'text-mut line-through' : ''}`}>{i.title}</span></div>
+      <div className="mt-1.5 flex items-center gap-1.5 text-cap text-mut"><span className="capitalize">{i.type}</span>{i.state === 'doing' && <span className="text-moving">doing</span>}{i.state === 'looks_done' && <span className="text-accent">looks done?</span>}{i.state === 'proposed' && <span className="text-moving">suggested</span>}</div>
     </div>
   )
 }
 
 function LinkedCard({ data: l }: NodeProps<Node<LinkedData>>) {
   return (
-    <div className="node-card flex w-[210px] items-center gap-2 rounded-full border border-line2 bg-[#151517] px-3.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,.05)]">
-      <H /><span className="size-2 rounded-full" style={{ background: stateColor(l.state ?? '') }} /><span className="truncate text-[12.5px] font-medium">{l.name}</span>
-      <span className="ml-auto shrink-0 text-[11px] text-mut">{l.kind === 'built on' ? (l.dir === 'out' ? 'built on' : 'builds on it') : `${l.w} mentions`}</span>
+    <div className="node-card flex w-[210px] items-center gap-2 rounded-md border border-line2 bg-panel px-3.5 py-2">
+      <H /><span className="size-2 rounded-full" style={{ background: stateColor(l.state ?? '') }} /><span className="truncate text-fine font-medium">{l.name}</span>
+      <span className="ml-auto shrink-0 text-cap text-mut">{l.kind === 'built on' ? (l.dir === 'out' ? 'built on' : 'builds on it') : `${l.w} mentions`}</span>
     </div>
   )
 }
@@ -127,14 +126,14 @@ function Panel({ f, sel, close, reload, pick }: { f: Focus; sel: Sel; close: () 
     const linked = f.note_edges.filter((e) => e.a === n.id || e.b === n.id).map((e) => f.notes.find((x) => x.id === (e.a === n.id ? e.b : e.a))).filter((x): x is FocusNote => !!x)
     const linkedU = linked.filter((x, i) => linked.findIndex((y) => y.id === x.id) === i)
     return (
-      <aside className="absolute right-3 top-3 z-10 flex max-h-[calc(100%-24px)] w-[340px] flex-col overflow-hidden rounded-[22px] border border-line2 bg-[#141416]/92 shadow-[0_24px_60px_rgba(0,0,0,.55),inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur-xl">
-        <div className="flex items-start gap-2 p-4 pb-2"><div><div className="text-[12px] text-mut">{n.kind === 'artifact' ? 'Artifact' : 'Note'}</div><div className="text-[16px] font-semibold leading-tight">{n.title}</div></div><button className="btn ghost sm ml-auto" onClick={close}><X size={14} /></button></div>
+      <aside className="absolute right-3 top-3 z-10 flex max-h-[calc(100%-24px)] w-[340px] flex-col overflow-hidden rounded-2xl border border-line2 bg-panel/92 shadow-[0_16px_48px_rgba(0,0,0,.5)] backdrop-blur-xl">
+        <div className="flex items-start gap-2 p-4 pb-2"><div><div className="text-fine text-mut">{n.kind === 'artifact' ? 'Artifact' : 'Note'}</div><div className="text-head font-semibold leading-tight">{n.title}</div></div><button className="btn ghost sm ml-auto" onClick={close}><X size={14} /></button></div>
         <div className="overflow-auto px-4 pb-4">
-          <p className="text-[13px] leading-5 text-soft">{n.gist}</p>
-          {n.outline.length > 0 && <><div className="mb-1 mt-4 text-[12px] font-medium text-mut">What is inside</div>
-            <div className="flex flex-col">{n.outline.map((o) => <a key={o.chunk_id} href={`/source/${n.id}?c=${o.chunk_id}`} className="row-hover -mx-2 flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px]"><span className="truncate">{o.heading.replace(/^[#§]+/, '').slice(0, 60)}</span><ExternalLink size={12} className="ml-auto shrink-0 text-mut" /></a>)}</div></>}
-          {cites.length > 0 && <><div className="mb-1 mt-4 text-[12px] font-medium text-mut">Items filed from it</div>{cites.map((i) => <button key={i.id} className="row-hover -mx-2 block w-full rounded-lg px-2 py-1.5 text-left text-[13px]" onClick={() => pick({ kind: 'item', id: i.id })}>{i.title}</button>)}</>}
-          {linkedU.length > 0 && <><div className="mb-1 mt-4 text-[12px] font-medium text-mut">Linked notes</div>{linkedU.map((x) => <button key={x.id} className="row-hover -mx-2 block w-full rounded-lg px-2 py-1.5 text-left text-[13px]" onClick={() => pick({ kind: 'note', id: x.id })}>{x.title}</button>)}</>}
+          <p className="text-body leading-5 text-soft">{n.gist}</p>
+          {n.outline.length > 0 && <><div className="mb-1 mt-4 text-fine font-medium text-mut">What is inside</div>
+            <div className="flex flex-col">{n.outline.map((o) => <a key={o.chunk_id} href={`/source/${n.id}?c=${o.chunk_id}`} className="row-hover -mx-2 flex items-center gap-2 rounded-lg px-2 py-1.5 text-body"><span className="truncate">{o.heading.replace(/^[#§]+/, '').slice(0, 60)}</span><ExternalLink size={12} className="ml-auto shrink-0 text-mut" /></a>)}</div></>}
+          {cites.length > 0 && <><div className="mb-1 mt-4 text-fine font-medium text-mut">Items filed from it</div>{cites.map((i) => <button key={i.id} className="row-hover -mx-2 block w-full rounded-lg px-2 py-1.5 text-left text-body" onClick={() => pick({ kind: 'item', id: i.id })}>{i.title}</button>)}</>}
+          {linkedU.length > 0 && <><div className="mb-1 mt-4 text-fine font-medium text-mut">Linked notes</div>{linkedU.map((x) => <button key={x.id} className="row-hover -mx-2 block w-full rounded-lg px-2 py-1.5 text-left text-body" onClick={() => pick({ kind: 'note', id: x.id })}>{x.title}</button>)}</>}
           <a className="btn mt-4 w-full justify-center" href={`/source/${n.id}`}>Read the whole {n.kind}</a>
         </div>
       </aside>
@@ -144,13 +143,13 @@ function Panel({ f, sel, close, reload, pick }: { f: Focus; sel: Sel; close: () 
   if (!it) return null
   const src = f.notes.find((x) => x.id === it.source_id)
   return (
-    <aside className="absolute right-3 top-3 z-10 w-[340px] overflow-auto rounded-[22px] border border-line2 bg-[#141416]/92 p-4 shadow-[0_24px_60px_rgba(0,0,0,.55),inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur-xl">
-      <div className="flex items-start gap-2"><div><div className="text-[12px] capitalize text-mut">{it.tag === 'bug' ? 'Bug' : it.type}{it.state !== 'open' && ` · ${it.state.replace('_', ' ')}`}</div><div className="text-[16px] font-semibold leading-tight">{it.title}</div></div><button className="btn ghost sm ml-auto" onClick={close}><X size={14} /></button></div>
-      {it.body && <p className="mt-2 text-[13px] leading-5 text-soft">{it.body}</p>}
-      {it.answer && <p className="mt-2 text-[13px] text-accent">{it.answer}</p>}
-      {it.quote && it.quote !== it.title && <blockquote className="mt-3 border-l-2 border-line2 pl-3 text-[12.5px] leading-5 text-mut">{it.quote}</blockquote>}
-      {src && <button className="row-hover -mx-2 mt-3 flex w-[calc(100%+16px)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px]" onClick={() => pick({ kind: 'note', id: src.id })}><FileText size={14} className="text-mut" /><span className="truncate">From {src.title}</span></button>}
-      {it.source_id && <a className="mt-1 block text-[12px] text-mut hover:text-ink" href={`/source/${it.source_id}${it.chunk_id ? `?c=${it.chunk_id}` : ''}`}>Open the cited passage</a>}
+    <aside className="absolute right-3 top-3 z-10 w-[340px] overflow-auto rounded-2xl border border-line2 bg-panel/92 p-4 shadow-[0_16px_48px_rgba(0,0,0,.5)] backdrop-blur-xl">
+      <div className="flex items-start gap-2"><div><div className="text-fine capitalize text-mut">{it.tag === 'bug' ? 'Bug' : it.type}{it.state !== 'open' && ` · ${it.state.replace('_', ' ')}`}</div><div className="text-head font-semibold leading-tight">{it.title}</div></div><button className="btn ghost sm ml-auto" onClick={close}><X size={14} /></button></div>
+      {it.body && <p className="mt-2 text-body leading-5 text-soft">{it.body}</p>}
+      {it.answer && <p className="mt-2 text-body text-accent">{it.answer}</p>}
+      {it.quote && it.quote !== it.title && <blockquote className="mt-3 border-l-2 border-line2 pl-3 text-fine leading-5 text-mut">{it.quote}</blockquote>}
+      {src && <button className="row-hover -mx-2 mt-3 flex w-[calc(100%+16px)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-body" onClick={() => pick({ kind: 'note', id: src.id })}><FileText size={14} className="text-mut" /><span className="truncate">From {src.title}</span></button>}
+      {it.source_id && <a className="mt-1 block text-fine text-mut hover:text-ink" href={`/source/${it.source_id}${it.chunk_id ? `?c=${it.chunk_id}` : ''}`}>Open the cited passage</a>}
       <div className="mt-4 flex flex-wrap gap-2">
         {it.type === 'step' && it.state !== 'done' && <button className="btn sm primary" onClick={async () => { await post('/api/tick', { id: it.id }); reload() }}>Mark done</button>}
         {it.type === 'step' && (it.state === 'open' || it.state === 'doing') && <button className="btn sm" onClick={async () => { await post('/api/doing', { id: it.id }); reload() }}>{it.state === 'doing' ? 'Stop' : 'Start'}</button>}
@@ -163,9 +162,9 @@ function Panel({ f, sel, close, reload, pick }: { f: Focus; sel: Sel; close: () 
 }
 
 export default function MapPage() {
-  const [sp, setSp] = useSearchParams()
+  const [sp] = useSearchParams()
   const nav = useNavigate()
-  const thread = sp.get('thread')
+  const thread = useParams().name ?? null
   const { capture } = useShell()
   const { data: focus, reload } = useApi<Focus>(thread ? `/api/focus?thread=${encodeURIComponent(thread)}` : null)
   const [sel, setSel] = useState<Sel | null>(null)
@@ -195,15 +194,14 @@ export default function MapPage() {
   return (
     <div className="relative h-full min-h-[560px]">
       <div className="absolute left-4 top-4 z-10 flex items-center gap-2">
-        <button className="btn glass" onClick={() => nav('/map')}><ArrowLeft size={14} />All threads</button>
-        {thread && <button className="btn glass" onClick={() => nav(`/thread/${encodeURIComponent(thread)}`)}>Open page</button>}
+        {thread && <button className="btn glass" onClick={() => nav(`/thread/${encodeURIComponent(thread)}`)}><ArrowLeft size={14} />{thread}</button>}
         {thread && <button className="btn glass" onClick={() => capture(thread)}><Plus size={14} />Add to {thread}</button>}
         {thread && focus && (focus.items.length > 7 || focus.notes.length > 8) && <button className="btn glass" onClick={() => setAllItems(!allItems)}>{allItems ? 'Show fewer' : `Show all ${focus.items.length} items and ${focus.notes.length + focus.hidden_notes} notes`}</button>}
       </div>
       <ReactFlow key={L.key} nodes={nodes} edges={L.edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.12, maxZoom: 1 }} minZoom={0.2} maxZoom={1.6}
         nodesConnectable={false} proOptions={{ hideAttribution: true }} colorMode="dark"
         onNodeClick={(_, n) => {
-          if (n.type === 'linked') setSp({ thread: String(n.data.name) })
+          if (n.type === 'linked') nav(`/thread/${encodeURIComponent(String(n.data.name))}/map`)
           else if (n.type === 'note') setSel({ kind: 'note', id: Number(n.data.id) })
           else if (n.type === 'item') setSel({ kind: 'item', id: String(n.data.id) })
         }} onPaneClick={() => setSel(null)}>
@@ -211,7 +209,7 @@ export default function MapPage() {
         <Controls showInteractive={false} position="bottom-left" />
       </ReactFlow>
       {thread && focus && sel && <Panel f={focus} sel={sel} close={() => setSel(null)} reload={() => { reload(); }} pick={setSel} />}
-      {thread && focus && !allItems && focus.notes.length > 8 && <div className="absolute bottom-4 right-4 z-10 rounded-full border border-line2 bg-[#141416]/90 px-4 py-2 text-[12px] text-mut backdrop-blur">{focus.notes.length - 8} more notes hidden</div>}
+      {thread && focus && !allItems && focus.notes.length > 8 && <div className="absolute bottom-4 right-4 z-10 rounded-md border border-line2 bg-panel/90 px-4 py-2 text-fine text-mut backdrop-blur">{focus.notes.length - 8} more notes hidden</div>}
     </div>
   )
 }

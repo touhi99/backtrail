@@ -7,7 +7,8 @@ pub fn items(c: &Connection, kind: &str, state: &str, thread: &str, thread_kind:
         c,
         "SELECT i.* FROM item i JOIN threads t ON t.name=i.thread
          WHERE (?1='' OR i.type=?1) AND (?2='' OR i.state=?2) AND (?3='' OR i.thread=?3) AND (?4='' OR t.kind=?4)
-         ORDER BY i.created DESC LIMIT 300",
+         ORDER BY CASE WHEN i.state IN ('open','doing','looks_done') THEN 0 WHEN i.state='proposed' THEN 1 ELSE 2 END,
+                  i.created DESC LIMIT 300",
         &[&kind, &state, &thread, &thread_kind],
     ))
 }

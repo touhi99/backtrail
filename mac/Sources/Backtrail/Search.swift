@@ -77,7 +77,7 @@ struct SearchView: View {
                 .onChange(of: keywords) { run() }
 
                 if let r { results(r) } else if !loading {
-                    Text("Type a word or a question.").font(.system(size: 13.5)).foregroundStyle(Color.mut).padding(.top, 4)
+                    ItemsPage().padding(.top, 8)
                 }
             }
             .padding(.horizontal, 32).padding(.top, 30).padding(.bottom, 44)

@@ -11,7 +11,7 @@ export default function Paged<T>({ items, size, children, resetKey = '' }: { ite
     <>
       {children(items.slice(from, from + size))}
       {items.length > size && (
-        <div className="flex items-center justify-between px-5 py-2.5 text-[12.5px] text-mut">
+        <div className="flex items-center justify-between px-5 py-2.5 text-fine text-mut">
           <span className="tabular-nums">{from + 1}–{Math.min(from + size, items.length)} of {items.length}</span>
           <div className="flex gap-1.5">
             <button type="button" aria-label="Previous page" disabled={at === 0} onClick={() => setPage(at - 1)} className="btn sm !px-2 disabled:opacity-30"><ChevronLeft size={14} /></button>

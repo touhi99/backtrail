@@ -8,9 +8,9 @@ struct RootView: View {
         HStack(spacing: 0) {
             Sidebar()
             main
-                .background(Color.bg)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
+                .background(Atmos(hues: store.moving.map { store.hue($0["name"].str) }))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
                 .padding([.top, .bottom, .trailing], 8)
         }
         .background(Color.side)
@@ -29,8 +29,6 @@ struct RootView: View {
                 .padding(.horizontal, 12).padding(.top, 10)
                 switch s {
                 case .search(let q, let t): SearchView(initial: q, scope: t)
-                case .items: ItemsPage()
-                case .log: LogPage()
                 }
             }
             .frame(width: 1000, height: 720)
@@ -43,7 +41,7 @@ struct RootView: View {
         if store.offline {
             Offline()
         } else if store.today == nil {
-            Color.bg.frame(maxWidth: .infinity, maxHeight: .infinity)
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 if let prev = store.back.last {
@@ -59,8 +57,7 @@ struct RootView: View {
                 switch store.page {
                 case .home: HomeView()
                 case .graph: GraphView()
-                case .corrections: CorrectionsView()
-                case .decisions(let name): GraphView(project: name).id(name)
+                case .decisions(let name): DecisionsView(project: name).id(name)
                 case .thread(let name): ThreadView(name: name).id(name)
                 case .map(let name): MapView(thread: name).id(name)
                 case .source(let id, let c): SourceView(id: id, chunk: c).id("\(id)-\(c ?? 0)")
@@ -91,93 +88,79 @@ struct Sidebar: View {
     @State private var query = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                TrailMark().stroke(Color.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    .frame(width: 16, height: 16)
-                    .frame(width: 30, height: 30)
-                    .background(Color(hex: 0x111111), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .shadow(color: Color.accent.opacity(0.4), radius: 7)
-                Text("Backtrail").font(.system(size: 15, weight: .semibold))
-            }
-            .padding(.horizontal, 8).padding(.top, 30).padding(.bottom, 10)
-
+        VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Color.mut)
-                TextField(store.scope.isEmpty ? "Search everything" : "Search \(store.scope)", text: $query)
-                    .textFieldStyle(.plain).font(.system(size: 13))
+                TrailMark().stroke(Color.white, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .frame(width: 14, height: 14)
+                    .frame(width: 26, height: 26)
+                    .background(LinearGradient(colors: [Color(hex: 0xb0a4ff), Color(hex: 0x6a56ff)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                    .shadow(color: Color(hex: 0x7563ff).opacity(0.6), radius: 8, y: 3)
+                Text("Backtrail").font(.system(size: 15, weight: .semibold))
+                Spacer()
+                Button { store.capture = .some(store.scope.isEmpty ? nil : store.scope) } label: {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 14)
+                }
+                .buttonStyle(BtnStyle(kind: .ghost, small: true)).help("New item")
+            }
+            .padding(.leading, 8).padding(.top, 34).padding(.bottom, 8)
+
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Color.mut)
+                TextField(store.scope.isEmpty ? "Search" : "Search \(store.scope)", text: $query)
+                    .textFieldStyle(.plain).font(.system(size: 12.5))
                     .onSubmit {
                         let q = query.trimmingCharacters(in: .whitespaces)
                         if !q.isEmpty { store.sheet = .search(q, thread: store.scope); query = "" }
                     }
             }
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(Color.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
-            .padding(.bottom, 10)
+            .padding(.horizontal, 9).frame(height: 30)
+            .background(Color.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
+            .padding(.bottom, 12)
 
             NavRow(icon: "house", label: "Home", active: store.page == .home) { store.go(.home) }
-            NavRow(icon: "point.3.connected.trianglepath.dotted", label: "Graph", active: store.page == .graph,
-                   badge: store.toReview > 0 ? "\(store.toReview)" : nil, onBadge: { store.openTopics = true; store.go(.graph) }) { store.go(.graph) }
-            NavRow(icon: "exclamationmark.bubble", label: "Corrections", active: store.page == .corrections) { store.go(.corrections) }
+            NavRow(icon: "safari", label: "Explore", active: store.page == .graph) { store.go(.graph) }
 
-            Text("Active threads").font(.system(size: 12)).foregroundStyle(Color.mut)
-                .padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 4)
+            Text("Projects").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.mut)
+                .padding(.horizontal, 10).padding(.top, 20).padding(.bottom, 5)
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(store.moving, id: \.["name"].str) { t in threadRow(t, in: store.moving) }
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(store.moving, id: \.["name"].str) { t in threadRow(t, in: store.moving, color: store.hue(t["name"].str)) }
                     let others = store.threads.filter { $0["state"].str != "moving" && $0["name"].str != "Unsorted" }
                     if !others.isEmpty {
-                        Button { withAnimation(.easeOut(duration: 0.15)) { showOthers.toggle() } } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-                                    .rotationEffect(.degrees(showOthers ? 90 : 0))
-                                Text("Other threads (\(others.count))")
-                            }
-                            .font(.system(size: 12)).foregroundStyle(Color.mut)
-                            .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
+                        NavRow(icon: "chevron.right", label: showOthers ? "Fewer" : "\(others.count) more", active: false, small: true, muted: true, turn: showOthers) {
+                            withAnimation(.easeOut(duration: 0.15)) { showOthers.toggle() }
                         }
-                        .buttonStyle(.plain)
                         if showOthers {
-                            ForEach(others, id: \.["name"].str) { t in threadRow(t, in: others) }
+                            ForEach(["built", "parked", "open", "dropped"], id: \.self) { st in
+                                let g = others.filter { $0["state"].str == st }
+                                if !g.isEmpty {
+                                    Text(STATE_NAME[st] ?? st).font(.system(size: 11.5)).foregroundStyle(Color.mut)
+                                        .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 3)
+                                    ForEach(g, id: \.["name"].str) { t in threadRow(t, in: g, color: STATE_COLOR[st] ?? .mut) }
+                                }
+                            }
                         }
                     }
                 }
             }
             .scrollIndicators(.never)
 
-            Spacer(minLength: 8)
-            HStack(spacing: 2) {
-                if let t = store.today?["totals"] {
-                    Text("\(t["sessions"].int) sessions, \(t["notes"].int) notes")
-                        .font(.system(size: 11.5)).foregroundStyle(Color.mut).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                footButton("checklist", "Items: everything filed") { store.sheet = .items }
-                footButton("scroll", "Log: every change") { store.sheet = .log }
-            }
-            .padding(.leading, 10).padding(.bottom, 12)
+            Spacer(minLength: 10)
         }
         .padding(.horizontal, 10)
-        .frame(width: 228)
+        .frame(width: 232)
     }
 
-    private func footButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12)).foregroundStyle(Color.mut)
-                .frame(width: 26, height: 26).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).help(help)
-    }
-
-    private func threadRow(_ t: J, in list: [J]) -> some View {
+    private func threadRow(_ t: J, in list: [J], color: Color) -> some View {
         let name = t["name"].str
         let parent = t["parent"].str
         let nested = !parent.isEmpty && list.contains { $0["name"].str == parent }
-        return NavRow(dot: STATE_COLOR[t["state"].str] ?? .mut, label: name, active: store.page == .thread(name), small: true) {
+        return NavRow(dot: color, label: name, active: store.page == .thread(name), small: true) {
             store.go(.thread(name))
         }
-        .padding(.leading, nested ? 14 : 0)
+        .padding(.leading, nested ? 16 : 0)
     }
 }
 
@@ -187,34 +170,39 @@ struct NavRow: View {
     var label: String
     var active: Bool
     var small = false
+    var muted = false
+    var turn = false
     var external = false
-    var badge: String? = nil
-    var onBadge: (() -> Void)? = nil
     var action: () -> Void
     @State private var hover = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                if let icon { Image(systemName: icon).font(.system(size: 13)).frame(width: 16) }
-                if let dot { Circle().fill(dot).frame(width: 7, height: 7).frame(width: 16) }
+                if let icon {
+                    Image(systemName: icon).font(.system(size: icon == "chevron.right" ? 10 : 12.5, weight: icon == "chevron.right" ? .semibold : .regular))
+                        .rotationEffect(.degrees(turn ? 90 : 0)).frame(width: 16).opacity(0.85)
+                }
+                if let dot { Dot(color: dot).shadow(color: dot.opacity(0.7), radius: 4).frame(width: 16) }
                 Text(label).lineLimit(1)
                 Spacer(minLength: 0)
-                if let badge {
-                    Text(badge).font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.open)
-                        .padding(.horizontal, 6).background(Color.open.opacity(0.15), in: Capsule())
-                        .onTapGesture { onBadge?() }.help("Topics to review")
-                }
                 if external && hover {
                     Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.mut)
                 }
             }
-            .font(.system(size: small ? 13 : 13.5, weight: active ? .medium : .regular))
-            .foregroundStyle(active ? Color.ink : Color.soft)
+            .font(.system(size: 13))
+            .foregroundStyle(active || hover ? Color.ink : muted ? Color.mut : Color.soft)
             .padding(.horizontal, 10)
-            .frame(height: small ? 28 : 32)
-            .background(active ? Color.white.opacity(0.07) : hover ? Color.white.opacity(0.035) : .clear,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .frame(height: small ? 28 : 30)
+            .background {
+                if active {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(LinearGradient(colors: [BRAND.opacity(0.2), BRAND.opacity(0.05)], startPoint: .leading, endPoint: .trailing))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(BRAND.opacity(0.2), lineWidth: 1))
+                } else {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hover ? Color.white.opacity(0.04) : .clear)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

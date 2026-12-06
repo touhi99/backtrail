@@ -8,7 +8,6 @@ enum Snapshot {
     static func page() -> Page {
         let p = env["BACKTRAIL_PAGE"] ?? "home"
         if p == "graph" { return .graph }
-        if p == "corrections" { return .corrections }
         if p.hasPrefix("map:") { return .map(String(p.dropFirst(4))) }
         if p.hasPrefix("thread:") { return .thread(String(p.dropFirst(7))) }
         if p.hasPrefix("decisions:") { return .decisions(String(p.dropFirst(10))) }
@@ -30,9 +29,9 @@ enum Snapshot {
         store.page = page()
         if env["BACKTRAIL_BACK"] != nil { store.back = [.home] }
         switch env["BACKTRAIL_PAGE"] ?? "" {
-        case "trail": store.page = .graph; store.graphMode = "trail"
-        case "items": store.sheet = .items
-        case "log": store.sheet = .log
+        case "lanes": store.page = .graph; store.graphMode = "lanes"
+        case "mentions": store.page = .graph; store.graphMode = "mentions"
+        case "search": store.sheet = .search("", thread: "")
         case let p where p.hasPrefix("search:"): store.sheet = .search(String(p.dropFirst(7)), thread: "")
         default: break
         }

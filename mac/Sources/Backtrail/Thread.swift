@@ -60,7 +60,7 @@ struct ThreadView: View {
             HStack(spacing: 14) {
                 Glyph(name: th["name"].str, color: c, size: 44).shadow(color: c.opacity(0.25), radius: 14)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(th["name"].str).font(.system(size: 26, weight: .semibold)).tracking(-0.4)
+                    Text(th["name"].str).font(.system(size: 22, weight: .semibold)).tracking(-0.3)
                     if let s = th["summary"].s { Text(s).font(.system(size: 13.5)).foregroundStyle(Color.mut).lineLimit(1) }
                     if let p = th["parent"].s, !p.isEmpty {
                         Button { store.go(.thread(p)) } label: {
