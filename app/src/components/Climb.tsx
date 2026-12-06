@@ -14,12 +14,14 @@ const RELEASE = /\bv?(\d+\.\d+\.\d+)\b/
 export const quietFor = (n: number) => (n < 60 ? `${n} days` : n < 365 ? `${Math.round(n / 30)} months` : n < 730 ? 'over a year' : `${Math.floor(n / 365)} years`)
 
 function axis(first: string, last: string, end: string, days: string[]) {
-  const pts = [...new Set([first, last, end, ...days.filter((d) => d > first && d < end)])].sort()
+  const lastEnd = plus(last)
+  const stop = [end, lastEnd].sort()[1]
+  const pts = [...new Set([first, last, lastEnd, stop, ...days.filter((d) => d > first && d < stop)])].sort()
   const segs = pts.slice(1).map((b, k) => ({ a: pts[k], b, n: span(pts[k], b) }))
-  const inside = segs.filter((s) => s.b <= last)
-  const big = inside.filter((s) => s.n > 30)
-  const active = Math.max(1, inside.filter((s) => s.n <= 30).reduce((t, s) => t + s.n, 0))
-  const weight = (s: { a: string; n: number }) => (s.a >= last ? Math.min(s.n, Math.max(1.5, 0.22 * active)) : s.n > 30 ? Math.min(s.n, (0.18 * active) / big.length) : s.n)
+  const tail = (s: { a: string }) => s.a >= lastEnd
+  const big = segs.filter((s) => !tail(s) && s.n > 30)
+  const active = Math.max(1, segs.filter((s) => !tail(s) && s.n <= 30).reduce((t, s) => t + s.n, 0))
+  const weight = (s: { a: string; n: number }) => (tail(s) ? Math.min(s.n, 0.3 * active) : s.n > 30 ? Math.min(s.n, (0.18 * active) / big.length) : s.n)
   const total = Math.max(1, segs.reduce((t, s) => t + weight(s), 0))
   const frac = (d: string) => {
     if (d <= first) return 0
@@ -94,27 +96,27 @@ export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadD
   const cw = w - R
   const X = (s: string) => 10 + frac(s < first ? first : s) * (cw - 20)
   const tot = Math.max(1, Object.values(made).reduce((a, b) => a + b, 0))
-  const mid = (s: string) => (X(s) + X(plus(s))) / 2
+  const mid = (s: string) => X(plus(s))
   const Y = (v: number) => base - (v / tot) * (base - top)
   const cum: [string, number][] = []
   let run = 0
   for (const day of Object.keys(made).sort()) { run += made[day]; cum.push([day < first ? first : day, run]) }
   const valueAt = (day: string) => { let v = 0; for (const [dd, c] of cum) { if (dd <= day) v = c; else break } return v }
-  const raw: [number, number][] = [[X(first), base], ...cum.map(([dd, c]) => [mid(dd), Y(c)] as [number, number]), [mid(last) + 1, Y(run)]]
+  const raw: [number, number][] = [[X(first), base], ...cum.map(([dd, c]) => [mid(dd), Y(c)] as [number, number]), [mid(last), Y(run)]]
   const pts = raw.filter((p, k) => k === 0 || p[0] > raw[k - 1][0] + 0.5)
   const ridge = mono(pts)
   const ey = Y(run)
-  const ex = X(end)
+  const ex = Math.max(X(end), mid(last))
   const quiet = Math.round(span(last, end))
   const sc = status === 'dropped' ? '#8b8b95' : '#60a5fa'
 
   const sw = Math.min(220, (cw + 40) / Math.max(1, n))
-  const cs = chs.map((c) => (X(c.from) + X(c.to)) / 2)
+  const cs = chs.map((c) => (X(c.from) + X(plus(c.to))) / 2)
   cs.forEach((_, k) => { cs[k] = Math.max(cs[k], sw / 2 - 12, k ? cs[k - 1] + sw : -1e9) })
   for (let k = n - 1; k >= 0; k--) cs[k] = Math.min(cs[k], k === n - 1 ? cw + 24 - sw / 2 : cs[k + 1] - sw)
 
   return (
-    <div ref={ref} className="relative" onMouseLeave={() => onHover(null)}>
+    <div ref={ref} className="relative">
       {AH > 0 && chs.map((c, k) => {
         const now = k === n - 1, on = focus === k
         return (
@@ -130,9 +132,9 @@ export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadD
           <filter id="climb-glow" x="-10%" y="-60%" width="120%" height="220%"><feGaussianBlur stdDeviation="7" /></filter>
           <pattern id="climb-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff12" strokeWidth="2" /></pattern>
         </defs>
-        {AH > 0 && chs.map((c, k) => <path key={'p' + c.from} d={`M${cs[k]} ${AH - 4} C ${cs[k]} ${AH + 16}, ${(X(c.from) + X(c.to)) / 2} ${AH + 8}, ${(X(c.from) + X(c.to)) / 2} ${top - 26}`} fill="none" stroke={color} strokeOpacity={focus === k ? 0.8 : 0.35} />)}
+        {AH > 0 && chs.map((c, k) => <path key={'p' + c.from} d={`M${cs[k]} ${AH - 4} C ${cs[k]} ${AH + 16}, ${(X(c.from) + X(plus(c.to))) / 2} ${AH + 8}, ${(X(c.from) + X(plus(c.to))) / 2} ${top - 26}`} fill="none" stroke={color} strokeOpacity={focus === k ? 0.8 : 0.35} />)}
         {chs.map((c, k) => {
-          const a = X(c.from) - 3, b = Math.max(X(c.to), X(c.from) + 22) + 3, now = k === n - 1, on = focus === k
+          const a = X(c.from) + 2, b = Math.max(X(plus(c.to)) - 2, a + 22), now = k === n - 1, on = focus === k
           return (
             <g key={'b' + c.from} className="cursor-pointer" onMouseEnter={() => onHover(k)} onClick={() => onPick(k)}>
               <rect x={a} y={top - 26} width={b - a} height={base - top + 26} rx={10} fill={now || on ? color : '#fff'} fillOpacity={on ? 0.16 : now ? 0.09 : 0.028} className="transition-[fill-opacity]" />
@@ -170,13 +172,13 @@ export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadD
         {quiet >= 3 && (
           <g className="pointer-events-none">
             <line x1={mid(last)} x2={ex} y1={ey} y2={ey} stroke="#ffffff55" strokeDasharray="2 5" />
-            <text x={ex - X(last) > 150 ? (X(last) + ex) / 2 : ex} y={ey - 12} textAnchor={ex - X(last) > 150 ? 'middle' : 'end'} fontSize={12.5} fontWeight={500} fill="#b8b7c6">Quiet for {quietFor(quiet)}</text>
+            <text x={ex - mid(last) > 150 ? (mid(last) + ex) / 2 : ex} y={ey - 12} textAnchor={ex - mid(last) > 150 ? 'middle' : 'end'} fontSize={12.5} fontWeight={500} fill="#b8b7c6">Quiet for {quietFor(quiet)}</text>
           </g>
         )}
         {ended ? (
           <g>
-            <rect x={X(last) - 1} y={ey - 8} width={16} height={16} rx={4} fill={sc} style={{ filter: `drop-shadow(0 0 8px ${sc})` }} />
-            <text x={X(last) + 7} y={ey + 30} textAnchor="end" fontSize={12.5} fontWeight={700} fill="#fff">{status === 'dropped' ? 'Dropped' : 'Done'} {dayFmt(last)}</text>
+            <rect x={mid(last) - 8} y={ey - 8} width={16} height={16} rx={4} fill={sc} style={{ filter: `drop-shadow(0 0 8px ${sc})` }} />
+            <text x={mid(last) + 14} y={ey + 30} textAnchor="start" fontSize={12.5} fontWeight={700} fill="#fff">{status === 'dropped' ? 'Dropped' : 'Done'} {dayFmt(last)}</text>
           </g>
         ) : (
           <g>

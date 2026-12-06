@@ -190,12 +190,15 @@ struct RecapCard: View {
                     .font(.system(size: 28, weight: .bold)).tracking(-0.6).lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 900, alignment: .leading).padding(.top, 16)
                 if has {
-                    Climb(d: d, color: color, focus: hover ?? pin, onHover: { hover = $0 }, onPick: { k in pin = pin == k ? nil : k }).padding(.top, 30)
-                    HStack(alignment: .top, spacing: 16) {
-                        leadCard(r, chs: r["chapters"].arr, days: days).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        nextBox(r, next: next, partOf: partOf, days: days).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Climb(d: d, color: color, focus: hover ?? pin, onHover: { hover = $0 }, onPick: { k in pin = pin == k ? nil : k }).padding(.top, 30)
+                        HStack(alignment: .top, spacing: 16) {
+                            leadCard(r, chs: r["chapters"].arr, days: days).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            nextBox(r, next: next, partOf: partOf, days: days).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        }
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 26)
                     }
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, 26)
+                    .onHover { if !$0 { hover = nil } }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("A recap tells this project's story from its first session to now, written from its own sessions and decisions.")
@@ -268,6 +271,7 @@ struct RecapCard: View {
             asked = false
         }
         .onChange(of: view["written"].str) { asked = false }
+        .onChange(of: d["thread"]["name"].str) { pin = nil; hover = nil; more = false }
     }
 
     private func leadCard(_ r: J, chs: [J], days: Int) -> some View {

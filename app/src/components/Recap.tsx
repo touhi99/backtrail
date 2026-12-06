@@ -128,6 +128,7 @@ export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; 
         </h2>
         {r ? (
           <>
+            <div className="flex flex-col" onMouseLeave={() => setHover(null)}>
             <div className="mt-8 max-sm:order-2 max-sm:mt-6"><Climb d={d} color={color} focus={focus} onHover={setHover} onPick={(k) => setPin(pin === k ? null : k)} /></div>
             <div className="mt-7 grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 max-[860px]:grid-cols-1 max-sm:order-1 max-sm:mt-5">
               {fc ? (
@@ -152,6 +153,7 @@ export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; 
                 {next.length === 0 && !restartFirst && <p className="text-body text-mut">{ended ? 'Nothing open. This project is closed.' : r.restart ? you(r.restart) : 'No open step.'}</p>}
                 {(more ? next : next.slice(0, 1)).map((i, k) => <NextRow key={i.id} i={i} part={partOf.get(i.id)} done={done} big={k === 0 && !restartFirst} />)}
               </div>
+            </div>
             </div>
           </>
         ) : (

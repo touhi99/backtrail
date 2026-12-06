@@ -61,12 +61,14 @@ private struct ClimbAxis {
     let total: Double
 
     init(first: String, last: String, end: String, days: [String]) {
-        let pts = Array(Set([first, last, end] + days.filter { $0 > first && $0 < end })).sorted()
+        let lastEnd = plusDay(last)
+        let stop = max(end, lastEnd)
+        let pts = Array(Set([first, last, lastEnd, stop] + days.filter { $0 > first && $0 < stop })).sorted()
         let segs = zip(pts, pts.dropFirst()).map { Seg(a: $0, b: $1, n: spanDays($0, $1)) }
-        let inside = segs.filter { $0.b <= last }
+        let inside = segs.filter { $0.a < lastEnd }
         let big = inside.filter { $0.n > 30 }
         let active = max(1, inside.filter { $0.n <= 30 }.reduce(0) { $0 + $1.n })
-        let weights = segs.map { s in s.a >= last ? min(s.n, max(1.5, 0.22 * active)) : s.n > 30 ? min(s.n, 0.18 * active / Double(big.count)) : s.n }
+        let weights = segs.map { s in s.a >= lastEnd ? min(s.n, 0.3 * active) : s.n > 30 ? min(s.n, 0.18 * active / Double(big.count)) : s.n }
         self.first = first
         self.segs = segs
         self.gaps = big
@@ -131,13 +133,13 @@ private struct ClimbGeo {
         let cum = data.made.keys.sorted().map { day -> (String, Int) in run += data.made[day]!; return (max(day, data.first), run) }
         let tot = Double(max(1, run))
         let X = { (s: String) -> CGFloat in 10 + CGFloat(axis.frac(max(s, data.first))) * (cw - 20) }
-        let mid = { (s: String) -> CGFloat in (X(s) + X(plusDay(s))) / 2 }
+        let mid = { (s: String) -> CGFloat in X(plusDay(s)) }
         let Y = { (v: Int) -> CGFloat in base - CGFloat(Double(v) / tot) * (base - top) }
         let sw = min(220, (cw + 40) / CGFloat(max(1, n)))
-        var c = chs.map { (X($0["from"].str) + X($0["to"].str)) / 2 }
+        var c = chs.map { (X($0["from"].str) + X(plusDay($0["to"].str))) / 2 }
         for k in c.indices { c[k] = max(c[k], sw / 2 - 12, k > 0 ? c[k - 1] + sw : -1e9) }
         for k in c.indices.reversed() { c[k] = min(c[k], k == n - 1 ? cw + 24 - sw / 2 : c[k + 1] - sw) }
-        let raw = [CGPoint(x: X(data.first), y: base)] + cum.map { CGPoint(x: mid($0.0), y: Y($0.1)) } + [CGPoint(x: mid(data.last) + 1, y: Y(run))]
+        let raw = [CGPoint(x: X(data.first), y: base)] + cum.map { CGPoint(x: mid($0.0), y: Y($0.1)) } + [CGPoint(x: mid(data.last), y: Y(run))]
         self.w = w
         self.R = R
         self.cw = cw
@@ -154,10 +156,10 @@ private struct ClimbGeo {
     }
 
     func x(_ s: String) -> CGFloat { 10 + CGFloat(axis.frac(max(s, axis.first))) * (cw - 20) }
-    func mid(_ s: String) -> CGFloat { (x(s) + x(plusDay(s))) / 2 }
+    func mid(_ s: String) -> CGFloat { x(plusDay(s)) }
     func y(_ v: Int) -> CGFloat { base - CGFloat(Double(v) / tot) * (base - top) }
     func valueAt(_ day: String) -> Int { cum.last { $0.0 <= day }?.1 ?? 0 }
-    func band(_ c: J) -> (CGFloat, CGFloat) { let a = x(c["from"].str) - 3; return (a, max(x(c["to"].str), a + 25) + 3) }
+    func band(_ c: J) -> (CGFloat, CGFloat) { let a = x(c["from"].str) + 2; return (a, max(x(plusDay(c["to"].str)) - 2, a + 22)) }
 }
 
 struct Climb: View {
@@ -187,7 +189,6 @@ struct Climb: View {
             }
         }
         .frame(height: (chs.isEmpty ? 0 : 70) + 44 + 210 + 30)
-        .onHover { if !$0 { onHover(nil) } }
         .onAppear {
             withAnimation(.timingCurve(0.3, 0.7, 0.2, 1, duration: 1.5).delay(0.1)) { drawn = 1 }
             withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false)) { pulse = true }
@@ -256,7 +257,7 @@ struct Climb: View {
     }
 
     private func ending(_ g: ClimbGeo, _ data: ClimbData, end: String, status: String) -> some View {
-        let ex = g.x(end), ey = g.y(g.cum.last?.1 ?? 0)
+        let ex = max(g.x(end), g.mid(data.last)), ey = g.y(g.cum.last?.1 ?? 0)
         let quiet = Int(spanDays(data.last, end).rounded())
         let lx = g.mid(data.last)
         let sc = status == "dropped" ? Color(hex: 0x8b8b95) : Color(hex: 0x60a5fa)
@@ -269,9 +270,9 @@ struct Climb: View {
                     .position(x: ex - lx > 150 ? (lx + ex) / 2 : ex - 100, y: ey - 18)
             }
             if status == "dropped" || status == "done" {
-                RoundedRectangle(cornerRadius: 4).fill(sc).frame(width: 16, height: 16).shadow(color: sc, radius: 6).position(x: g.x(data.last) + 7, y: ey)
+                RoundedRectangle(cornerRadius: 4).fill(sc).frame(width: 16, height: 16).shadow(color: sc, radius: 6).position(x: lx, y: ey)
                 Text("\(status == "dropped" ? "Dropped" : "Done") \(dayFmt(data.last))").font(.system(size: 12.5, weight: .bold)).foregroundStyle(.white).fixedSize()
-                    .frame(width: 200, alignment: .trailing).position(x: g.x(data.last) + 7 - 100, y: ey + 26)
+                    .frame(width: 200, alignment: .leading).position(x: lx + 14 + 100, y: ey + 26)
             } else {
                 Path { p in
                     p.move(to: CGPoint(x: ex + 12, y: ey))
