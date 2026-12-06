@@ -2,6 +2,7 @@ mod brief;
 mod browse;
 mod focus;
 mod graph;
+mod home;
 mod thread;
 mod today;
 
@@ -9,6 +10,7 @@ pub use brief::{Detail, brief};
 pub use browse::{items, source, source_file};
 pub use focus::focus;
 pub use graph::{graph, trail};
+pub use home::home;
 pub use thread::thread;
 pub use today::{decided, today};
 
@@ -41,14 +43,18 @@ fn stale(c: &Connection) -> Vec<Value> {
         "SELECT i.id, i.title, i.type, i.thread, i.updated AS since, 'doing' AS why
          FROM item i JOIN thread_stat t ON t.name=i.thread
          WHERE i.type='step' AND i.state='doing'
-           AND ifnull(t.session_last,'0') < strftime('%Y-%m-%dT%H:%M:%SZ','now','-7 days')",
+           AND ifnull(t.session_last,'0') < strftime('%Y-%m-%dT%H:%M:%SZ','now','-7 days')
+           AND NOT EXISTS (SELECT 1 FROM log l WHERE l.action='still-wanted' AND l.target=i.id
+                            AND l.ts > strftime('%Y-%m-%dT%H:%M:%SZ','now','-30 days'))",
         &[],
     );
     let open = rows(
         c,
         "SELECT i.id, i.title, i.type, i.thread, i.created AS since, 'open' AS why
          FROM item i JOIN threads t ON t.name=i.thread
-         WHERE i.type IN ('step','question') AND i.state='open' AND t.state!='dropped'
+         WHERE i.type='step' AND i.state='open' AND t.state!='dropped'
+           AND NOT EXISTS (SELECT 1 FROM log l WHERE l.action='still-wanted' AND l.target=i.id
+                            AND l.ts > strftime('%Y-%m-%dT%H:%M:%SZ','now','-30 days'))
          ORDER BY i.created",
         &[],
     );

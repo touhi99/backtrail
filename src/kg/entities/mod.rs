@@ -109,6 +109,17 @@ pub fn add(c: &Connection, name: &str, kind: &str, aliases: &[String]) -> String
 }
 
 pub fn add_alias(c: &Connection, entity: &str, alias: &str) -> bool {
+    link_alias(c, entity, alias, "owner")
+}
+
+pub fn apply_aliases(c: &Connection) -> usize {
+    let (hits, _) = suggest_data(c);
+    hits.iter()
+        .filter(|(alias, entity, _)| link_alias(c, entity, alias, "auto"))
+        .count()
+}
+
+fn link_alias(c: &Connection, entity: &str, alias: &str, actor: &str) -> bool {
     let Some((id, name)) = find(c, entity) else {
         return false;
     };
@@ -118,6 +129,6 @@ pub fn add_alias(c: &Connection, entity: &str, alias: &str) -> bool {
     )
     .expect("write to database");
     relink_all(c);
-    logw(c, "owner", "kg-alias", &name, alias);
+    logw(c, actor, "kg-alias", &name, alias);
     true
 }

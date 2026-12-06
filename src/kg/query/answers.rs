@@ -52,33 +52,134 @@ pub fn why(c: &Connection, q: &str) -> bool {
     };
     let args: Vec<&dyn rusqlite::ToSql> = ws.iter().map(|w| w as &dyn rusqlite::ToSql).collect();
     let sql = format!(
-        "SELECT c.id FROM claims c WHERE {} AND (c.type IN ('decision','state','rationale') OR c.type LIKE 'relation:%'){} AND ({score})>={need} ORDER BY (CASE c.status WHEN 'active' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END), ({score}) DESC, c.asserted_at DESC LIMIT 5",
+        "SELECT c.id FROM claims c WHERE {} AND (c.type IN ('decision','state','rationale') OR c.type LIKE 'relation:%'){} AND ({score})>={need} ORDER BY (CASE c.status WHEN 'active' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END), ({score}) DESC, c.asserted_at DESC LIMIT 10",
         in_force(),
         excl()
     );
-    let ids: Vec<String> = c
+    let worded: Vec<String> = c
         .prepare(&sql)
         .expect("prepare query")
         .query_map(&args[..], |r| r.get::<_, String>(0))
         .expect("run query")
         .map(|row| row.expect("decode query row"))
         .collect();
+    let qv = crate::embed::query_vec(q);
+    let near = match &qv {
+        Ok(qv) => crate::embed::nearest_claims(c, qv, 40).unwrap_or_default(),
+        Err(e) => {
+            println!("[keyword match only: the embedding server did not answer ({e})]");
+            vec![]
+        }
+    };
+    let worded: Vec<String> = match &qv {
+        Ok(qv) => worded
+            .into_iter()
+            .filter(|id| crate::embed::claim_similarity(c, id, qv).is_none_or(|s| s >= FLOOR))
+            .collect(),
+        Err(_) => worded,
+    };
+    let live = format!(
+        "SELECT COUNT(*) FROM claims c WHERE c.id=?1 AND {} AND (c.type IN ('decision','state','rationale') OR c.type LIKE 'relation:%'){}",
+        in_force(),
+        excl()
+    );
+    let meant: Vec<String> = near
+        .into_iter()
+        .filter(|(id, sim)| *sim >= NEAR && crate::db::count(c, &live, &[id]) > 0)
+        .map(|(id, _)| id)
+        .collect();
+    let ids = fuse(c, &worded, &meant);
     if ids.is_empty() {
         println!("no record in claims");
         return false;
     }
-    let rows: Vec<Row> = ids
-        .iter()
-        .flat_map(|id| claim_rows(c, "c.id=?1", &[id], 1))
-        .collect();
-    print_with_notes(c, &rows);
+    let (by_words, by_meaning): (Vec<&String>, Vec<&String>) =
+        ids.iter().partition(|id| worded.contains(id));
+    let rows = |set: &[&String]| -> Vec<Row> {
+        set.iter()
+            .flat_map(|id| claim_rows(c, "c.id=?1", &[*id], 1))
+            .collect()
+    };
+    let (a, b) = (rows(&by_words), rows(&by_meaning));
+    print_chained(c, &a);
+    if !b.is_empty() {
+        println!("closest by meaning, worded differently (check before citing):");
+        print_chained(c, &b);
+    }
+    let all: Vec<Row> = a.into_iter().chain(b).collect();
+    print_notes(c, &all);
     true
+}
+
+const NEAR: f32 = 0.74;
+const FLOOR: f32 = 0.68;
+const PASSAGE_FLOOR: f32 = 0.74;
+
+fn fuse(c: &Connection, worded: &[String], meant: &[String]) -> Vec<String> {
+    let mut score: std::collections::HashMap<&String, f64> = std::collections::HashMap::new();
+    for list in [worded, meant] {
+        for (i, id) in list.iter().enumerate() {
+            *score.entry(id).or_default() += 1.0 / (60.0 + i as f64);
+        }
+    }
+    let rank = |id: &String| -> i64 {
+        crate::db::count(
+            c,
+            "SELECT CASE status WHEN 'active' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END FROM claims WHERE id=?1",
+            &[id],
+        )
+    };
+    let mut ids: Vec<(&String, f64, i64)> =
+        score.into_iter().map(|(id, s)| (id, s, rank(id))).collect();
+    ids.sort_by(|x, y| x.2.cmp(&y.2).then(y.1.total_cmp(&x.1)));
+    ids.into_iter().take(5).map(|x| x.0.clone()).collect()
+}
+
+fn print_chained(c: &Connection, rows: &[Row]) {
+    for r in rows {
+        println!("{}\n    about: {}", line(r, 160), r.ents);
+        for l in chain(c, &r.id) {
+            println!("    {l}");
+        }
+    }
+}
+
+fn chain(c: &Connection, id: &str) -> Vec<String> {
+    let pick = |sql: &str, label: &str| -> Vec<String> {
+        c.prepare(sql)
+            .expect("prepare query")
+            .query_map(params![id], |r| {
+                Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))
+            })
+            .expect("run query")
+            .map(|row| row.expect("decode query row"))
+            .map(|(ts, t)| format!("{label} ({}): {}", day(ts.as_deref()), clip(&t, 140)))
+            .collect()
+    };
+    let mut out = vec![];
+    if as_of().is_none() {
+        out.extend(pick(
+            "SELECT n.asserted_at, n.title FROM claims n WHERE n.id=(SELECT superseded_by FROM claims WHERE id=?1)
+             UNION SELECT n.asserted_at, n.title FROM claim_links l JOIN claims n ON n.id=l.a
+             WHERE l.kind='changed' AND l.b=?1 AND n.status!='retracted'",
+            "replaced by",
+        ));
+    }
+    out.extend(pick(
+        "SELECT r.asserted_at, r.title FROM claim_links l JOIN claims r ON r.id=l.b WHERE l.kind='because' AND l.a=?1",
+        "because",
+    ));
+    out
 }
 
 fn print_with_notes(c: &Connection, rows: &[Row]) {
     for r in rows {
         println!("{}\n    about: {}", line(r, 160), r.ents);
     }
+    print_notes(c, rows);
+}
+
+fn print_notes(c: &Connection, rows: &[Row]) {
     if as_of().is_some() {
         return;
     }
@@ -182,7 +283,13 @@ pub fn ask(c: &Connection, q: &str) -> bool {
             })
             .collect(),
     };
-    if hits.is_empty() {
+    let qv = crate::embed::query_vec(q).ok();
+    let related = |cid: i64| {
+        qv.as_ref().is_none_or(|v| {
+            crate::embed::passage_similarity(c, cid, v).is_none_or(|s| s >= PASSAGE_FLOOR)
+        })
+    };
+    if hits.is_empty() || !hits.iter().any(|h| related(h.0)) {
         println!("no record");
         return false;
     }
@@ -191,7 +298,10 @@ pub fn ask(c: &Connection, q: &str) -> bool {
     let mut found: Vec<Row> = vec![];
     for (cid, _, _) in &hits {
         for row in claim_rows(c, "c.chunk_id=?1 AND c.status!='retracted'", &[cid], 3) {
-            if found.len() < 5 && seen.insert(row.text.clone()) {
+            let close = qv.as_ref().is_none_or(|v| {
+                crate::embed::claim_similarity(c, &row.id, v).is_none_or(|s| s >= FLOOR)
+            });
+            if close && found.len() < 5 && seen.insert(row.text.clone()) {
                 found.push(row);
             }
         }

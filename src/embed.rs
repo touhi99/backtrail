@@ -111,7 +111,7 @@ fn score(b: &[u8], q: &[f32]) -> Option<f32> {
         .zip(q)
         .map(|(v, x)| f32::from(i8::from_le_bytes([*v])) * x)
         .sum();
-    Some(dot * scale)
+    Some(dot * scale / 127.0)
 }
 
 struct Hit(f32, String);
@@ -147,8 +147,57 @@ pub fn coverage(c: &Connection) -> (i64, i64) {
     (have, all)
 }
 
+const CLAIM_TEXT: &str = "title||CASE WHEN ifnull(body,'')='' THEN '' ELSE ' '||body END";
+const GRAPH_TYPES: &str = "(type IN ('decision','state','rationale') OR type LIKE 'relation:%')";
+
+pub fn run_claims(c: &Connection, limit: usize) -> anyhow::Result<usize> {
+    let e = &cfg().embeddings;
+    c.execute(
+        "DELETE FROM claim_vec WHERE model!=?1 OR claim_id NOT IN (SELECT id FROM claims)",
+        params![e.model],
+    )
+    .ok();
+    let have: std::collections::HashMap<String, String> = c
+        .prepare("SELECT claim_id, hash FROM claim_vec")
+        .expect("prepare query")
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .expect("run query")
+        .map(|row| row.expect("decode query row"))
+        .collect();
+    let todo: Vec<(String, String, String)> = c
+        .prepare(&format!(
+            "SELECT id, {CLAIM_TEXT} FROM claims WHERE {GRAPH_TYPES}"
+        ))
+        .expect("prepare query")
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .expect("run query")
+        .map(|row| row.expect("decode query row"))
+        .map(|(id, text)| {
+            let h = id64(&text);
+            (id, text, h)
+        })
+        .filter(|(id, _, h)| have.get(id) != Some(h))
+        .take(limit)
+        .collect();
+    for group in todo.chunks(BATCH) {
+        let texts: Vec<String> = group.iter().map(|g| g.1.clone()).collect();
+        let vs = call(&texts, &e.document_prefix, 120)?;
+        c.execute_batch("BEGIN IMMEDIATE").ok();
+        for ((id, _, h), v) in group.iter().zip(vs) {
+            c.execute(
+                "INSERT OR REPLACE INTO claim_vec(claim_id,hash,model,v) VALUES(?1,?2,?3,?4)",
+                params![id, h, e.model, blob(&v)],
+            )
+            .ok();
+        }
+        c.execute_batch("COMMIT").ok();
+    }
+    Ok(todo.len())
+}
+
 pub fn run(c: &Connection, limit: usize) -> anyhow::Result<(usize, i64)> {
     let e = &cfg().embeddings;
+    run_claims(c, limit)?;
     fill_hashes(c);
     c.execute("DELETE FROM vec WHERE model!=?1", params![e.model])
         .ok();
@@ -191,10 +240,10 @@ pub fn run(c: &Connection, limit: usize) -> anyhow::Result<(usize, i64)> {
 
 pub fn run_cli(c: &Connection, limit: usize) {
     let t = Instant::now();
-    match run(c, limit) {
-        Ok((n, left)) => {
+    match run_claims(c, limit).and_then(|k| run(c, limit).map(|(n, left)| (k, n, left))) {
+        Ok((k, n, left)) => {
             println!(
-                "embedded {n} passages in {:.1}s, {left} pending",
+                "embedded {k} claims and {n} passages in {:.1}s, {left} passages pending",
                 t.elapsed().as_secs_f32()
             );
             if n > 0 {
@@ -214,15 +263,18 @@ pub fn run_cli(c: &Connection, limit: usize) {
     }
 }
 
-pub fn nearest(c: &Connection, q: &str, k: usize) -> anyhow::Result<Vec<(i64, f32)>> {
-    let qv = call(&[q.to_string()], &cfg().embeddings.query_prefix, 4)?
+pub fn query_vec(q: &str) -> anyhow::Result<Vec<f32>> {
+    call(&[q.to_string()], &cfg().embeddings.query_prefix, 4)?
         .pop()
-        .context("empty reply")?;
+        .context("empty reply")
+}
+
+fn best(c: &Connection, sql: &str, qv: &[f32], k: usize) -> anyhow::Result<Vec<(String, f32)>> {
     let mut best: BinaryHeap<Reverse<Hit>> = BinaryHeap::with_capacity(k + 1);
-    let mut st = c.prepare("SELECT hash, v FROM vec")?;
+    let mut st = c.prepare(sql)?;
     let mut rows = st.query([])?;
     while let Some(r) = rows.next()? {
-        let Some(s) = score(r.get_ref(1)?.as_blob()?, &qv) else {
+        let Some(s) = score(r.get_ref(1)?.as_blob()?, qv) else {
             continue;
         };
         if best.len() < k || best.peek().is_some_and(|w| s > w.0.0) {
@@ -232,9 +284,45 @@ pub fn nearest(c: &Connection, q: &str, k: usize) -> anyhow::Result<Vec<(i64, f3
             }
         }
     }
+    let mut out: Vec<(String, f32)> = best
+        .into_iter()
+        .map(|Reverse(Hit(s, key))| (key, s))
+        .collect();
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    Ok(out)
+}
+
+pub fn claim_similarity(c: &Connection, id: &str, qv: &[f32]) -> Option<f32> {
+    let b: Vec<u8> = c
+        .query_row(
+            "SELECT v FROM claim_vec WHERE claim_id=?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .ok()?;
+    score(&b, qv)
+}
+
+pub fn passage_similarity(c: &Connection, chunk: i64, qv: &[f32]) -> Option<f32> {
+    let b: Vec<u8> = c
+        .query_row(
+            "SELECT v.v FROM chunks ch JOIN vec v ON v.hash=ch.hash WHERE ch.id=?1",
+            params![chunk],
+            |r| r.get(0),
+        )
+        .ok()?;
+    score(&b, qv)
+}
+
+pub fn nearest_claims(c: &Connection, qv: &[f32], k: usize) -> anyhow::Result<Vec<(String, f32)>> {
+    best(c, "SELECT claim_id, v FROM claim_vec", qv, k)
+}
+
+pub fn nearest(c: &Connection, q: &str, k: usize) -> anyhow::Result<Vec<(i64, f32)>> {
+    let qv = query_vec(q)?;
     let mut lookup = c.prepare_cached("SELECT id FROM chunks WHERE hash=?1")?;
     let mut scored = vec![];
-    for Reverse(Hit(s, hash)) in best {
+    for (hash, s) in best(c, "SELECT hash, v FROM vec", &qv, k)? {
         for id in lookup.query_map(params![hash], |r| r.get::<_, i64>(0))? {
             scored.push((id?, s));
         }

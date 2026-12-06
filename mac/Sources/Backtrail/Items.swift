@@ -16,7 +16,7 @@ private let ITEM_HELP: [String: String] = [
     "question": "Questions that wait for an answer. Answer them on Today or on the thread page.",
 ]
 private let STATE_LABEL = ["proposed": "suggested", "open": "to do", "doing": "in progress", "looks_done": "built, check it", "parked": "not valid now"]
-private let CLOSED: Set<String> = ["done", "answered", "settled", "rejected", "parked"]
+private let CLOSED: Set<String> = ["done", "answered", "settled", "rejected", "parked", "superseded"]
 private let ROW_STATE_COLOR: [String: Color] = [
     "open": .open, "doing": .moving, "done": .accent, "looks_done": .accent, "settled": .purple, "answered": .accent,
     "proposed": .mut, "rejected": .dropped, "parked": .mut,
@@ -27,22 +27,20 @@ struct ItemsPage: View {
     @State private var f = ["type": "", "state": "", "kind": "", "thread": ""]
     @State private var all: [J]?
     @State private var closed = false
+    @State private var suggested = false
     @State private var shown = 15
 
     var body: some View {
         let showClosed = closed || !(f["state"] ?? "").isEmpty
-        let rows = (all ?? []).filter { showClosed || !CLOSED.contains($0["state"].str) }
+        let showSug = suggested || !(f["state"] ?? "").isEmpty
+        let nSug = (all ?? []).filter { $0["state"].str == "proposed" }.count
+        let rows = (all ?? []).filter { (showClosed || !CLOSED.contains($0["state"].str)) && (showSug || $0["state"].str != "proposed") }
         let nClosed = (all ?? []).filter { CLOSED.contains($0["state"].str) }.count
         let mix = Dictionary(grouping: rows, by: { $0["state"].str }).map { ($0.key, $0.value.count) }.sorted { $0.1 > $1.1 }
-        ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Everything filed").font(.system(size: 13)).foregroundStyle(Color.mut)
-                        Text("Items").font(.system(size: 30, weight: .semibold)).tracking(-0.5).help(ITEM_HELP[f["type"] ?? ""] ?? ITEM_HELP[""]!)
-                    }
-                    Spacer()
-                    Text("\(rows.count)").font(.system(size: 34, weight: .semibold)).monospacedDigit()
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("Everything filed").font(.system(size: 15, weight: .semibold)).help(ITEM_HELP[f["type"] ?? ""] ?? ITEM_HELP[""]!)
+                    Text("Type above to search, or filter the list").font(.system(size: 12.5)).foregroundStyle(Color.mut)
                 }
                 HStack(spacing: 8) {
                     picker("type")
@@ -88,9 +86,13 @@ struct ItemsPage: View {
                         Button("Show \(min(15, rows.count - shown)) more") { shown += 15 }
                             .buttonStyle(BtnStyle(kind: .ghost)).padding(.horizontal, 12).padding(.vertical, 8)
                     }
+                    if all != nil && !showSug && nSug > 0 {
+                        Divider().overlay(Color.line)
+                        footer("Show suggested (\(nSug)): filed by Claude, not kept automatically") { suggested = true }
+                    }
                     if all != nil && !showClosed && nClosed > 0 {
                         Divider().overlay(Color.line)
-                        footer("Show closed (\(nClosed)): done, answered, settled, rejected, not valid now") { closed = true }
+                        footer("Show closed (\(nClosed)): done, answered, settled, rejected, not valid now, replaced") { closed = true }
                     }
                     if all != nil && closed && (f["state"] ?? "").isEmpty {
                         Divider().overlay(Color.line)
@@ -102,11 +104,6 @@ struct ItemsPage: View {
                 }
                 .panel(radius: 18)
             }
-            .padding(.horizontal, 32).padding(.top, 30).padding(.bottom, 44)
-            .frame(maxWidth: 1080)
-            .frame(maxWidth: .infinity)
-        }
-        .background(PageGlow())
         .task(id: "\(f)|\(store.tick)") {
             shown = 15
             let q = ["type", "state", "kind", "thread"].map { "\($0)=\(API.q(f[$0] ?? ""))" }.joined(separator: "&")
@@ -169,52 +166,3 @@ struct ItemsPage: View {
     }
 }
 
-struct LogPage: View {
-    @EnvironmentObject var store: Store
-    @State private var rows: [J] = []
-    @State private var shown = 20
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Every change, newest first").font(.system(size: 13)).foregroundStyle(Color.mut)
-                    Text("Log").font(.system(size: 30, weight: .semibold)).tracking(-0.5)
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(rows.prefix(shown).enumerated()), id: \.offset) { n, x in
-                        if n > 0 { Divider().overlay(Color.line) }
-                        let you = x["actor"].str == "owner"
-                        HStack(spacing: 12) {
-                            Text(String(x["ts"].str.replacingOccurrences(of: "T", with: " ").dropFirst(5).prefix(11)))
-                                .font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Color.mut).frame(width: 92, alignment: .leading)
-                            HStack(spacing: 5) {
-                                Circle().fill(you ? Color.accent : Color.moving).frame(width: 6, height: 6)
-                                Text(you ? "You" : x["actor"].str == "claude" ? "Claude" : x["actor"].str)
-                            }
-                            .font(.system(size: 12)).padding(.horizontal, 8).frame(height: 22)
-                            .background(Color.white.opacity(0.04), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.line2, lineWidth: 1))
-                            .frame(width: 84, alignment: .leading)
-                            let detail = x["detail"].s.flatMap { $0.isEmpty ? nil : $0 } ?? x["target"].str
-                            (Text(x["action"].str + " ") + Text(detail).foregroundColor(.soft))
-                                .font(.system(size: 13.5)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .padding(.horizontal, 18).padding(.vertical, 11)
-                    }
-                    if rows.count > shown {
-                        Divider().overlay(Color.line)
-                        Button("Show \(min(20, rows.count - shown)) more") { shown += 20 }
-                            .buttonStyle(BtnStyle(kind: .ghost)).padding(.horizontal, 12).padding(.vertical, 8)
-                    }
-                }
-                .panel(radius: 18)
-            }
-            .padding(.horizontal, 32).padding(.top, 30).padding(.bottom, 44)
-            .frame(maxWidth: 1080)
-            .frame(maxWidth: .infinity)
-        }
-        .background(PageGlow())
-        .task(id: store.tick) { if let r = try? await API.get("/api/log") { rows = r.arr } }
-    }
-}

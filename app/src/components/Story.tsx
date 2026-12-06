@@ -26,7 +26,7 @@ const DONE = (s: string) => s === 'done' || s === 'looks_done'
 
 export function AlsoConsidered({ also }: { also: ClaimEdge[] }) {
   return (
-    <span className="block text-[12.5px] leading-snug text-mut">Also considered {also.map((a, i) => <span key={a.id}>{i > 0 && ', '}{a.title}{a.reason || a.body ? ` (${a.reason || a.body})` : ''}</span>)}</span>
+    <span className="block text-fine leading-snug text-mut">Also considered {also.map((a, i) => <span key={a.id}>{i > 0 && ', '}{a.title}{a.reason || a.body ? ` (${a.reason || a.body})` : ''}</span>)}</span>
   )
 }
 
@@ -87,10 +87,10 @@ export function Thumb({ id, title, sub, href, about }: { id: number; title: stri
   const [ref, w] = useWidth<HTMLDivElement>()
   const body = (
     <>
-      <div ref={ref} className="relative overflow-hidden rounded-xl border border-line bg-[#141416] transition group-hover:border-[#3a3a42]" style={{ aspectRatio: '16 / 10' }}>
+      <div ref={ref} className="relative overflow-hidden rounded-xl border border-line bg-panel transition group-hover:border-white/20" style={{ aspectRatio: '16 / 10' }}>
         {data?.text && w > 0 && <iframe title={title} srcDoc={data.text} sandbox="allow-scripts" tabIndex={-1} className="pointer-events-none absolute left-0 top-0 origin-top-left border-0" style={{ width: 1280, height: 800, transform: `scale(${w / 1280})`, colorScheme: 'dark' }} />}
       </div>
-      <div className="text-[12.5px] text-mut"><span className="font-medium text-ink">{title}</span>{sub ? `, ${sub}` : ''}{about ? <div className="mt-1 line-clamp-2 text-[12px]">{about}</div> : null}</div>
+      <div className="text-fine text-mut"><span className="font-medium text-ink">{title}</span>{sub ? `, ${sub}` : ''}{about ? <div className="mt-1 line-clamp-2 text-fine">{about}</div> : null}</div>
     </>
   )
   const cls = 'group flex min-w-0 flex-col gap-2'
@@ -141,7 +141,7 @@ export function JourneyRail({ s, color }: { s: Story; color: string }) {
   const show = (e: React.MouseEvent, h: ReactNode) => { const r = ref.current!.getBoundingClientRect(); setTip({ x: e.clientX - r.left + ref.current!.scrollLeft, y: e.clientY - r.top, h }) }
   return (
     <section className="nx-panel nx-in mt-5 px-5 pb-4 pt-4" style={{ '--d': '120ms' }}>
-      <div className="flex items-baseline gap-3"><h3 className="text-[15px] font-semibold">Journey</h3><span className="text-[12.5px] text-mut">hover a mark for detail</span></div>
+      <div className="flex items-baseline gap-3"><h3 className="text-head font-semibold">Journey</h3><span className="text-fine text-mut">hover a mark for detail</span></div>
       <div ref={ref} className="relative overflow-x-auto" onMouseLeave={() => setTip(null)}>
         <div className="relative" style={{ width: W, height: H }}>
           <svg width={W} height={H} className="absolute inset-0">
@@ -158,13 +158,13 @@ export function JourneyRail({ s, color }: { s: Story; color: string }) {
                 <text x={lx} y={y + 12} fill="#e4e4e7" fontSize={12} fontWeight={600} textAnchor={lx < a ? 'end' : 'start'}>{m.name} <tspan fill="#8b8b95" fontWeight={400}>{m.done + m.check}/{m.items.length}</tspan></text></g> })}
           </svg>
           {pins.map((e) => { const xe = x(e.d), you_ = isYou(e.speaker); return (
-            <div key={e.id} title={e.q ?? ''} className="absolute w-[200px] rounded-xl border px-2.5 py-2 text-[12px] leading-snug" style={{ left: Math.min(Math.max(xe - 100, 0), W - 202), top: e.r ? 100 : 0, background: '#1a1a1e', borderColor: you_ ? '#34d39966' : '#2a2a30' }}>
-              <div className="mb-0.5 text-[11px]" style={{ color: you_ ? '#34d399' : '#6b6b75' }}>{dayFmt(e.d)}, {you_ ? 'you' : 'Claude'}</div>{wclip(e.t, 80)}
+            <div key={e.id} title={e.q ?? ''} className="absolute w-[200px] rounded-xl border px-2.5 py-2 text-fine leading-snug" style={{ left: Math.min(Math.max(xe - 100, 0), W - 202), top: e.r ? 100 : 0, background: '#1a1a1e', borderColor: you_ ? '#34d39966' : '#2a2a30' }}>
+              <div className="mb-0.5 text-cap" style={{ color: you_ ? '#34d399' : '#6b6b75' }}>{dayFmt(e.d)}, {you_ ? 'you' : 'Claude'}</div>{wclip(e.t, 80)}
             </div>) })}
-          {tip && <div className="pointer-events-none absolute z-10 max-w-[340px] rounded-xl border border-line bg-[#1a1a1e] px-3 py-2 text-[12.5px] shadow-xl" style={{ left: Math.min(tip.x + 12, W - 350), top: tip.y + 12 }}>{tip.h}</div>}
+          {tip && <div className="pointer-events-none absolute z-10 max-w-[340px] rounded-xl border border-line bg-raised px-3 py-2 text-fine shadow-xl" style={{ left: Math.min(tip.x + 12, W - 350), top: tip.y + 12 }}>{tip.h}</div>}
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap gap-4 text-[12px] text-mut">
+      <div className="mt-2 flex flex-wrap gap-4 text-fine text-mut">
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: color, opacity: 0.6 }} />Sessions per day</span>
         <span className="flex items-center gap-1.5"><span className="size-2 rotate-45 bg-[#c084fc]" />Made</span>
         <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#34d399]" />Something you said</span>
@@ -183,23 +183,23 @@ export function Milestones({ s, color }: { s: Story; color: string }) {
   return (
     <div className={`mt-5 grid gap-4 ${s.turns.length && s.milestones.length ? 'grid-cols-2 max-[1000px]:grid-cols-1' : ''}`}>
       {s.milestones.length > 0 && <section className="nx-panel nx-in p-5" style={{ '--d': '180ms' }}>
-        <h3 className="mb-3 text-[15px] font-semibold">Milestones</h3>
+        <h3 className="mb-3 text-head font-semibold">Milestones</h3>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
           {s.milestones.map((m) => { const its = [...m.items].sort((a, b) => (order[a.state] ?? 4) - (order[b.state] ?? 4)); const all = openM[m.name]
             return (
               <div key={m.name} className="flex flex-col gap-2.5 rounded-2xl bg-white/[.035] p-3.5">
                 <div className="flex items-center gap-3"><ProgressRing done={m.done} check={m.check} total={m.items.length} size={44} color={color} />
-                  <div className="min-w-0"><div className="text-[15px] font-semibold">{m.name}</div><div className="text-[12px] text-mut">{m.done + m.check} of {m.items.length} done{m.check ? `, ${m.check} for you to check` : ''}</div></div></div>
-                <ul className="flex flex-col gap-1">{(all ? its : its.slice(0, 4)).map((x) => <li key={x.id} className="flex gap-2 text-[12.5px] text-mut"><span className="mt-[6px] size-[7px] shrink-0 rounded-full" style={DOT[x.state] ? { background: DOT[x.state] } : { border: '1.5px solid #8b8b95' }} /><Link to={`?item=${x.id}`} className="hover:text-ink">{x.title}</Link></li>)}</ul>
-                {its.length > 4 && <button type="button" className="text-left text-[12.5px] font-medium text-accent hover:underline" onClick={() => setOpenM({ ...openM, [m.name]: !all })}>{all ? 'Show fewer' : `Show ${its.length - 4} more`}</button>}
+                  <div className="min-w-0"><div className="text-head font-semibold">{m.name}</div><div className="text-fine text-mut">{m.done + m.check} of {m.items.length} done{m.check ? `, ${m.check} for you to check` : ''}</div></div></div>
+                <ul className="flex flex-col gap-1">{(all ? its : its.slice(0, 4)).map((x) => <li key={x.id} className="flex gap-2 text-fine text-mut"><span className="mt-[6px] size-[7px] shrink-0 rounded-full" style={DOT[x.state] ? { background: DOT[x.state] } : { border: '1.5px solid #8b8b95' }} /><Link to={`?item=${x.id}`} className="hover:text-ink">{x.title}</Link></li>)}</ul>
+                {its.length > 4 && <button type="button" className="text-left text-fine font-medium text-accent hover:underline" onClick={() => setOpenM({ ...openM, [m.name]: !all })}>{all ? 'Show fewer' : `Show ${its.length - 4} more`}</button>}
               </div>) })}
         </div>
       </section>}
       {s.turns.length > 0 && <section className="nx-panel nx-in p-5" style={{ '--d': '200ms' }}>
-        <h3 className="mb-3 text-[15px] font-semibold">Changed course</h3>
+        <h3 className="mb-3 text-head font-semibold">Changed course</h3>
         <div className="flex flex-col gap-2.5">{s.turns.slice(-6).reverse().map((t, i) => (
           <div key={i} className="grid grid-cols-[28px_minmax(0,1fr)] gap-3 rounded-xl bg-white/[.035] p-3"><span className="grid size-7 place-items-center rounded-lg bg-[#fbbf24]/15 text-[#fbbf24]"><RotateCcw size={14} /></span>
-            <div><div className="text-[13px] text-mut line-through decoration-[#fb7185]/60">{t.t}</div><div className="mt-0.5 text-[13.5px]">{t.n}</div><div className="mt-1 text-[11.5px] text-mut">{dayFmt(t.d)}</div></div></div>))}</div>
+            <div><div className="text-body text-mut line-through decoration-[#fb7185]/60">{t.t}</div><div className="mt-0.5 text-body">{t.n}</div><div className="mt-1 text-cap text-mut">{dayFmt(t.d)}</div></div></div>))}</div>
       </section>}
     </div>
   )
@@ -212,21 +212,21 @@ export function Settled({ s, done }: { s: Story; done: () => void }) {
   const ok = s.settled.filter((x) => x.ok).length
   return (
     <section className="nx-panel nx-in mt-5 p-5" id="decisions">
-      <h3 className="mb-3 flex items-baseline gap-2.5 text-[15px] font-semibold">What you settled<span className="text-[12.5px] font-normal text-mut">{s.settled.length} decisions, {ok} confirmed</span></h3>
+      <h3 className="mb-3 flex items-baseline gap-2.5 text-head font-semibold">What you settled<span className="text-fine font-normal text-mut">{s.settled.length} decisions, {ok} confirmed</span></h3>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3">
         {(all ? s.settled : s.settled.slice(0, 8)).map((x, i) => (
           <div key={i} className="flex flex-col gap-2 rounded-2xl border bg-white/[.035] p-3.5" style={{ borderColor: x.ok ? '#34d39944' : 'transparent' }}>
-            <div className="text-[14.5px] font-semibold leading-snug" style={{ textWrap: 'balance' }}>{x.t}</div>
+            <div className="text-body font-semibold leading-snug" style={{ textWrap: 'balance' }}>{x.t}</div>
             {x.item?.also?.length ? <AlsoConsidered also={x.item.also} /> : null}
-            {x.q && <div className="border-l-2 border-line pl-2.5 text-[12.5px] italic text-mut [overflow-wrap:anywhere]">{x.answer ? x.q : `“${wclip(x.q, 150)}”`}</div>}
-            <div className="mt-auto flex flex-wrap items-center gap-2 text-[11.5px] text-mut">
+            {x.q && <div className="border-l-2 border-line pl-2.5 text-fine italic text-mut [overflow-wrap:anywhere]">{x.answer ? x.q : `“${wclip(x.q, 150)}”`}</div>}
+            <div className="mt-auto flex flex-wrap items-center gap-2 text-cap text-mut">
               <span className="rounded-md px-1.5 py-px font-semibold" style={isYou(x.who) ? { background: '#34d39922', color: '#34d399' } : { background: '#60a5fa22', color: '#60a5fa' }}>{x.answer ? (isYou(x.who) ? 'You answered' : 'Claude answered') : isYou(x.who) ? 'You said' : 'Claude'}</span>
               {x.ok && <span className="text-accent">✓ confirmed</span>}<span>{dayFmt(x.d)}</span>
               {x.item && <span className="ml-auto"><ItemActions i={x.item} done={done} /></span>}
             </div>
           </div>))}
       </div>
-      {s.settled.length > 8 && <button type="button" className="mt-3 text-[12.5px] font-medium text-accent hover:underline" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${s.settled.length}`}</button>}
+      {s.settled.length > 8 && <button type="button" className="mt-3 text-fine font-medium text-accent hover:underline" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${s.settled.length}`}</button>}
     </section>
   )
 }
@@ -235,10 +235,10 @@ export function Made({ s }: { s: Story }) {
   if (!s.made.length) return null
   return (
     <section className="nx-panel nx-in mt-5 p-5">
-      <h3 className="mb-3 flex items-baseline gap-2.5 text-[15px] font-semibold">Made<span className="text-[12.5px] font-normal text-mut">{s.made.length}</span></h3>
+      <h3 className="mb-3 flex items-baseline gap-2.5 text-head font-semibold">Made<span className="text-fine font-normal text-mut">{s.made.length}</span></h3>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5">
         {[...s.made].reverse().map((m) => m.kind === 'artifact' && m.n > 1 ? <Thumb key={m.id} id={m.id} title={m.t} sub={dayFmt(m.d)} />
-          : <Link key={m.id} to={`/source/${m.id}`} className="flex min-w-0 flex-col gap-2"><div className="grid place-items-center rounded-xl border border-line bg-[#141416] text-[13px] text-mut" style={{ aspectRatio: '16 / 10' }}>{m.kind === 'commit' ? 'Commits' : 'No preview'}</div><div className="text-[12.5px] text-mut"><span className="font-medium text-ink">{m.t}</span>, {dayFmt(m.d)}</div></Link>)}
+          : <Link key={m.id} to={`/source/${m.id}`} className="flex min-w-0 flex-col gap-2"><div className="grid place-items-center rounded-xl border border-line bg-panel text-body text-mut" style={{ aspectRatio: '16 / 10' }}>{m.kind === 'commit' ? 'Commits' : 'No preview'}</div><div className="text-fine text-mut"><span className="font-medium text-ink">{m.t}</span>, {dayFmt(m.d)}</div></Link>)}
       </div>
     </section>
   )

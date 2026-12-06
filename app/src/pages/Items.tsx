@@ -24,7 +24,7 @@ const HELP: Record<string, string> = {
   question: 'Questions that wait for an answer. Answer them on Today or on the thread page.',
 }
 const STATE_LABEL: Record<string, string> = { proposed: 'suggested', open: 'to do', doing: 'in progress', looks_done: 'built, check it', parked: 'not valid now' }
-const CLOSED = ['done', 'answered', 'settled', 'rejected', 'parked']
+const CLOSED = ['done', 'answered', 'settled', 'rejected', 'parked', 'superseded']
 const STATE_C: Record<string, string> = { open: '#fbbf24', doing: '#60a5fa', done: '#34d399', looks_done: '#34d399', settled: '#c084fc', answered: '#34d399', proposed: '#8b8b95', rejected: '#fb7185', parked: '#8b8b95' }
 
 export default function Items() {
@@ -34,47 +34,49 @@ export default function Items() {
   const [all, setRows] = useState<Item[] | null>(null)
   const showClosed = sp.get('closed') === '1' || f.state !== ''
   const nClosed = (all ?? []).filter((i) => CLOSED.includes(i.state)).length
-  const rows = all && (showClosed ? all : all.filter((i) => !CLOSED.includes(i.state)))
+  const showSug = sp.get('sug') === '1' || f.state !== ''
+  const nSug = (all ?? []).filter((i) => i.state === 'proposed').length
+  const rows = all && all.filter((i) => (showClosed || !CLOSED.includes(i.state)) && (showSug || i.state !== 'proposed'))
   const [tick, setTick] = useState(0)
   const reloadAll = () => setTick((t) => t + 1)
   useEffect(() => { get<Item[]>(`/api/items?type=${f.type}&state=${f.state}&kind=${f.kind}&thread=${encodeURIComponent(f.thread)}`).then(setRows) }, [f.type, f.state, f.kind, f.thread, tick])
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n) }
-  const sel = (k: keyof typeof OPT) => <select className="input !w-auto !rounded-full !px-4" value={f[k]} onChange={(e) => set(k, e.target.value)}>{OPT[k].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+  const sel = (k: keyof typeof OPT) => <select className="input !w-auto !rounded-md !px-4" value={f[k]} onChange={(e) => set(k, e.target.value)}>{OPT[k].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
   const mix = useMemo(() => { const m: Record<string, number> = {}; (rows ?? []).forEach((i) => (m[i.state] = (m[i.state] ?? 0) + 1)); return Object.entries(m).sort((a, b) => b[1] - a[1]) }, [rows])
   return (
     <div>
-      <div className="nx-in flex items-end justify-between"><div><div className="text-[13px] text-mut">Everything filed</div><h2 className="text-[30px] font-semibold leading-tight tracking-tight" title={HELP[f.type] ?? HELP.all}>Items</h2></div>
-        <div className="text-right"><div className="nx-big">{rows?.length ?? 0}</div></div></div>
+      <div className="nx-in flex items-baseline gap-3"><h2 className="text-head font-semibold" title={HELP[f.type] ?? HELP.all}>Everything filed</h2><span className="text-fine text-mut">Type above to search, or filter the list</span></div>
       <div className="nx-in mt-4 flex flex-wrap items-center gap-2" style={{ '--d': '40ms' }}>{sel('type')}{sel('state')}{sel('kind')}
-        <select className="input !w-auto !rounded-full !px-4" value={f.thread} onChange={(e) => set('thread', e.target.value)}><option value="">All threads</option>{(today?.threads ?? []).map((t) => <option key={t.name}>{t.name}</option>)}</select></div>
+        <select className="input !w-auto !rounded-md !px-4" value={f.thread} onChange={(e) => set('thread', e.target.value)}><option value="">All threads</option>{(today?.threads ?? []).map((t) => <option key={t.name}>{t.name}</option>)}</select></div>
       {mix.length > 0 && (
         <div className="nx-in mt-4" style={{ '--d': '80ms' }}>
           <div className="flex h-2 gap-[3px] overflow-hidden rounded-full">{mix.map(([s, n]) => <span key={s} title={`${s.replace('_', ' ')}: ${n}`} className="rounded-full" style={{ flex: n, background: STATE_C[s] ?? '#52525b' }} />)}</div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-mut">{mix.map(([s, n]) => <span key={s} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STATE_C[s] ?? '#52525b' }} />{s.replace('_', ' ')} <span className="tabular-nums">{n}</span></span>)}</div>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-fine text-mut">{mix.map(([s, n]) => <span key={s} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STATE_C[s] ?? '#52525b' }} />{s.replace('_', ' ')} <span className="tabular-nums">{n}</span></span>)}</div>
         </div>
       )}
       <section className="nx-panel nx-in mt-4 overflow-hidden" style={{ '--d': '120ms' }}>
         <Paged resetKey={sp.toString()} items={rows ?? []} size={15}>{(pageRows) => pageRows.map((i) => {
           const T = TYPE[i.tag === 'bug' ? 'step' : i.type] ?? TYPE.turn, Icon = T.icon, st = staleOf(i)
           return (
-            <div key={i.id} className="nx-row" style={{ gridTemplateColumns: '36px minmax(0,1fr) auto auto', cursor: 'default', opacity: (i.stale ?? '').startsWith('superseded') ? 0.55 : 1 }}>
+            <div key={i.id} className="nx-row grid-cols-[36px_minmax(0,1fr)_auto_auto] max-md:grid-cols-[36px_minmax(0,1fr)] max-md:gap-y-2" style={{ cursor: 'default', opacity: (i.stale ?? '').startsWith('superseded') ? 0.55 : 1 }}>
               <span className="nx-glyph size-9" style={{ background: T.c + '1f', color: T.c }}><Icon size={16} /></span>
               <div className="min-w-0">
-                <Link to={`/thread/${encodeURIComponent(i.thread)}?item=${i.id}`} title={[i.body, i.answer].filter(Boolean).join(" · ")} className="block truncate text-[14px] font-medium hover:underline">{i.title}</Link>
+                <Link to={`/thread/${encodeURIComponent(i.thread)}?item=${i.id}`} title={[i.body, i.answer].filter(Boolean).join(" · ")} className="block text-body font-medium hover:underline md:truncate">{i.title}</Link>
               </div>
-              <div className="flex items-center gap-2 text-[12px] text-mut">
+              <div className="flex items-center gap-2 text-fine text-mut max-md:col-start-2 max-md:flex-wrap">
                 {st && <span className="nx-chip" style={{ background: '#fbbf2418', color: '#fbbf24' }}>{STALE_LABEL[st.kind]}</span>}
                 <Who i={i} /><span className="chip"><span className="size-1.5 rounded-full" style={{ background: STATE_C[i.state] ?? '#52525b' }} />{STATE_LABEL[i.state] ?? i.state}</span>
                 <span className="hidden w-[120px] truncate text-right lg:block">{i.thread}</span>
                 <span className="w-[52px] text-right tabular-nums">{dayFmt(i.source_ts ?? i.created)}</span>
               </div>
-              <div className="flex min-w-[150px] justify-end"><ItemActions i={i} done={reloadAll} /></div>
+              <div className="flex min-w-[150px] justify-end max-md:col-start-2 max-md:justify-start"><ItemActions i={i} done={reloadAll} /></div>
             </div>
           )
         })}</Paged>
-        {all && !showClosed && nClosed > 0 && <button type="button" className="w-full px-5 py-3 text-left text-[13px] text-mut hover:text-ink" onClick={() => set('closed', '1')}>Show closed ({nClosed}): done, answered, settled, rejected, not valid now</button>}
-        {all && sp.get('closed') === '1' && f.state === '' && <button type="button" className="w-full px-5 py-3 text-left text-[13px] text-mut hover:text-ink" onClick={() => set('closed', '')}>Hide closed</button>}
-        {rows && rows.length === 0 && <div className="px-5 py-6 text-[13.5px] text-mut">No items match.</div>}
+        {all && !showSug && nSug > 0 && <button type="button" className="w-full px-5 py-3 text-left text-body text-mut hover:text-ink" onClick={() => set('sug', '1')}>Show suggested ({nSug}): filed by Claude, not kept automatically</button>}
+        {all && !showClosed && nClosed > 0 && <button type="button" className="w-full px-5 py-3 text-left text-body text-mut hover:text-ink" onClick={() => set('closed', '1')}>Show closed ({nClosed}): done, answered, settled, rejected, not valid now, replaced</button>}
+        {all && sp.get('closed') === '1' && f.state === '' && <button type="button" className="w-full px-5 py-3 text-left text-body text-mut hover:text-ink" onClick={() => set('closed', '')}>Hide closed</button>}
+        {rows && rows.length === 0 && <div className="px-5 py-6 text-body text-mut">No items match.</div>}
       </section>
     </div>
   )

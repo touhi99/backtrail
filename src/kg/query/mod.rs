@@ -49,6 +49,7 @@ pub(super) fn in_force() -> String {
 }
 
 struct Row {
+    id: String,
     text: String,
     speaker: String,
     ts: Option<String>,
@@ -85,12 +86,13 @@ fn claim_rows(
         where_.replace("c.status!='retracted'", &in_force()),
         excl()
     );
-    let sql = "SELECT c.text, c.type, ifnull(c.speaker,''), ifnull(c.asserted_at,c.created), CASE WHEN c.stale LIKE 'done|%' THEN 'done' ELSE c.status END, ifnull(c.quote,''), c.stated, ifnull((SELECT group_concat(o.name, ', ') FROM claim_about x JOIN entities o ON o.id=x.entity_id WHERE x.claim_id=c.id),'') FROM claims c WHERE (c.type IN ('decision','state','rationale') OR c.type LIKE 'relation:%') AND {where} ORDER BY c.asserted_at DESC LIMIT {limit}"
+    let sql = "SELECT c.text, c.type, ifnull(c.speaker,''), ifnull(c.asserted_at,c.created), CASE WHEN c.stale LIKE 'done|%' THEN 'done' ELSE c.status END, ifnull(c.quote,''), c.stated, ifnull((SELECT group_concat(o.name, ', ') FROM claim_about x JOIN entities o ON o.id=x.entity_id WHERE x.claim_id=c.id),''), c.id FROM claims c WHERE (c.type IN ('decision','state','rationale') OR c.type LIKE 'relation:%') AND {where} ORDER BY c.asserted_at DESC LIMIT {limit}"
         .replace("{where}", where_)
         .replace("{limit}", &limit.to_string());
     let mut st = c.prepare(&sql).expect("prepare query");
     st.query_map(args, |r| {
         Ok(Row {
+            id: r.get(8)?,
             text: r.get(0)?,
             speaker: r.get(2)?,
             ts: r.get(3)?,

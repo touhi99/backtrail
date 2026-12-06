@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 struct J {
     let v: Any?
@@ -53,7 +54,6 @@ enum API {
 enum Page: Hashable {
     case home
     case graph
-    case corrections
     case decisions(String)
     case thread(String)
     case map(String)
@@ -62,8 +62,7 @@ enum Page: Hashable {
     var label: String {
         switch self {
         case .home: "Home"
-        case .graph: "Graph"
-        case .corrections: "Corrections"
+        case .graph: "Explore"
         case .decisions(let name), .thread(let name), .map(let name): name
         case .source: "Source"
         }
@@ -81,13 +80,9 @@ final class Store: ObservableObject {
 
     enum Sheet: Identifiable, Equatable {
         case search(String, thread: String)
-        case items
-        case log
         var id: String {
             switch self {
             case .search(let q, let t): "search|\(q)|\(t)"
-            case .items: "items"
-            case .log: "log"
             }
         }
     }
@@ -104,14 +99,11 @@ final class Store: ObservableObject {
     }
     @Published var capture: String?? = nil
     @Published var tick = 0
-    var openTopics = Snapshot.env["BACKTRAIL_TAB"] == "topics"
-    @Published var toReview = 0
 
     func reload() async {
         do {
             let first = today == nil
             today = try await API.get("/api/today")
-            if let s = try? await API.get("/api/kg/suggest") { toReview = s["entities"].arr.count + s["aliases"].arr.count }
             offline = false
             if first { prefetch() }
         } catch {
@@ -137,6 +129,10 @@ final class Store: ObservableObject {
     var threads: [J] { today?["threads"].arr ?? [] }
     var scope: String { if case .thread(let n) = page { n } else { "" } }
     var moving: [J] { threads.filter { $0["state"].str == "moving" } }
+    func hue(_ name: String) -> Color {
+        if let i = moving.firstIndex(where: { $0["name"].str == name }) { return HUES[i % HUES.count] }
+        return Color(hex: 0x71717a)
+    }
 }
 
 func dayFmt(_ t: String?) -> String {

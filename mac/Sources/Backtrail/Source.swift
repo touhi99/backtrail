@@ -49,7 +49,7 @@ struct SourceView: View {
                             .buttonStyle(BtnStyle(kind: .ghost)).help("Opens the rendered page in the web app")
                     }
                 }
-                Text(s["title"].str).font(.system(size: 28, weight: .semibold)).tracking(-0.4)
+                Text(s["title"].str).font(.system(size: 22, weight: .semibold)).tracking(-0.3)
                     .frame(maxWidth: 720, alignment: .leading)
                 if !items.isEmpty {
                     FlowLayout(spacing: 6) {

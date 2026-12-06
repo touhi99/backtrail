@@ -79,6 +79,8 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 - `source_prs` holds the PR links found in session files (repository, number, URL, time) and shows them on the
   thread. Failed tool calls are stored as `tool` chunks beside the text turns, so the extractor can name a workaround.
 - `vec` stores one embedding per distinct chunk text, keyed by a hash, so a growing session embeds only new text.
+- `claim_vec` stores one embedding per decision, state, rationale and relation claim, with a hash of its title and
+  body, so an edited claim is embedded again.
 - `claims` holds every stored claim in one table: decisions, steps, questions and turns (the work items), plus
   `state`, `rationale` and `relation:<kind>` claims. A claim names its thread, cites one chunk and a quote, and carries
   a `state` (`proposed`, `settled`, `rejected`, `superseded`; `open`, `doing`, `looks_done`, `done`, `parked` for steps;
@@ -103,8 +105,8 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 
 ## Processes
 
-The server runs a timer thread every 5 minutes: rescan sources, write a daily backup, embed new chunks up to the
-configured batch size.
+The server runs a timer thread every 5 minutes: rescan sources, write a daily backup, merge entity aliases that differ
+only by spacing, punctuation or a plural, embed new chunks up to the configured batch size.
 
 Hooks, for each connected agent (events per agent: `harnesses.md`, "Support by tool"):
 
@@ -143,9 +145,12 @@ Keyword (BM25) and vector lists are merged by reciprocal rank fusion, then multi
 citations. Thread names and aliases expand the query. Filed items and `kg find` claims list settled ones before
 proposed and superseded ones. Weights and limits: `reference.md`, section "Search ranking".
 
-`bt kg find` uses the same function for its last route: it takes the best chunks from the hybrid search and prints the
-claims that cite them (date, speaker, quote), or the chunks when none does. Before that it tries lineage, the entity
-page and a match of the question's words against claim text.
+`bt kg find` tries lineage and the entity page first. Its main route merges two lists of claims by reciprocal rank
+fusion: claims whose text holds the question's words, and the claims nearest the question by vector. A word match the
+vector scores as unrelated is dropped; a vector match no word match found prints under its own heading, to be checked
+before it is cited. Each claim shown lists the claim that replaced it and its recorded reasons. With no claim left, the
+last route takes the best chunks from the hybrid search and prints the claims that cite them, or the chunks; when even
+the best chunk is unrelated it prints "no record". Cut-offs: `reference.md`, section "Search ranking".
 
 ## Migration
 
@@ -174,10 +179,12 @@ one project across agents. Subagent sessions and sessions run from a temporary f
 
 ## App
 
-Routes: Home, Graph (decisions, mentions and over-time views), Corrections, Items, Log, Search, Thread, Source. `/map?thread=` shows one
-project's items and notes. Home reads `/api/today` and `/api/thread` (one call per project in motion, for its next step
-and latest decisions); the Graph page reads `/api/kg/graph`, `/api/kg/claims`,
-`/api/kg/lineage`, `/api/kg/suggest` (terms with example quotes) and `/api/kg/growth`. Corrections reads `/api/corrections`: the weekly share of user messages tagged as pushback in `turn_tags` (filled by `skill/corrections.sh`), the kinds per week and the threads with the most tagged messages. A click on a bar, week, kind or thread filters one panel, read from `/api/corrections/messages?kind=&thread=&week=` (the latest 60 matching messages and the total). `POST /api/kg/entity` returns the claims linked and the unread sessions; `POST /api/kg/extract` starts `skill/extract.sh --entity` in the background. All writes from the app go through `POST /api/*` handlers in
+Routes: Home, Explore (`/graph`: Lanes and Mentions), Thread, Source. A project's decisions and map are subpages,
+`/thread/<name>/decisions` and `/thread/<name>/map`. Search is a sheet on every page (⌘K); with no query it lists every
+filed item with filters. Home reads `/api/home` and `/api/today`. Its first panel holds questions put to the user,
+steps that look done, and open steps older than 7 days with Keep (`POST /api/keep`, hidden for 30 days) or Park.
+Explore reads `/api/kg/graph`, `/api/kg/claims` and `/api/kg/lineage`. The corrections data (`/api/corrections`,
+`/api/corrections/messages`) is shown in aimon's window. All writes from the app go through `POST /api/*` handlers in
 `server.rs`, which call the same functions in `items/` and `kg/` as the command line.
 
 Limits: README, section "Limits", and `reference.md`, section "Scale limits".
@@ -285,12 +292,9 @@ local docs linter, it also checks docs and comments; CI runs the script without 
 
 ## Decision graph
 
-The Graph page opens on decisions (`app/src/pages/DecisionGraph.tsx`, data from `kg/decisions.rs`).
+A project's Decisions page (`app/src/pages/DecisionGraph.tsx`, data from `kg/decisions.rs`).
 
-- At rest (`/api/kg/decisions`): one card per project with its newest settled decision. Lines: `changed` links whose
-  two decisions sit in different projects, project relations (built on, spun out of), and, on hover, the latest
-  decision two projects share.
-- A project (`?project=`): its decisions plus any decision a link reaches in another project. The page puts them on a
+- A project (`/api/kg/decisions?project=`): its decisions plus any decision a link reaches in another project. The page puts them on a
   day axis, one lane per most common other subject, merges `restates` groups into one dot and draws `changed` links
   as arrows.
 - A decision (`/api/kg/chain?id=`): every decision reachable through `changed` and `restates` links, grouped into

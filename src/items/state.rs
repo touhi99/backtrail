@@ -39,6 +39,18 @@ pub fn not_yet(c: &Connection, id: &str) -> bool {
     ok
 }
 
+pub fn still_wanted(c: &Connection, id: &str) -> bool {
+    let open = crate::db::count(
+        c,
+        "SELECT COUNT(*) FROM claims WHERE id=?1 AND type='step' AND state IN ('open','doing')",
+        &[&id],
+    ) > 0;
+    if open {
+        logw(c, "owner", "still-wanted", id, "");
+    }
+    open
+}
+
 pub fn answer(c: &Connection, id: &str, text: &str) -> anyhow::Result<bool> {
     if text.is_empty() || text.chars().count() > MAX_BODY {
         anyhow::bail!("answer must be 1..320 chars");

@@ -55,7 +55,7 @@ struct MapView: View {
             }
             .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
-        .background(Color.bg)
+        .background(Color.clear)
         .task(id: store.tick) { f = try? await API.get("/api/focus?thread=\(API.q(thread))") }
         .background(Button("Deselect") { sel = nil }.keyboardShortcut(.escape, modifiers: []).opacity(0))
     }

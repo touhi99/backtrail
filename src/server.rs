@@ -141,6 +141,7 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
         "/api/source_id" => json!({"id": db::source_id(c, &q.get("ref")).unwrap_or(0)}),
         "/api/graph" => views::graph(c),
         "/api/trail" => views::trail(c),
+        "/api/home" => views::home(c, &q.get("since")),
         "/api/log" => json!(db::rows(
             c,
             "SELECT ts, actor, action, target, detail FROM log ORDER BY id DESC LIMIT 80",
@@ -196,6 +197,7 @@ fn post(c: &Connection, path: &str, body: &Value) -> Option<Value> {
             "owner",
         )),
         "/api/notyet" => done(items::not_yet(c, id)),
+        "/api/keep" => done(items::still_wanted(c, id)),
         "/api/answer" => done_or_error(items::answer(c, id, text("text").trim()).map(done)),
         "/api/add" => {
             let kind = body["type"].as_str().unwrap_or("step");
@@ -299,6 +301,7 @@ fn background_scan() {
             let c = db::open();
             crate::ingest::rescan(&c);
             crate::resolve::expire(&c);
+            crate::kg::entities::apply_aliases(&c);
             match crate::embed::run(&c, crate::config::cfg().embeddings.batch_cap) {
                 Err(e) if !warned => {
                     warned = true;

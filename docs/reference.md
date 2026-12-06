@@ -64,6 +64,21 @@ text relevance. `kg find` orders claims the same way: active, then proposed, the
 `bt embed` stores one vector per distinct chunk text, keyed by a hash of the text, so a session that grows
 embeds only its new chunks. Vectors come from a local Ollama-compatible server and stay in the same SQLite file.
 
+`kg find` takes up to 10 word matches and the 40 claims nearest the question, merged with k = 60. Similarities are
+cosine. A word match below 0.68 is dropped. A vector match needs 0.74. The passage fallback answers only when its best
+chunk reaches 0.74. Claims with no vector yet keep their word match.
+
+The cut-offs were set on 2026-12-06 from 100 decisions, each with two questions written by Claude Haiku: one free
+wording, one barred from reusing the decision's words. 20 unrelated questions (recipes, sport, trivia) were added. The
+weakest right word match scored 0.746, the strongest unrelated one 0.659. The table is measured on the same questions,
+so it is an upper bound. On 30 more questions about owner turns no claim cites, every best chunk scored at least 0.82.
+Found means the decision is among the printed claims.
+
+| `kg find` | Free wording | Reworded | Unrelated questions answered | Time per query |
+| --- | --- | --- | --- | --- |
+| Words only | 97 | 81 | 20 of 20 | 0.05 s |
+| Words and vectors | 98 | 94 | 1 of 20 | 0.10 s |
+
 ## Embeddings
 
 `install.sh` requires Ollama and pulls `embeddinggemma-2:270m` (378 MB); `bt build` then embeds every chunk. No
