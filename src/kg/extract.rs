@@ -194,6 +194,16 @@ pub fn input(c: &Connection, r: &str, turns: Turns) {
         println!("- {t}: {}", clip(&title, 110));
     }
     crate::finish::print_open_steps(c, &ts);
+    println!("\nPROJECTS (THREAD is the default):");
+    for name in c
+        .prepare("SELECT name FROM threads WHERE name!='Unsorted' ORDER BY name")
+        .expect("prepare query")
+        .query_map([], |x| x.get::<_, String>(0))
+        .expect("run query")
+        .map(|row| row.expect("decode query row"))
+    {
+        println!("- {name}");
+    }
     println!("\nENTITIES (use these names exactly):");
     for (n, k) in c
         .prepare("SELECT name, ifnull(kind,'') FROM entities ORDER BY name")

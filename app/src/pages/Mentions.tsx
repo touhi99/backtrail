@@ -90,7 +90,6 @@ function Ring({ nodes, edges, setSel }: { nodes: GraphNode[]; edges: KgGraph['ed
         <div className="relative w-full max-[900px]:max-w-[260px]"><SearchIcon size={14} className="absolute left-3 top-[11px] text-mut" />
           <input className="nx-input !h-9 !w-full !pl-8 !text-body" placeholder="Find an entity" value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && match?.size) setSel([...match][0]) }} /></div>
-        <div className="text-fine leading-snug text-mut">Arcs are projects; each name sits with the project it is named with most. Hover a name to light its links, click to open it.</div>
         <div className="flex flex-col gap-0.5 max-[900px]:flex-row max-[900px]:flex-wrap">
           {ring.regions.map((r) => (
             <button key={r.id} type="button" onMouseEnter={() => setHover({ region: r.id })} onMouseLeave={() => setHover({})} onClick={() => byId.has(r.id) && setSel(r.id)}
@@ -157,7 +156,6 @@ function Focus({ cur, byId, edges, setSel }: { cur: GraphNode; byId: Map<string,
     <div className="flex flex-col gap-2 px-5 pb-6 pt-2">
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn ghost sm" onClick={() => setSel('')}><ArrowLeft size={14} />All entities</button>
-        <span className="text-fine text-mut">Lines are claims that name both; thicker means more. Click a neighbour to move there</span>
       </div>
       {!near.length && <div className="pt-10 text-center text-body text-mut">{cur.name} has no claims shared with other entities yet.</div>}
       <svg viewBox={`0 0 ${VW} ${VH}`} className="w-full max-w-[900px] self-center" role="img" aria-label={`${cur.name} and the entities it is mentioned with`}>

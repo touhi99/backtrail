@@ -80,22 +80,26 @@ struct MentionsGraph: View {
     @State private var data: GraphData? = GraphData.shared
     @State private var sel = ""
     @State private var panelOpen = false
+    @State private var panelTab = "claims"
+    @State private var panelStatus = ""
+    @State private var lineage: [J] = []
 
     var body: some View {
         GeometryReader { geo in
-            let canvas = CGSize(width: geo.size.width - (panelOpen ? 400 : 0), height: geo.size.height - 110)
+            let canvas = CGSize(width: geo.size.width - (panelOpen ? 400 : 0), height: geo.size.height - (sel.isEmpty ? 200 : 250))
             ZStack(alignment: .topLeading) {
                 if let data {
                     MentionsMap(data: data, sel: $sel)
                         .frame(width: canvas.width, height: canvas.height)
-                        .offset(y: 110)
+                        .offset(y: sel.isEmpty ? 200 : 250)
                 }
 
                 header
+                    .frame(maxWidth: min(760, canvas.width - 64), alignment: .leading)
                     .padding(.leading, 32).padding(.top, 28)
 
                 if panelOpen {
-                    ClaimsPanel(sel: $sel, data: data, close: { panelOpen = false })
+                    ClaimsPanel(sel: $sel, tab: $panelTab, status: $panelStatus, data: data, close: { panelOpen = false })
                         .frame(width: 368)
                         .padding(16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -123,14 +127,36 @@ struct MentionsGraph: View {
             if sel.isEmpty, let n = ProcessInfo.processInfo.environment["BACKTRAIL_ENTITY"], let d = data, let i = d.names.firstIndex(of: n) { sel = d.ids[i] }
         }
         .onChange(of: sel) { _, v in panelOpen = !v.isEmpty }
+        .task { if let l = try? await API.get("/api/kg/lineage") { lineage = l.arr } }
         .background(Button("Deselect") { sel = "" }.keyboardShortcut(.escape, modifiers: []).opacity(0))
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 16) { Text("Explore").font(.system(size: 22, weight: .semibold)).tracking(-0.3).allowsHitTesting(false); tabs }
-            Text("Entities from sessions and notes, with the claims filed about each").font(.system(size: 13)).foregroundStyle(Color.mut).allowsHitTesting(false)
+            if let data { guide(data).padding(16).panel(radius: 16) }
         }
+    }
+
+    private func guide(_ d: GraphData) -> some View {
+        let ranked = d.ids.indices.sorted { d.claims[$0] > d.claims[$1] }
+        if let i = d.index[sel] {
+            let name = d.names[i]
+            let near = d.adj[i].first
+            let hasLineage = lineage.contains { $0["path"].str.components(separatedBy: " → ").contains(d.nodes[i]["name"].str) }
+            var asks = [GuideAsk(id: "decided", label: "What did we decide about \(name)?", active: panelOpen && panelTab == "claims" && panelStatus == "active") {
+                panelOpen = true; panelTab = "claims"; panelStatus = "active"
+            }]
+            if hasLineage { asks.append(GuideAsk(id: "lineage", label: "Where did \(name) come from?", active: panelOpen && panelTab == "lineage") { panelOpen = true; panelTab = "lineage" }) }
+            if let near { asks.append(GuideAsk(id: "next", label: "Go to \(d.names[near.n])") { sel = d.ids[near.n] }) }
+            asks.append(GuideAsk(id: "ring", label: "Back to every topic") { sel = "" })
+            return GuideHeader(head: "\(name): \(d.claims[i]) claims\(near.map { ", linked most to \(d.names[$0.n])" } ?? "").", compact: true, asks: asks)
+        }
+        let top = ranked.prefix(3)
+        let head = top.count >= 3
+            ? "\(d.names[top[top.startIndex]]) is named most, in \(d.claims[top[top.startIndex]]) claims; \(d.names[top[top.startIndex + 1]]) and \(d.names[top[top.startIndex + 2]]) follow."
+            : "No topics yet."
+        return GuideHeader(head: head, compact: true, asks: top.map { i in GuideAsk(id: d.ids[i], label: "What links to \(d.names[i])?") { sel = d.ids[i] } })
     }
 
 }
@@ -139,13 +165,13 @@ private struct ClaimsPanel: View {
     @EnvironmentObject var store: Store
     @Environment(\.openURL) private var openURL
     @Binding var sel: String
+    @Binding var tab: String
+    @Binding var status: String
     let data: GraphData?
     let close: () -> Void
     private var nodes: [J] { data?.nodes ?? [] }
     private var shownTab: String { tab }
-    @State private var tab = "claims"
     @State private var q = ""
-    @State private var status = ""
     @State private var speaker = ""
     @State private var det: J?
     @State private var lineage: [J] = []

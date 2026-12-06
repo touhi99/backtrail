@@ -2,7 +2,7 @@ mod link;
 mod suggest;
 mod topics;
 
-pub use link::{link_claim, relink_all};
+pub use link::{link_claim, move_claim, relink_all};
 pub use suggest::{
     examples, ignore_suggestion, ignored_terms, suggest, suggest_data, unignore_suggestion,
 };

@@ -77,6 +77,7 @@ final class Store: ObservableObject {
     @Published var back: [Page] = []
     @Published var sheet: Sheet?
     var graphMode: String?
+    var graphThread: String?
 
     enum Sheet: Identifiable, Equatable {
         case search(String, thread: String)

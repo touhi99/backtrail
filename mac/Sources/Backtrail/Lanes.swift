@@ -48,8 +48,7 @@ struct LanesView: View {
                     Text("Explore").font(.system(size: 22, weight: .semibold)).tracking(-0.3)
                     tabs
                 }
-                Text("Decisions in active threads as lanes; a dashed branch shows one decision replacing another")
-                    .font(.system(size: 13)).foregroundStyle(Color.mut)
+                if let cur = start(rows) { guide(rows, cur: cur).padding(.top, 8) }
             }
             filters(order)
             HStack(spacing: 0) {
@@ -64,7 +63,7 @@ struct LanesView: View {
                     hints
                 }
                 .frame(maxWidth: .infinity)
-                if let d = rows.first(where: { $0.id == sel }) ?? rows.first {
+                if let d = start(rows) {
                     Rectangle().fill(Color.line).frame(width: 1)
                     LaneInspector(d: d, all: all, head: head, why: why, hue: store.hue(d.thread))
                         .frame(width: 340).id(d.id)
@@ -77,6 +76,53 @@ struct LanesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.clear)
         .task(id: store.tick) { await load() }
+        .onAppear { if let t = store.graphThread { only = t; store.graphThread = nil } }
+    }
+
+    private func newer(_ d: Dec) -> Dec? {
+        d.supersededBy.isEmpty ? nil : all.first { $0.id == (head[d.supersededBy] ?? d.supersededBy) }
+    }
+
+    private func start(_ rows: [Dec]) -> Dec? {
+        if let s = sel, let d = rows.first(where: { $0.id == s }) { return d }
+        if only == nil, let d = rows.first(where: { d in !d.live && (newer(d).map { $0.day >= d.day } ?? false) }) { return d }
+        return rows.first
+    }
+
+    private func pick(_ id: String, _ rows: [Dec]) {
+        if only != nil && !rows.contains(where: { $0.id == id }) { only = nil }
+        sel = id
+    }
+
+    private func guide(_ rows: [Dec], cur: Dec) -> some View {
+        let nw = newer(cur)
+        let older = all.filter { !$0.supersededBy.isEmpty && (head[$0.supersededBy] ?? $0.supersededBy) == cur.id }
+        let reason: String? = nw.map { n in why["\(cur.supersededBy)|\(cur.id)"] ?? why["\(n.id)|\(cur.id)"] } ?? older.compactMap { why["\(cur.id)|\($0.id)"] }.first
+        let i = rows.firstIndex { $0.id == cur.id } ?? 0
+        let nextRep = rows.dropFirst(i + 1).first { !$0.live }
+        var asks: [GuideAsk] = []
+        if let nw { asks.append(GuideAsk(id: "newer", label: "What replaced it?") { pick(nw.id, rows) }) }
+        if let o = older.first { asks.append(GuideAsk(id: "older", label: "What did it replace?") { pick(o.id, rows) }) }
+        if only != nil {
+            asks.append(GuideAsk(id: "all", label: "Back to every project") { only = nil })
+        } else {
+            asks.append(GuideAsk(id: "thread", label: "What else did \(cur.thread) decide?") { only = cur.thread; sel = cur.id })
+        }
+        if let nextRep { asks.append(GuideAsk(id: "next", label: "Show the next replacement") { pick(nextRep.id, rows) }) }
+        let head: String
+        if let nw {
+            head = "“\(cur.title)” was replaced\(nw.day >= cur.day ? " on \(dayFmt(nw.day))" : "")."
+        } else if !older.isEmpty {
+            head = "On \(dayFmt(cur.day)), \(cur.thread) changed its mind: “\(cur.title)”."
+        } else {
+            head = "On \(dayFmt(cur.day)), \(cur.thread) decided “\(cur.title)”."
+        }
+        let sub: String?
+        if let nw { sub = "Now: \(nw.title)" + (reason.map { ". Why: \($0)" } ?? "") }
+        else if let reason { sub = "Why: \(reason)" }
+        else if !older.isEmpty { sub = "It replaced: " + older.map(\.title).joined(separator: "; ") }
+        else { sub = nil }
+        return GuideHeader(head: head, sub: sub, asks: asks)
     }
 
     private func filters(_ order: [String]) -> some View {
@@ -121,7 +167,7 @@ struct LanesView: View {
     private func list(_ rows: [Dec], lanes: [String], order: [String]) -> some View {
         let gw = CGFloat(max(lanes.count, 1)) * STEP + 34
         let at = Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let current = sel ?? rows.first?.id
+        let current = start(rows)?.id
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -152,6 +198,7 @@ struct LanesView: View {
                 withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(rows[next].id) }
                 return .handled
             }
+            .onChange(of: sel) { _, v in if let v { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(v, anchor: .center) } } }
         }
     }
 

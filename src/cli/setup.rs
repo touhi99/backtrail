@@ -101,7 +101,8 @@ pub(super) fn import(c: &Connection, file: &str) {
             get("title")
         };
         let result = if items::TYPES.contains(&kind.as_str()) {
-            let thread = if get("thread").is_empty() {
+            let named = get("thread");
+            let thread = if named.is_empty() || !db::thread_exists(c, &named) {
                 let source = db::resolve_ref(c, &get("source"));
                 c.query_row("SELECT thread FROM sources WHERE ref=?1", [source], |r| {
                     r.get::<_, Option<String>>(0)
