@@ -179,11 +179,16 @@ one project across agents. Subagent sessions and sessions run from a temporary f
 
 ## App
 
-Routes: Home, Explore (`/graph`: Lanes and Mentions), Thread, Source. A project's decisions and map are subpages,
-`/thread/<name>/decisions` and `/thread/<name>/map`. Search is a sheet on every page (⌘K); with no query it lists every
-filed item with filters. Home reads `/api/home` and `/api/today`. Its first panel holds questions put to the user,
-steps that look done, and open steps older than 7 days with Keep (`POST /api/keep`, hidden for 30 days) or Park.
-Explore reads `/api/kg/graph`, `/api/kg/claims` and `/api/kg/lineage`. The corrections data (`/api/corrections`,
+Routes: Home, Explore (`/graph`: Lanes, Tracks and Mentions), Thread, Source. A project's decisions and map are
+subpages, `/thread/<name>/decisions` and `/thread/<name>/map`. Search is a sheet on every page (⌘K); with no query it
+lists every filed item with filters. Home reads `/api/home` and `/api/today`. Its first panel holds questions put to the
+user, steps that look done, and open steps older than 7 days with Keep (`POST /api/keep`, hidden for 30 days) or Park.
+Explore reads `/api/kg/decisions`, `/api/trail`, `/api/kg/graph`, `/api/kg/claims` and `/api/kg/lineage`.
+
+Home and each Explore tab open on a chosen starting point: a headline that answers one question, buttons for the next
+questions, and labels on the marks the headline names. Home starts on what moved most since the last visit, Lanes on the
+newest decision replaced by a later one, Tracks on the last day with a decision, Mentions on the most named entity.
+`/graph?thread=<name>` opens Lanes filtered to a project and `/graph?view=tracks&day=<date>` opens Tracks on a day. The corrections data (`/api/corrections`,
 `/api/corrections/messages`) is shown in aimon's window. All writes from the app go through `POST /api/*` handlers in
 `server.rs`, which call the same functions in `items/` and `kg/` as the command line.
 
@@ -228,7 +233,10 @@ local docs linter, it also checks docs and comments; CI runs the script without 
 - `items/`: the thread follows the first named project entity; mentions alone move an item only off a topic thread,
   so a passing mention leaves an item on its project. Each rescan runs `rehome`: an item on a discussion, idea or
   untyped thread whose entities name exactly one project with its own thread moves there (log action `rehome`), which
-  covers items filed before that project's thread existed. An item the user moved is left alone. When the keep rule keeps a claim, a Claude flag of "live"
+  covers items filed before that project's thread existed. An item the user moved is left alone. A move by hand or by
+  `rehome` drops the old project's entity from the item and links the new one. Extraction sees the project list and
+  can file a decision, step or question under another project than the session's; an unknown name falls back to the
+  session's project. When the keep rule keeps a claim, a Claude flag of "live"
   or "in effect" is dropped and a "superseded" flag stays.
 - `kg/claims.rs`: the speaker and date of a claim come from its chunk, not from the caller. A relation between the
   same two entities, in the same direction and of the same kind, is one claim however it is worded. A claim's id is a

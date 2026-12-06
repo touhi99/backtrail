@@ -31,12 +31,19 @@ enum Snapshot {
         switch env["BACKTRAIL_PAGE"] ?? "" {
         case "lanes": store.page = .graph; store.graphMode = "lanes"
         case "mentions": store.page = .graph; store.graphMode = "mentions"
+        case "tracks": store.page = .graph; store.graphMode = "tracks"
         case "search": store.sheet = .search("", thread: "")
         case let p where p.hasPrefix("search:"): store.sheet = .search(String(p.dropFirst(7)), thread: "")
         default: break
         }
         let size = size()
-        let host = NSHostingView(rootView: RootView().environmentObject(store).preferredColorScheme(.dark))
+        let root: AnyView
+        if case .search(let q, let t) = store.sheet {
+            root = AnyView(SearchView(initial: q, scope: t).background(Color.bg).task { await store.reload() })
+        } else {
+            root = AnyView(RootView())
+        }
+        let host = NSHostingView(rootView: root.environmentObject(store).preferredColorScheme(.dark))
         host.frame = NSRect(origin: .zero, size: size)
         let win = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
                            styleMask: [.borderless], backing: .buffered, defer: false)

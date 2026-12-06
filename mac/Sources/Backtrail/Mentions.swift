@@ -35,8 +35,6 @@ private struct MentionsRing: View {
                 .padding(.horizontal, 10).frame(height: 34)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.raised))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line2))
-                Text("Arcs are projects; each name sits with the project it is named with most. Hover a name to light its links, click to open it.")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.mut).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 2) {
                     ForEach(ring.regions, id: \.key) { r in
                         HStack(spacing: 10) {
@@ -173,7 +171,6 @@ private struct MentionsFocus: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 Button { sel = "" } label: { Label("All entities", systemImage: "arrow.left") }.buttonStyle(BtnStyle(kind: .ghost))
-                Text("Lines are claims that name both; thicker means more. Click a neighbour to move there").font(.system(size: 12.5)).foregroundStyle(Color.mut)
             }
             .padding(.horizontal, 32)
             if near.isEmpty {

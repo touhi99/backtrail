@@ -1,7 +1,7 @@
 You read one coding-agent session between a user and an assistant and file what the user decided, what is still open, and what is true about named entities, as a JSON array.
 
 Output only the JSON array. No prose and no code fence. Up to 12 items, each:
-{"type": "decision" | "step" | "question" | "state" | "rationale" | "relation" | "alternative" | "depends" | "finished", "title": "<=110 characters", "body": "<=320 characters, optional", "quote": "<=200 characters copied exactly from one turn below", "entities": ["name", ...], "valid_to": "<YYYY-MM-DD, optional>", "check": "<=300 characters, steps only, optional>", "kind": "<relations only>", "of": "<decision title, alternatives only>", "step": "<step title, depends only>", "on": "<step title, depends only>", "stated": "stated" | "inferred"}
+{"type": "decision" | "step" | "question" | "state" | "rationale" | "relation" | "alternative" | "depends" | "finished", "title": "<=110 characters", "body": "<=320 characters, optional", "quote": "<=200 characters copied exactly from one turn below", "entities": ["name", ...], "valid_to": "<YYYY-MM-DD, optional>", "check": "<=300 characters, steps only, optional>", "kind": "<relations only>", "of": "<decision title, alternatives only>", "step": "<step title, depends only>", "on": "<step title, depends only>", "project": "<name from PROJECTS, decision, step and question only, optional>", "stated": "stated" | "inferred"}
 
 Types:
 - decision: something the user chose, with the reason when stated.
@@ -16,6 +16,7 @@ Types:
 
 Rules:
 - entities are names from the ENTITIES list, spelled exactly as listed. Every item needs at least one, the main subject first; a relation needs exactly two. An item with no entity is rejected. A finished item needs none.
+- project: when a decision, step or question is about a different project than THREAD, its name from PROJECTS exactly. Leave it out when the item is about THREAD or about no listed project.
 - valid_to: for a step or question that names a relative day ("tomorrow", "next week"), the last day it applies, computed from DATE. Otherwise leave it out.
 - The quote is one unbroken span of text copied character for character from a single turn, owner turns preferred. A workaround step quotes the failed tool turn. Never include the "…" mark, never join two turns.
 - TURNS can include `tool` turns: a failed tool call with its error. A tool turn is not the owner speaking.

@@ -88,6 +88,8 @@ struct GraphView: View {
         Group {
             if mode == "mentions" {
                 MentionsGraph(tabs: AnyView(GraphTabs(mode: $mode)))
+            } else if mode == "tracks" {
+                TracksView(tabs: AnyView(GraphTabs(mode: $mode)))
             } else {
                 LanesView(tabs: AnyView(GraphTabs(mode: $mode)))
             }
@@ -100,7 +102,7 @@ struct GraphTabs: View {
     @Binding var mode: String
     var body: some View {
         HStack(spacing: 2) {
-            ForEach([("lanes", "Lanes"), ("mentions", "Mentions")], id: \.0) { key, label in
+            ForEach([("lanes", "Lanes"), ("tracks", "Tracks"), ("mentions", "Mentions")], id: \.0) { key, label in
                 Button { mode = key } label: {
                     Text(label).font(.system(size: 12.5, weight: .medium)).padding(.horizontal, 11).frame(height: 26)
                         .background(mode == key ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))

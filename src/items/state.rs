@@ -85,6 +85,13 @@ pub fn move_to(c: &Connection, id: &str, thread: &str) -> bool {
     if !thread_exists(c, thread) {
         return false;
     }
+    let from: String = c
+        .query_row(
+            "SELECT ifnull(thread,'') FROM claims WHERE id=?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .unwrap_or_default();
     let ok = update(
         c,
         "UPDATE claims SET thread=?2, updated=?3 WHERE id=?1 AND type IN ('decision','step','question','turn')",
@@ -96,6 +103,7 @@ pub fn move_to(c: &Connection, id: &str, thread: &str) -> bool {
             params![id, thread],
         )
         .ok();
+        crate::kg::entities::move_claim(c, id, &from);
         logw(c, "owner", "move", id, thread);
     }
     ok
@@ -104,7 +112,7 @@ pub fn move_to(c: &Connection, id: &str, thread: &str) -> bool {
 pub fn rehome(c: &Connection) -> usize {
     let moves = rows(
         c,
-        "SELECT c.id, min(e.name) AS target
+        "SELECT c.id, c.thread AS source, min(e.name) AS target
          FROM claims c
          JOIN threads cur ON cur.name=c.thread
          JOIN claim_about a ON a.claim_id=c.id
@@ -128,6 +136,7 @@ pub fn rehome(c: &Connection) -> usize {
             params![id, target, now()],
         )
         .expect("write to database");
+        crate::kg::entities::move_claim(c, id, m["source"].as_str().unwrap_or(""));
         logw(c, "derive", "rehome", id, target);
     }
     moves.len()

@@ -84,6 +84,22 @@ impl Entities {
     }
 }
 
+pub fn move_claim(c: &Connection, id: &str, from: &str) {
+    let Ok((thread, hay)) = c.query_row(
+        "SELECT ifnull(thread,''), title||' '||ifnull(body,'')||' '||ifnull(quote,'') FROM claims WHERE id=?1",
+        params![id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    ) else {
+        return;
+    };
+    c.execute(
+        "DELETE FROM claim_about WHERE claim_id=?1 AND entity_id IN (SELECT id FROM entities WHERE lower(name)=lower(?2))",
+        params![id, from],
+    )
+    .expect("write to database");
+    link_claim(c, id, &thread, &hay);
+}
+
 pub fn link_claim(c: &Connection, id: &str, thread: &str, hay: &str) -> usize {
     Entities::load(c).link(c, id, thread, hay)
 }

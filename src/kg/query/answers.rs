@@ -103,7 +103,7 @@ pub fn why(c: &Connection, q: &str) -> bool {
     let (a, b) = (rows(&by_words), rows(&by_meaning));
     print_chained(c, &a);
     if !b.is_empty() {
-        println!("closest by meaning, worded differently (check before citing):");
+        println!("closest vector matches, worded differently (check before citing):");
         print_chained(c, &b);
     }
     let all: Vec<Row> = a.into_iter().chain(b).collect();

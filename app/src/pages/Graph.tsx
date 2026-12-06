@@ -3,6 +3,8 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Search as SearchIcon, Sparkles, User, X, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { dayFmt, useApi } from '@/lib/api'
 import Lanes from '@/pages/Lanes'
+import Tracks from '@/pages/Tracks'
+import Guide, { type Ask } from '@/components/Guide'
 import MentionsMap, { KIND_C, related } from '@/pages/Mentions'
 import More from '@/components/More'
 import Paged from '@/components/Paged'
@@ -40,6 +42,8 @@ function ClaimCard({ c, ev, showEntities, kindOf, onPick }: { c: KgClaim; ev: Kg
   )
 }
 
+const shownTabOf = (t: string) => t === 'lineage' ? 'lineage' : 'claims'
+
 function Network({ tabs }: { tabs: React.ReactNode }) {
   const { data: lin } = useApi<LineageClaim[]>('/api/kg/lineage')
   const { data: g } = useApi<KgGraph>('/api/kg/graph')
@@ -75,15 +79,27 @@ function Network({ tabs }: { tabs: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const ranked = [...nodes].sort((a, b) => b.claims - a.claims)
+  const strongest = [...nbr.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((n): n is GraphNode => !!n)
+  const asks: Ask[] = cur ? [
+    { key: 'decided', label: `What did we decide about ${cur.name}?`, on: () => { setOpen(true); setTab('claims'); setStatus('active') }, active: open && shownTabOf(tab) === 'claims' && status === 'active' },
+    ...(entLineage.length ? [{ key: 'lineage', label: `Where did ${cur.name} come from?`, on: () => { setOpen(true); setTab('lineage') }, active: open && tab === 'lineage' }] : []),
+    ...(strongest[0] ? [{ key: 'next', label: `Go to ${strongest[0].name}`, on: () => setSel(strongest[0].id) }] : []),
+    { key: 'ring', label: 'Back to every topic', on: () => setSel('') },
+  ] : ranked.slice(0, 3).map((n) => ({ key: n.id, label: `What links to ${n.name}?`, on: () => setSel(n.id) }))
+  const guideHead = cur
+    ? <>{cur.name}: {cur.claims} claims{strongest[0] ? <>, linked most to {strongest[0].name}</> : null}.</>
+    : ranked[0] ? <>{ranked[0].name} is named most, in {ranked[0].claims} claims; {ranked[1]?.name} and {ranked[2]?.name} follow.</> : <>No topics yet.</>
   const Chip = ({ v, cur: c, set, label, dot }: { v: string; cur: string; set: (v: string) => void; label: string; dot?: string }) => <button onClick={() => set(c === v ? '' : v)} className="inline-flex items-center gap-1.5 rounded-md px-2 text-fine font-medium transition-colors" style={{ height: 26, border: '1px solid var(--color-line2)', background: c === v ? '#34d39926' : 'rgba(255,255,255,.04)', color: c === v ? '#34d399' : 'var(--color-soft)' }}>{dot && <span className="size-1.5 rounded-full" style={{ background: dot }} />}{label}</button>
-  const shownTab = tab === 'lineage' ? 'lineage' : 'claims'
+  const shownTab = shownTabOf(tab)
 
   return (
     <div className="nx-gmap">
       <MentionsMap nodes={nodes} edges={g?.edges ?? []} sel={sel} setSel={(id) => { setSel(id); if (id) setTab('claims') }} wide={!open} />
 
       <div className="absolute left-5 top-5 flex max-w-[calc(100%-420px)] flex-col gap-2.5 max-[900px]:max-w-[calc(100%-100px)]">
-        <div className="flex flex-col-reverse gap-1.5"><div className="text-body text-mut">Entities from sessions and notes, with the claims filed about each</div><div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="nx-title">Explore</h1>{tabs}</div></div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="nx-title">Explore</h1>{tabs}</div>
+        <div className="rounded-2xl border border-line2 bg-panel/80 p-4 backdrop-blur-md"><Guide compact head={guideHead} asks={asks} /></div>
       </div>
 
       <button title={open ? 'Hide panel' : 'Show panel'} onClick={() => setOpen((v) => !v)} className="absolute right-5 top-5 z-10 inline-flex h-8 items-center gap-2 rounded-lg border border-line2 bg-raised/90 px-2.5 text-fine font-medium text-soft transition hover:bg-white/[.06]" style={{ display: open ? 'none' : undefined }}><PanelRightOpen size={15} /><span className="max-[900px]:hidden">Claims</span></button>
@@ -158,12 +174,13 @@ export default function Graph() {
   const view = sp.get('view') ?? ''
   const tabs = (
     <div className="seg">
-      {([['', 'Lanes'], ['mentions', 'Mentions']] as const).map(([k, l]) => (
+      {([['', 'Lanes'], ['tracks', 'Tracks'], ['mentions', 'Mentions']] as const).map(([k, l]) => (
         <button key={k} type="button" aria-pressed={view === k} onClick={() => { const n = new URLSearchParams(); if (k) n.set('view', k); setSp(n) }}>{l}</button>
       ))}
     </div>
   )
   if (view === 'decisions' && sp.get('p')) return <Navigate to={`/thread/${encodeURIComponent(sp.get('p') ?? '')}/decisions`} replace />
   if (view === 'mentions' || sp.get('e')) return <Network tabs={tabs} />
+  if (view === 'tracks') return <Tracks tabs={tabs} />
   return <Lanes tabs={tabs} />
 }

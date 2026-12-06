@@ -55,26 +55,28 @@ struct SearchView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(focused ? Color.accent.opacity(0.6) : Color.line2, lineWidth: 1))
 
-                HStack(spacing: 10) {
-                    Picker("", selection: $thread) {
-                        Text("All threads").tag("")
-                        ForEach(store.threads.map { $0["name"].str }, id: \.self) { Text($0).tag($0) }
+                if r != nil || loading {
+                    HStack(spacing: 10) {
+                        Picker("", selection: $thread) {
+                            Text("All threads").tag("")
+                            ForEach(store.threads.map { $0["name"].str }, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden().fixedSize()
+                        Picker("", selection: $kind) {
+                            ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) }
+                        }
+                        .labelsHidden().fixedSize()
+                        Toggle("Keywords only", isOn: $keywords).toggleStyle(.checkbox).font(.system(size: 12.5)).foregroundStyle(Color.mut)
+                        Spacer()
+                        if let r {
+                            Text(r["mode"].str == "hybrid" ? "Meaning and keyword match" : "Keyword match")
+                                .font(.system(size: 12)).foregroundStyle(Color.mut)
+                        }
                     }
-                    .labelsHidden().fixedSize()
-                    Picker("", selection: $kind) {
-                        ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) }
-                    }
-                    .labelsHidden().fixedSize()
-                    Toggle("Keywords only", isOn: $keywords).toggleStyle(.checkbox).font(.system(size: 12.5)).foregroundStyle(Color.mut)
-                    Spacer()
-                    if let r {
-                        Text(r["mode"].str == "hybrid" ? "Meaning and keyword match" : "Keyword match")
-                            .font(.system(size: 12)).foregroundStyle(Color.mut)
-                    }
+                    .onChange(of: thread) { run() }
+                    .onChange(of: kind) { run() }
+                    .onChange(of: keywords) { run() }
                 }
-                .onChange(of: thread) { run() }
-                .onChange(of: kind) { run() }
-                .onChange(of: keywords) { run() }
 
                 if let r { results(r) } else if !loading {
                     ItemsPage().padding(.top, 8)

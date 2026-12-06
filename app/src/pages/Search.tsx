@@ -37,7 +37,7 @@ export default function Search({ initial, scope }: { initial: string; scope: str
       <form onSubmit={(e) => { e.preventDefault(); submit() }} className="relative">
         <SearchIcon size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-mut" /><input autoFocus className="input !h-11 !rounded-xl !pl-11 !text-head" placeholder="Search notes, artifacts, conversations and commits" value={text} onChange={(e) => setText(e.target.value)} />
       </form>
-      <div className="flex flex-wrap items-center gap-2">
+      {q && <div className="flex flex-wrap items-center gap-2">
         <select className="input !w-auto !px-3" value={f.thread} onChange={(e) => set('thread', e.target.value)}><option value="">All threads</option>{(today?.threads ?? []).map((t) => <option key={t.name}>{t.name}</option>)}</select>
         <select className="input !w-auto !px-3" value={f.kind} onChange={(e) => set('kind', e.target.value)}>{KIND.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <select className="input !w-auto !px-3" value={f.state} onChange={(e) => set('state', e.target.value)}>{STATE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -45,7 +45,7 @@ export default function Search({ initial, scope }: { initial: string; scope: str
         <label className="flex items-center gap-1.5 text-fine text-mut">to<input type="date" className="input !w-auto !px-3" value={f.to} onChange={(e) => set('to', e.target.value)} /></label>
         <label className="flex items-center gap-1.5 text-fine text-mut"><input type="checkbox" checked={f.mode === 'text'} onChange={(e) => set('mode', e.target.checked ? 'text' : '')} />Keywords only</label>
         {active && <button className="text-fine text-mut underline" onClick={() => { const n = new URLSearchParams(); if (q) n.set('q', q); setSp(n) }}>Clear filters</button>}
-      </div>
+      </div>}
       {r && <div className="text-fine text-mut">{r.mode === 'hybrid' ? 'Meaning and keyword match' : 'Keyword match'}{r.note ? ` · ${r.note}` : ''}</div>}
       {r && r.items.length > 0 && <section className="nx-panel nx-in overflow-hidden"><div className="px-5 pb-2 pt-4 text-head font-semibold">Filed items</div>{r.items.map((i) => <Link key={i.id} to={`/thread/${encodeURIComponent(i.thread)}`} className="nx-row !block"><div className="flex items-center gap-2 text-fine text-mut"><span className="chip !h-[20px] !text-cap">{i.type}</span>{i.thread}<span className="ml-auto flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STATE_C[i.state] ?? '#52525b' }} />{i.state.replace('_', ' ')}</span></div><div className="text-body font-medium">{i.title}</div></Link>)}</section>}
       {r && <section className="nx-panel nx-in overflow-hidden" style={{ '--d': '60ms' }}><div className="px-5 pb-2 pt-4 text-head font-semibold">Passages <span className="text-fine font-normal text-mut">{r.results.length} best matches</span></div>

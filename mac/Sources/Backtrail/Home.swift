@@ -42,23 +42,36 @@ struct HomeView: View {
     @EnvironmentObject var store: Store
     @State private var prev = lastVisit()
     @State private var data: J?
+    @State private var ask = "moved"
 
     private var since: String { prev.isEmpty ? localDay(.now.addingTimeInterval(-3 * 86400)) : prev }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 if let data {
-                    VStack(alignment: .leading, spacing: 28) {
-                        HomeHeadline(data: data, since: since, note: subline)
+                    let top = homeMovers(data, since)
+                    let focus = ask == "decided" ? top.first : nil
+                    VStack(alignment: .leading, spacing: 24) {
+                        HomeHeadline(data: data, since: since, note: subline, ask: ask)
+                        AsksRow(asks: [
+                            GuideAsk(id: "moved", label: "What moved most?", active: ask == "moved") { ask = "moved" },
+                            GuideAsk(id: "waiting", label: "What waits on me?\(waitCount > 0 ? " \(waitCount)" : "")", active: ask == "waiting") {
+                                ask = "waiting"; withAnimation(.easeOut(duration: 0.35)) { proxy.scrollTo("needs", anchor: .top) }
+                            },
+                        ] + (top.first.map { t in [GuideAsk(id: "decided", label: "What did \(t) decide?", active: ask == "decided") { ask = "decided" }] } ?? []))
                         VStack(alignment: .leading, spacing: 12) {
-                            HomeTimeline(data: data, since: since)
+                            HomeTimeline(data: data, since: since, focus: focus, labels: labels(data, top: top, focus: focus))
                             HStack(spacing: 18) {
                                 ForEach(["decided", "finished", "session"], id: \.self) { k in
                                     HStack(spacing: 7) { KindMark(kind: k).frame(width: 10); Text(k == "session" ? "Worked on" : CHANGE_LABEL[k] ?? k) }
                                 }
                                 Spacer()
-                                Button { store.graphMode = "lanes"; store.go(.graph) } label: { Text("All lanes →").foregroundStyle(Color.soft) }.buttonStyle(.plain)
+                                Button {
+                                    if let focus { store.graphMode = "lanes"; store.graphThread = focus } else { store.graphMode = "tracks" }
+                                    store.go(.graph)
+                                } label: { Text(focus.map { "Every \($0) decision →" } ?? "Any day in Tracks →").foregroundStyle(Color.soft) }.buttonStyle(.plain)
                             }
                             .font(.system(size: 12.5)).foregroundStyle(Color.mut).padding(.leading, 18)
                         }
@@ -66,7 +79,7 @@ struct HomeView: View {
                     .padding(.top, 16)
                 }
 
-                NeedsYou { Task { await load() } }
+                NeedsYou { Task { await load() } }.id("needs")
 
                 if let data {
                     let recent = data["changes"].arr.filter { $0["d"].str >= since && ["decided", "finished", "answered"].contains($0["kind"].str) }
@@ -83,6 +96,20 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
         }
         .task(id: store.tick) { await load() }
+        }
+    }
+
+    private var waitCount: Int {
+        (store.today?["looks"].arr.count ?? 0) + (store.today?["waiting"].arr.count ?? 0) + min(store.today?["stale"].arr.count ?? 0, 4)
+    }
+
+    private func labels(_ data: J, top: [String], focus: String?) -> [J] {
+        if ask == "waiting" { return [] }
+        if let focus {
+            var seen = Set<String>()
+            return homeDecided(data, since, focus).filter { seen.insert($0["d"].str).inserted }.prefix(3).map { $0 }
+        }
+        return top.prefix(2).compactMap { homeDecided(data, since, $0).first }
     }
 
     private var subline: String {
@@ -234,25 +261,43 @@ private let TIMELINE_DAYS = 14
     }
 }
 
+private func homeMovers(_ data: J, _ since: String) -> [String] {
+    var score: [String: Int] = [:]
+    for c in data["changes"].arr where c["d"].str >= since {
+        score[c["thread"].str, default: 0] += ["decided", "finished"].contains(c["kind"].str) ? 3 : 1
+    }
+    return score.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.map(\.key)
+}
+
+private func homeDecided(_ data: J, _ since: String, _ t: String) -> [J] {
+    data["changes"].arr.filter { $0["thread"].str == t && $0["kind"].str == "decided" && $0["d"].str >= since }.sorted { $0["d"].str > $1["d"].str }
+}
+
 private struct HomeHeadline: View {
     @EnvironmentObject var store: Store
     let data: J
     let since: String
     let note: String
+    let ask: String
 
     var body: some View {
-        var score: [String: Int] = [:]
-        for c in data["changes"].arr where c["d"].str >= since {
-            score[c["thread"].str, default: 0] += ["decided", "finished"].contains(c["kind"].str) ? 3 : 1
-        }
-        let top = score.sorted { $0.value > $1.value }.prefix(2).map(\.key)
+        let top = Array(homeMovers(data, since).prefix(2))
+        let looks = store.today?["looks"].arr.count ?? 0, asks = store.today?["waiting"].arr.count ?? 0, quiet = min(store.today?["stale"].arr.count ?? 0, 4)
+        let waiting = looks + asks + quiet
+        let dec = top.first.map { homeDecided(data, since, $0) } ?? []
         let when = sinceLabel(since, data["today"].str)
         let grad = LinearGradient(colors: [Color(hex: 0xf4f2ff), BRAND_HI, BRAND], startPoint: .leading, endPoint: .trailing)
         return VStack(alignment: .leading, spacing: 12) {
             Text(Date.now.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB")).weekday(.wide).day().month(.wide)))
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(BRAND_HI)
             VStack(alignment: .leading, spacing: 0) {
-                if top.isEmpty {
+                if ask == "waiting" {
+                    Text(waiting == 0 ? "Nothing waits on you." : "\(waiting) \(waiting == 1 ? "thing waits" : "things wait")").foregroundStyle(grad)
+                    if waiting > 0 { Text("on you.") }
+                } else if ask == "decided", let t = top.first {
+                    HStack(spacing: 0) { name(t); Text(" decided") }
+                    Text("\(dec.count) \(dec.count == 1 ? "thing" : "things") \(when.replacingOccurrences(of: "Since", with: "since")).").foregroundStyle(grad)
+                } else if top.isEmpty {
                     Text("A quiet stretch.").foregroundStyle(grad)
                 } else {
                     Text("\(when),").foregroundStyle(grad)
@@ -264,8 +309,22 @@ private struct HomeHeadline: View {
                 }
             }
             .font(.system(size: 46, weight: .bold)).tracking(-1.6).lineLimit(1).minimumScaleFactor(0.6)
-            Text("\(note.isEmpty ? "" : note + " ")Each lane is a project; hover a mark to read it, click to open it.")
-                .font(.system(size: 15)).foregroundStyle(Color.soft)
+            Text(subText(waiting: (looks, asks, quiet), dec: dec))
+                .font(.system(size: 15)).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func subText(waiting w: (Int, Int, Int), dec: [J]) -> String {
+        switch ask {
+        case "waiting":
+            let parts = [w.1 > 0 ? "\(w.1) question\(w.1 > 1 ? "s" : "") only you can answer" : nil,
+                         w.0 > 0 ? "\(w.0) built step\(w.0 > 1 ? "s" : "") to check" : nil,
+                         w.2 > 0 ? "\(w.2) step\(w.2 > 1 ? "s" : "") gone quiet" : nil].compactMap { $0 }
+            return parts.isEmpty ? "Every step is either done or still moving." : parts.joined(separator: ", ") + ". Each has its action below."
+        case "decided":
+            return dec.first.map { "Latest: \($0["title"].str). Each decision is labelled on its lane." } ?? "No decisions on this project in that stretch."
+        default:
+            return "\(note.isEmpty ? "" : note + " ")The newest decision on each busy lane is labelled where it sits."
         }
     }
 
@@ -279,6 +338,8 @@ private struct HomeTimeline: View {
     @EnvironmentObject var store: Store
     let data: J
     let since: String
+    let focus: String?
+    let labels: [J]
 
     var body: some View {
         let changes = data["changes"].arr
@@ -319,6 +380,7 @@ private struct HomeTimeline: View {
                         let y = TOP + CGFloat(li) * RH + RH / 2
                         let hue = store.hue(t)
                         let active = days.indices.filter { cell["\(t)|\(days[$0])"] != nil }
+                        Group {
                         Button { store.go(.thread(t)) } label: {
                             HStack(spacing: 9) { Circle().fill(hue).frame(width: 8, height: 8).shadow(color: hue, radius: 4); Text(t).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(hex: 0xe4e2f0)).lineLimit(1) }
                                 .frame(width: LW - 6, height: RH, alignment: .leading).contentShape(Rectangle())
@@ -360,6 +422,21 @@ private struct HomeTimeline: View {
                             .help("\(dayFmt(days[i]))\n" + rows.prefix(6).map { "\(CHANGE_LABEL[$0["kind"].str] ?? ""): \($0["title"].str)" }.joined(separator: "\n"))
                             .position(x: x(i), y: y)
                         }
+                        ForEach(labels.filter { $0["thread"].str == t }, id: \.["d"].str) { l in
+                            if let i = days.firstIndex(of: l["d"].str) {
+                                let cx = x(i), lr = cx - LW - 14, rr = geo.size.width - cx - 14, left = lr >= rr
+                                let room = min(340, max(60, left ? lr : rr))
+                                Text(l["title"].str).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1).truncationMode(.tail)
+                                    .padding(.horizontal, 8).frame(height: 22)
+                                    .background(Color(hex: 0x15131f).opacity(0.94), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(hue.opacity(0.8), lineWidth: 1))
+                                    .frame(width: room, alignment: left ? .trailing : .leading)
+                                    .position(x: left ? cx - 14 - room / 2 : cx + 14 + room / 2, y: y - 13)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        }
+                        .opacity(focus == nil || focus == t ? 1 : 0.3)
                     }
                 }
             }

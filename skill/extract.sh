@@ -51,7 +51,7 @@ for i in items:
         f = subprocess.run([os.path.join(os.environ["DIR"], "close-step.sh"), str(i.get("step", "")), ref, str(i.get("quote", ""))], capture_output=True, text=True)
         closed.append((f.stdout or f.stderr).strip().split("  <-")[0])
         continue
-    out.append({"type": i.get("type"), "title": i.get("title") or i.get("text", ""), "body": i.get("body", ""), "source": ref,
+    out.append({"type": i.get("type"), "title": i.get("title") or i.get("text", ""), "body": i.get("body", ""), "source": ref, "thread": i.get("project", "") if i.get("type") in ("decision", "step", "question") else "",
                 "quote": i.get("quote", ""), "entities": i.get("entities", []), "valid_to": i.get("valid_to", ""), "kind": i.get("kind", ""),
                 "of": i.get("of", ""), "step": i.get("step", ""), "on": i.get("on", ""),
                 "stated": i.get("stated", "inferred"), "state": "proposed", "origin": "suggested"})

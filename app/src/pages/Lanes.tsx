@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import Guide, { type Ask } from '@/components/Guide'
 import { dayFmt, get, hueOf, useApi } from '@/lib/api'
 import { useShell } from '@/components/Shell'
 import type { DDecision, DLink, DOverview, DProjectView } from '@/lib/types'
@@ -54,9 +55,10 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
   const { today } = useShell()
   const data = useLanes()
   const nav = useNavigate()
-  const [only, setOnly] = useState<string | null>(null)
+  const [sp] = useSearchParams()
+  const [only, setOnly] = useState<string | null>(sp.get('thread'))
   const [showReplaced, setShowReplaced] = useState(true)
-  const [sel, setSel] = useState<string | null>(null)
+  const [sel, setSel] = useState<string | null>(sp.get('id'))
   const listRef = useRef<HTMLDivElement>(null)
 
   const heads = useMemo(() => {
@@ -68,7 +70,9 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
   const lanes = order.filter((t) => rows.some((d) => d.thread === t))
   const at = new Map(rows.map((d, i) => [d.id, i]))
   const headOf = (id: string) => data?.head.get(id) ?? id
-  const cur = rows.find((d) => d.id === sel) ?? rows[0]
+  const newerOf = (d: DDecision) => d.superseded_by ? data?.all.find((o) => o.id === headOf(d.superseded_by ?? '')) : undefined
+  const start = rows.find((d) => { const n = newerOf(d); return !live(d) && !!n && n.day >= d.day })
+  const cur = rows.find((d) => d.id === sel) ?? (only ? rows[0] : start ?? rows[0])
   const gw = Math.max(lanes.length, 1) * STEP + 34
 
   useEffect(() => {
@@ -90,6 +94,28 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [rows, cur, nav])
 
+  const pick = (id: string) => {
+    if (only && !rows.some((d) => d.id === id)) setOnly(null)
+    setSel(id)
+    setTimeout(() => listRef.current?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
+  }
+  const guide = (() => {
+    if (!cur || !data) return null
+    const newerId = cur.superseded_by ? headOf(cur.superseded_by) : ''
+    const newer = data.all.find((o) => o.id === newerId)
+    const older = data.all.filter((o) => o.superseded_by && headOf(o.superseded_by) === cur.id)
+    const reason = newer ? data.why.get(`${cur.superseded_by}|${cur.id}`) ?? data.why.get(`${newerId}|${cur.id}`) : older.map((o) => data.why.get(`${cur.id}|${o.id}`)).find(Boolean)
+    const i = rows.findIndex((d) => d.id === cur.id)
+    const nextRep = rows.slice(i + 1).find((d) => !live(d))
+    const asks: Ask[] = []
+    if (newer) asks.push({ key: 'newer', label: 'What replaced it?', on: () => pick(newer.id) })
+    if (older[0]) asks.push({ key: 'older', label: 'What did it replace?', on: () => pick(older[0].id) })
+    asks.push(only ? { key: 'all', label: 'Back to every project', on: () => setOnly(null) } : { key: 'thread', label: `What else did ${cur.thread} decide?`, on: () => { setOnly(cur.thread); setSel(cur.id) } })
+    if (nextRep) asks.push({ key: 'next', label: 'Show the next replacement', on: () => pick(nextRep.id) })
+    const head = newer ? <>“{cur.title}” was replaced{newer.day >= cur.day ? ` on ${dayFmt(newer.day)}` : ''}.</> : older.length ? <>On {dayFmt(cur.day)}, {cur.thread} changed its mind: “{cur.title}”.</> : <>On {dayFmt(cur.day)}, {cur.thread} decided “{cur.title}”.</>
+    const sub = newer ? `Now: ${newer.title}${reason ? `. Why: ${reason}` : ''}` : reason ? `Why: ${reason}` : older.length ? `It replaced: ${older.map((o) => o.title).join('; ')}` : undefined
+    return <Guide head={head} sub={sub} asks={asks} />
+  })()
   const x = (t: string) => 18 + Math.max(lanes.indexOf(t), 0) * STEP
   const y = (i: number) => i * ROW + ROW / 2
   const bend = 18 + lanes.length * STEP
@@ -97,8 +123,8 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
   return (
     <div className="nx-page">
       <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
-        <div className="nx-in flex flex-col-reverse gap-1.5"><div className="text-body text-mut">Decisions in active threads as lanes; a dashed branch shows one decision replacing another</div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="nx-title">Explore</h1>{tabs}</div></div>
+        <div className="nx-in flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="nx-title">Explore</h1>{tabs}</div>
+        {guide}
         <div className="flex flex-wrap items-center gap-1.5">
           <Chip on={!only} onClick={() => setOnly(null)}>All threads</Chip>
           {order.map((t) => <Chip key={t} on={only === t} hue={hueOf(t, today?.threads)} onClick={() => setOnly(only === t ? null : t)}>{t}</Chip>)}
@@ -137,7 +163,7 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
               {rows.map((d) => {
                 const on = d.id === cur?.id
                 return (
-                  <button key={d.id} data-id={d.id} type="button" onClick={() => setSel(d.id)} className="flex w-full items-center gap-3.5 border-b border-line/70 pr-4 text-left transition-colors hover:bg-white/[.04] max-[700px]:!h-auto max-[700px]:py-3 max-[700px]:!pl-4"
+                  <button key={d.id} data-id={d.id} type="button" onClick={() => setSel(d.id)} aria-pressed={on} className="flex w-full items-center gap-3.5 border-b border-line/70 pr-4 text-left transition-colors hover:bg-white/[.04] max-[700px]:!h-auto max-[700px]:py-3 max-[700px]:!pl-4"
                     style={{ height: ROW, paddingLeft: gw + 6, background: on ? 'rgba(255,255,255,.06)' : undefined }}>
                     <span className="w-[74px] shrink-0 font-mono text-fine" style={{ color: live(d) ? (on ? 'var(--color-ink)' : 'var(--color-mut)') : AMBER }}>{short(d.id)}</span>
                     <span className="line-clamp-2 min-w-0 flex-1 text-body leading-snug" style={{ color: live(d) ? 'var(--color-ink)' : 'var(--color-mut)', fontWeight: on ? 500 : 400, textDecoration: live(d) ? undefined : `line-through ${AMBER}80` }}>{d.title}</span>
