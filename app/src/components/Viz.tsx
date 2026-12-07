@@ -13,17 +13,6 @@ export function Ring({ value, size = 44, stroke = 5, color, children }: { value:
   )
 }
 
-export function SegRing({ segs, size = 84, stroke = 10 }: { segs: { v: number; c: string }[]; size?: number; stroke?: number }) {
-  const r = (size - stroke) / 2, c = 2 * Math.PI * r, tot = segs.reduce((a, s) => a + s.v, 0) || 1
-  let off = 0
-  return (
-    <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1d1d21" strokeWidth={stroke} />
-      {segs.map((s, i) => { const len = (s.v / tot) * c; const el = <circle key={i} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={s.c} strokeWidth={stroke} strokeDasharray={`${Math.max(len - 3, 0)} ${c}`} strokeDashoffset={-off} strokeLinecap="round" />; off += len; return el })}
-    </svg>
-  )
-}
-
 export function Spark({ data, color = '#34d399', w = 220, h = 54 }: { data: number[]; color?: string; w?: number; h?: number }) {
   const max = Math.max(1, ...data), step = w / (data.length - 1)
   const pts = data.map((v, i) => [i * step, h - 6 - (v / max) * (h - 14)] as const)

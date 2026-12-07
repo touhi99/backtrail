@@ -34,8 +34,6 @@ let STATE_COLOR: [String: Color] = [
     "moving": .moving, "built": .accent, "parked": .mut, "dropped": .dropped, "open": .open,
 ]
 let STATE_NAME: [String: String] = ["moving": "In development", "built": "Built", "parked": "Parked", "dropped": "Dropped", "open": "Open idea"]
-let HOW_COLOR: [String: Color] = ["owner-stated": .accent, "owner-accepted": .moving, "from a note": .mut]
-let HOW_NAME: [String: String] = ["owner-stated": "you said it", "owner-accepted": "you accepted it", "from a note": "from a note"]
 
 let BRAND = Color(hex: 0x8b7bff)
 let BRAND_HI = Color(hex: 0xb7adff)
@@ -135,29 +133,6 @@ struct Ring: View {
                 .stroke(color, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .shadow(color: color.opacity(0.6), radius: stroke * 0.8)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-struct SegRing: View {
-    var segs: [(Double, Color)]
-    var size: CGFloat = 84
-    var stroke: CGFloat = 9
-    var body: some View {
-        let tot = max(segs.reduce(0) { $0 + $1.0 }, 1)
-        let gap = 0.012
-        ZStack {
-            Circle().stroke(Color(hex: 0x1d1d21), lineWidth: stroke)
-            ForEach(Array(segs.enumerated()), id: \.offset) { n, s in
-                let start = segs.prefix(n).reduce(0) { $0 + $1.0 } / tot
-                let end = start + s.0 / tot
-                if s.0 > 0 {
-                    Circle().trim(from: start, to: max(start, end - gap))
-                        .stroke(s.1, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                }
-            }
         }
         .frame(width: size, height: size)
     }

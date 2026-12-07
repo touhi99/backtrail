@@ -1,11 +1,11 @@
 use crate::{
     check, clock, config, corrections, coverage, db, docstale, embed, finish, hooks, howto, ingest,
-    items, kg, recall, resolve, search, server, views,
+    items, kg, recall, recap, resolve, search, server, views,
 };
 
 use super::{Args, fail, setup};
 
-const USAGE: &str = "backtrail ingest [--force] | build | check [--pairs] | match | resolve <id> --by <id> --reason T | resolve --expired | unresolve <id> | resolve-queue [--limit N] | resolve-packet <id> | resolve-apply <file|-> | howto-queue [--limit N] [--again] | howto-packet <id> | howto-apply | stale [--all] | stale-queue [--limit N] [--again] | stale-packet <ref> | stale-apply | corrections [--weeks N] | corrections-packet [--limit N] [--model LABEL] [--kinds] | corrections-apply | artifacts [--manifest FILE] | \
+const USAGE: &str = "backtrail ingest [--force] | build | check [--pairs] | match | resolve <id> --by <id> --reason T | resolve --expired | unresolve <id> | resolve-queue [--limit N] | resolve-packet <id> | resolve-apply <file|-> | howto-queue [--limit N] [--again] | howto-packet <id> | howto-apply | recap-queue [--limit N] | recap-packet <thread> | recap-apply <thread> | stale [--all] | stale-queue [--limit N] [--again] | stale-packet <ref> | stale-apply | corrections [--weeks N] | corrections-packet [--limit N] [--model LABEL] [--kinds] | corrections-apply | artifacts [--manifest FILE] | \
 search <q> [--thread --kind --state --from --to --text] | embed [--limit N] | log [--n N] | link A B kind | \
 relate A B kind --source REF --quote Q [--state S] | status [--all] | ended <session id> | home | skip <session ref> | show <ref> | \
 add <type> --thread --title --source --quote [--body --check --state --origin --date] | import <facts.json|-> | \
@@ -371,6 +371,9 @@ pub(super) fn run() {
             },
         ),
         "howto-packet" => howto::packet(&c, &a.at(1, "step id")),
+        "recap-queue" => recap::queue(&c, a.num("--limit", 10)),
+        "recap-packet" => recap::packet(&c, &a.at(1, "thread")),
+        "recap-apply" => recap::apply_cli(&c, &a.at(1, "thread")),
         "howto-apply" => howto::apply_cli(&c),
         "stale" => docstale::report(
             &c,

@@ -125,7 +125,27 @@ export type ThreadDetail = {
   artifacts: ArtifactLink[]
   prs: PullRequest[]
   agent: { name: string; start: string }
+  recap?: RecapView
 }
+
+export type Thing = { name: string; part: string }
+export type Chapter = { from: string; to: string; title: string; result: string; turn: string; added?: Thing[]; removed?: Thing[] }
+export type RecapPart = { name: string; goal: string; steps: string[]; decisions: string[] }
+export type Recap = {
+  headline: string
+  status: 'active' | 'paused' | 'done' | 'dropped'
+  what: string
+  stands: string
+  grew?: string
+  stopped: string
+  restart: string
+  next: string[]
+  chapters?: Chapter[]
+  parts: RecapPart[]
+  rules: { id: string; why: string }[]
+  elsewhere: { id: string; to: string }[]
+}
+export type RecapView = { recap: Recap | null; fresh: boolean; running: boolean; first?: string; last: string; as_of?: string; written?: string }
 
 export type PendingSource = {
   id: number

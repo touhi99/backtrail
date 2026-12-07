@@ -6,13 +6,11 @@ struct Story {
     struct Made { let day: String; let title: String; let id: Int; let kind: String; let n: Int }
     struct Event: Identifiable { let id: String; let day: String; let text: String; let quote: String?; let you: Bool; let type: String }
     struct Turn { let day: String; let old: String; let new: String }
-    struct Milestone: Identifiable { var id: String { name }; let name: String; let items: [J]; let done: Int; let check: Int; let d0: String?; let d1: String? }
     struct Settled: Identifiable { let id = UUID(); let text: String; let quote: String?; let you: Bool; let ok: Bool; let day: String; let answer: Bool; var item: J? = nil }
 
     var sessions: [Session] = []
     var made: [Made] = []
     var steps: [J] = []
-    var milestones: [Milestone] = []
     var events: [Event] = []
     var turns: [Turn] = []
     var settled: [Settled] = []
@@ -29,9 +27,6 @@ struct Story {
         let A = words(a), B = words(b)
         return Double(A.intersection(B).count) / Double(max(1, min(A.count, B.count)))
     }
-    private static func firstNumber(_ s: String) -> Int {
-        Int(s.drop { !$0.isNumber }.prefix { $0.isNumber }) ?? 0
-    }
 
     init(_ d: J) {
         let live = d["items"].arr.filter { !["proposed", "rejected", "parked"].contains($0["state"].str) }
@@ -45,31 +40,6 @@ struct Story {
             .sorted { $0.day < $1.day }
         steps = live.filter { $0["type"].str == "step" }
 
-        var groups: [String: [J]] = [:]
-        var order: [String] = []
-        for s in steps {
-            let t = s["title"].str
-            let prefix = t.prefix { $0.isUppercase && $0.isLetter }
-            var key = "other"
-            if !prefix.isEmpty, t.dropFirst(prefix.count).hasPrefix("-"), t.dropFirst(prefix.count + 1).first?.isNumber == true { key = String(prefix) }
-            else if t.first?.isNumber == true, t.contains(" ·") { key = "#" }
-            if groups[key] == nil { order.append(key) }
-            groups[key, default: []].append(s)
-        }
-        milestones = order.map { k in
-            var items = groups[k]!
-            if k != "other" { items.sort { Self.firstNumber($0["title"].str) < Self.firstNumber($1["title"].str) } }
-            let ds = items.map { String(($0["updated"].s ?? $0["created"].str).prefix(10)) }.filter { !$0.isEmpty }.sorted()
-            let name = k == "other" ? "Other steps" : k == "#" ? "Numbered plan"
-                : "\(k)-\(Self.firstNumber(items.first!["title"].str)) to \(k)-\(Self.firstNumber(items.last!["title"].str))"
-            return Milestone(name: name, items: items, done: items.filter { $0["state"].str == "done" }.count,
-                             check: items.filter { $0["state"].str == "looks_done" }.count, d0: ds.first, d1: ds.last)
-        }
-        .sorted { a, b in
-            if a.name == "Other steps" { return false }
-            if b.name == "Other steps" { return true }
-            return (a.d0 ?? "") < (b.d0 ?? "")
-        }
 
         let claims = d["claims"].arr
         events = claims.filter { ["state", "rationale"].contains($0["type"].str) && !$0["d"].str.isEmpty }
@@ -115,131 +85,6 @@ private func clip(_ s: String, _ n: Int) -> String {
     return String(cut[..<(cut.lastIndex(of: " ") ?? cut.endIndex)]) + "…"
 }
 
-struct JourneyView: View {
-    let s: Story
-    let color: Color
-    @State private var hoverDay: Date?
-
-    private struct Day: Identifiable { var id: Date { day }; let day: Date; let n: Int; let titles: [String] }
-
-    var body: some View {
-        let days = perDay()
-        let maxN = max(1, days.map(\.n).max() ?? 1)
-        let moments = s.events.suffix(40)
-        let arts = s.made.filter { $0.kind == "artifact" }
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Journey").font(.system(size: 15, weight: .semibold))
-                Text("\(s.sessions.count) sessions\(s.first != nil ? " since \(dayFmt(s.first))" : "")").font(.system(size: 12.5)).foregroundStyle(Color.mut)
-            }
-            Chart {
-                ForEach(days) { d in
-                    AreaMark(x: .value("Day", d.day, unit: .day), y: .value("Sessions", d.n))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.5), color.opacity(0.04)], startPoint: .top, endPoint: .bottom))
-                    LineMark(x: .value("Day", d.day, unit: .day), y: .value("Sessions", d.n))
-                        .interpolationMethod(.monotone).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.5))
-                }
-                ForEach(moments) { e in
-                    PointMark(x: .value("Day", dayDate(e.day), unit: .day), y: .value("Sessions", -Double(maxN) * 0.12))
-                        .symbolSize(28).foregroundStyle(e.you ? Color.accent : Color.mut)
-                }
-                ForEach(Array(arts.enumerated()), id: \.offset) { _, m in
-                    PointMark(x: .value("Day", dayDate(m.day), unit: .day), y: .value("Sessions", -Double(maxN) * 0.26))
-                        .symbol(.diamond).symbolSize(55).foregroundStyle(Color.purple)
-                }
-                if let hoverDay {
-                    RuleMark(x: .value("Day", hoverDay, unit: .day)).foregroundStyle(Color.white.opacity(0.18))
-                }
-            }
-            .chartYAxis(.hidden)
-            .chartYScale(domain: -Double(maxN) * 0.36 ... Double(maxN) * 1.08)
-            .chartXAxis {
-                AxisMarks(values: .stride(by: .day, count: strideDays())) { _ in
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(Color.mut)
-                }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { _ in
-                    Rectangle().fill(.clear).contentShape(Rectangle())
-                        .onContinuousHover { phase in
-                            switch phase {
-                            case .active(let p):
-                                if let d: Date = proxy.value(atX: p.x) { hoverDay = Calendar.utc.startOfDay(for: d) }
-                            case .ended: hoverDay = nil
-                            }
-                        }
-                }
-            }
-            .environment(\.locale, Locale(identifier: "en_GB"))
-            .frame(height: 200)
-
-            detail(days)
-                .frame(minHeight: 64, alignment: .topLeading)
-
-            HStack(spacing: 16) {
-                legend(AnyView(RoundedRectangle(cornerRadius: 2).fill(color.opacity(0.6)).frame(width: 10, height: 10)), "Sessions per day")
-                legend(AnyView(Rectangle().fill(Color.purple).frame(width: 8, height: 8).rotationEffect(.degrees(45))), "Made")
-                legend(AnyView(Circle().fill(Color.accent).frame(width: 8, height: 8)), "Something you said")
-                legend(AnyView(Circle().fill(Color.mut).frame(width: 8, height: 8)), "Something Claude found")
-            }
-            .font(.system(size: 12)).foregroundStyle(Color.mut)
-        }
-        .padding(20)
-        .panel(radius: 18)
-    }
-
-    @ViewBuilder private func detail(_ days: [Day]) -> some View {
-        if let hoverDay {
-            let key = ISO8601DateFormatter.day.string(from: hoverDay)
-            let day = days.first { $0.day == hoverDay }
-            let said = s.events.filter { $0.day.hasPrefix(key) }
-            let madeThen = s.made.filter { $0.day == key }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(dayFmt(key)), \(day?.n ?? 0) session\(day?.n == 1 ? "" : "s")").font(.system(size: 13, weight: .semibold))
-                ForEach(Array((day?.titles ?? []).prefix(4).enumerated()), id: \.offset) { _, t in
-                    Text("• \(t)").font(.system(size: 12.5)).foregroundStyle(Color.soft).lineLimit(1)
-                }
-                ForEach(madeThen.prefix(2), id: \.id) { m in
-                    Text("◆ Made: \(m.title)").font(.system(size: 12.5)).foregroundStyle(Color.purple).lineLimit(1)
-                }
-                ForEach(said.prefix(3)) { e in
-                    Text("\(e.you ? "You" : "Claude"): \(clip(e.text, 120))").font(.system(size: 12.5))
-                        .foregroundStyle(e.you ? Color.accent : Color.mut).lineLimit(1)
-                }
-            }
-        } else if let e = s.events.last(where: { $0.you }) ?? s.events.last {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Latest moment, \(dayFmt(e.day))").font(.system(size: 12.5)).foregroundStyle(Color.mut)
-                Text(e.text).font(.system(size: 14, weight: .medium)).lineLimit(2)
-            }
-        }
-    }
-
-    private func legend(_ mark: AnyView, _ s: String) -> some View { HStack(spacing: 6) { mark; Text(s) } }
-
-    private func strideDays() -> Int {
-        guard let f = s.first, let l = s.last else { return 1 }
-        let span = dayDate(l).timeIntervalSince(dayDate(f)) / 86400
-        return span > 60 ? 14 : span > 21 ? 7 : span > 8 ? 2 : 1
-    }
-
-    private func perDay() -> [Day] {
-        guard let f = s.first, let l = s.last else { return [] }
-        var by: [String: [String]] = [:]
-        for q in s.sessions { by[q.day, default: []].append(q.title) }
-        var out: [Day] = []
-        var d = dayDate(f)
-        let end = dayDate(l)
-        while d <= end {
-            let k = ISO8601DateFormatter.day.string(from: d)
-            out.append(Day(day: d, n: by[k]?.count ?? 0, titles: by[k] ?? []))
-            d = d.addingTimeInterval(86400)
-        }
-        return out
-    }
-}
-
 extension Calendar {
     static let utc: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -254,95 +99,6 @@ extension ISO8601DateFormatter {
         f.formatOptions = [.withFullDate]
         return f
     }()
-}
-
-struct ProgressRing: View {
-    let done: Int, check: Int, total: Int
-    var size: CGFloat = 44
-    let color: Color
-    var body: some View {
-        ZStack {
-            Circle().stroke(Color(hex: 0x26262b), lineWidth: 4)
-            Circle().trim(from: 0, to: total > 0 ? Double(done + check) / Double(total) : 0)
-                .stroke(Color(hex: 0xfacc15), style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
-            Circle().trim(from: 0, to: total > 0 ? Double(done) / Double(total) : 0)
-                .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-struct MilestonesView: View {
-    @EnvironmentObject var store: Store
-    let s: Story
-    let color: Color
-    @State private var open: Set<String> = []
-
-    var body: some View {
-        let order = ["doing": 0, "open": 1, "looks_done": 2, "done": 3]
-        HStack(alignment: .top, spacing: 16) {
-            if !s.milestones.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Milestones").font(.system(size: 15, weight: .semibold))
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
-                        ForEach(s.milestones) { m in
-                            let its = m.items.sorted { (order[$0["state"].str] ?? 4) < (order[$1["state"].str] ?? 4) }
-                            let all = open.contains(m.name)
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack(spacing: 12) {
-                                    ProgressRing(done: m.done, check: m.check, total: m.items.count, color: color)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(m.name).font(.system(size: 15, weight: .semibold))
-                                        Text("\(m.done + m.check) of \(m.items.count) done\(m.check > 0 ? ", \(m.check) for you to check" : "")")
-                                            .font(.system(size: 12)).foregroundStyle(Color.mut)
-                                    }
-                                }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    ForEach(all ? its : Array(its.prefix(4))) { x in
-                                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                            let st = x["state"].str
-                                            Circle().fill(st == "done" ? Color.accent : st == "looks_done" ? Color(hex: 0xfacc15) : .clear)
-                                                .overlay(Circle().strokeBorder(Story.isDone(st) ? .clear : Color.mut, lineWidth: 1.5))
-                                                .frame(width: 7, height: 7)
-                                            Text(x["title"].str).font(.system(size: 12.5)).foregroundStyle(Color.mut)
-                                        }
-                                    }
-                                }
-                                if its.count > 4 {
-                                    Button(all ? "Show fewer" : "Show \(its.count - 4) more") {
-                                        if all { open.remove(m.name) } else { open.insert(m.name) }
-                                    }
-                                    .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accent)
-                                }
-                            }
-                            .padding(14).frame(maxWidth: .infinity, alignment: .topLeading)
-                            .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        }
-                    }
-                }
-                .padding(20).frame(maxWidth: .infinity, alignment: .topLeading).panel(radius: 18)
-            }
-            if !s.turns.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Changed course").font(.system(size: 15, weight: .semibold))
-                    ForEach(Array(s.turns.suffix(6).reversed().enumerated()), id: \.offset) { _, t in
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: "arrow.uturn.backward").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.open)
-                                .frame(width: 28, height: 28).background(Color.open.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(t.old).font(.system(size: 13)).foregroundStyle(Color.mut).strikethrough(color: Color.dropped.opacity(0.6))
-                                Text(t.new).font(.system(size: 13.5))
-                                Text(dayFmt(t.day)).font(.system(size: 11.5)).foregroundStyle(Color.mut)
-                            }
-                        }
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                }
-                .padding(20).frame(maxWidth: s.milestones.isEmpty ? .infinity : 380, alignment: .topLeading).panel(radius: 18)
-            }
-        }
-    }
 }
 
 struct SettledView: View {
