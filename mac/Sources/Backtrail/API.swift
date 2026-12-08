@@ -10,6 +10,10 @@ struct J {
     var bool: Bool { (v as? NSNumber)?.boolValue ?? false }
     var arr: [J] { (v as? [Any])?.map { J(v: $0) } ?? [] }
     var isNull: Bool { v == nil || v is NSNull }
+    func ref(_ id: String) -> J? {
+        let x = self["refs"][id]
+        return x.isNull ? nil : x
+    }
 }
 
 extension J: Identifiable {
@@ -26,14 +30,28 @@ enum API {
     static func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s }
 
     static func get(_ path: String) async throws -> J {
+        try await load(path).0
+    }
+
+    static func fresh(_ path: String) async throws -> J? {
+        let (j, changed) = try await load(path)
+        return changed ? j : nil
+    }
+
+    private static func load(_ path: String) async throws -> (J, Bool) {
         let (data, _) = try await URLSession.shared.data(from: URL(string: base + path)!)
+        if let same = lock.withLock({ raw[path] == data ? memo[path] : nil }) { return (same, false) }
         let j = J(v: try JSONSerialization.jsonObject(with: data))
-        lock.withLock { memo[path] = j }
-        return j
+        lock.withLock {
+            memo[path] = j
+            raw[path] = data
+        }
+        return (j, true)
     }
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var memo: [String: J] = [:]
+    nonisolated(unsafe) private static var raw: [String: Data] = [:]
     static func cached(_ path: String) -> J? {
         lock.withLock { memo[path] }
     }
@@ -116,7 +134,7 @@ final class Store: ObservableObject {
         let names = moving.map { $0["name"].str }
         Task.detached(priority: .utility) {
             await withTaskGroup(of: Void.self) { g in
-                for n in names { g.addTask { _ = try? await API.get("/api/thread?name=\(API.q(n))") } }
+                for n in names { g.addTask { _ = try? await API.get(threadPage(n)) } }
                 g.addTask { _ = await GraphData.load() }
             }
         }
@@ -133,6 +151,50 @@ final class Store: ObservableObject {
     func hue(_ name: String) -> Color {
         if let i = moving.firstIndex(where: { $0["name"].str == name }) { return HUES[i % HUES.count] }
         return Color(hex: 0x71717a)
+    }
+}
+
+func threadPage(_ name: String) -> String { "/api/thread/page?name=\(API.q(name))" }
+
+func threadList(_ name: String, _ list: String, offset: Int = 0, limit: Int) -> String {
+    "/api/thread/list?name=\(API.q(name))&list=\(list)&offset=\(offset)&limit=\(limit)"
+}
+
+@MainActor
+final class Paged: ObservableObject {
+    @Published var rows: [J] = []
+    @Published var total = 0
+    @Published var top = J(v: nil)
+    private(set) var loaded = false
+    let thread: String
+    let list: String
+
+    init(_ thread: String, _ list: String) {
+        self.thread = thread
+        self.list = list
+    }
+
+    func load(_ n: Int) async {
+        let want = max(n, rows.count)
+        var got: [J] = []
+        var head = J(v: nil)
+        repeat {
+            guard let j = try? await API.get(threadList(thread, list, offset: got.count, limit: min(500, want - got.count))) else { return }
+            if got.isEmpty { head = j }
+            let page = j["rows"].arr
+            got += page
+            if page.isEmpty || got.count >= j["total"].int { break }
+        } while got.count < want
+        rows = got
+        total = head["total"].int
+        top = head
+        loaded = true
+    }
+
+    func more(_ n: Int) async {
+        guard let j = try? await API.get(threadList(thread, list, offset: rows.count, limit: n)) else { return }
+        rows += j["rows"].arr
+        total = j["total"].int
     }
 }
 

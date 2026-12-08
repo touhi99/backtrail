@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Network, Plus } from 'lucide-react'
 import { hueOf, useApi } from '@/lib/api'
 import { useShell } from '@/components/Shell'
-import { buildStory, Made } from '@/components/Story'
+import { Made } from '@/components/Story'
 import { ChapterList } from '@/components/Chapters'
 import { Asks } from '@/components/Guide'
 import Recap from '@/components/Recap'
@@ -18,28 +18,31 @@ type View = 'parts' | 'rules' | 'history' | 'filed'
 
 export default function Thread() {
   const { name = '' } = useParams()
-  const { data: d, reload } = useApi<ThreadDetail>(`/api/thread?name=${encodeURIComponent(name)}`)
-  const { capture, reload: reloadShell, today } = useShell()
   const [sp] = useSearchParams()
   const focus = sp.get('item')
+  const { data: d, reload } = useApi<ThreadDetail>(`/api/thread/page?name=${encodeURIComponent(name)}${focus ? `&item=${encodeURIComponent(focus)}` : ''}`)
+  const { capture, reload: reloadShell, today } = useShell()
   const [view, setView] = useState<View>('parts')
   const [shelf, setShelf] = useState<Shelf>('steps')
   const [chapter, setChapter] = useState<number | null>(null)
   useEffect(() => { setView('parts'); setShelf('steps'); setChapter(null) }, [name])
   useEffect(() => { const h = () => reload(); window.addEventListener('tm:changed', h); return () => window.removeEventListener('tm:changed', h) }, [reload])
-  const story = useMemo(() => (d?.thread ? buildStory(d) : null), [d])
   const refresh = useCallback(() => { reload(); reloadShell() }, [reload, reloadShell])
 
+  const target = d?.focus ?? null
   useEffect(() => {
-    if (!focus || !d) return
-    const it = d.items.find((i) => i.id === focus)
-    if (!it) return
+    if (!target) return
     setView('filed')
-    setShelf(['proposed', 'rejected', 'parked'].includes(it.state) ? 'suggestions' : it.type === 'decision' ? 'decisions' : 'steps')
-    setTimeout(() => document.getElementById(`item-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200)
-  }, [focus, d])
+    setShelf(target.tab)
+    let tries = 0
+    const t = setInterval(() => {
+      const el = document.getElementById(`item-${target.id}`)
+      if (el || ++tries > 40) { clearInterval(t); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+    }, 100)
+    return () => clearInterval(t)
+  }, [target])
 
-  if (!d?.thread || !story) return <div className="p-8 text-mut">Loading</div>
+  if (!d?.thread) return <div className="p-8 text-mut">Loading</div>
   const th = d.thread
   const hue = hueOf(th.name, today?.threads)
   const color = hue === '#71717a' ? STATE_HEX[th.state] ?? '#8b8b95' : hue
@@ -75,15 +78,15 @@ export default function Thread() {
         <div className="nx-in flex flex-col gap-4" id="filed" style={{ '--d': '80ms' } as React.CSSProperties}>
           <Asks asks={asks} />
           {view === 'parts' && <Parts d={d} color={color} />}
-          {view === 'rules' && <Rules d={d} story={story} color={color} />}
+          {view === 'rules' && <Rules d={d} color={color} />}
           {view === 'history' && (
             <div className="flex flex-col gap-4">
               <ChapterList d={d} color={color} focus={chapter} />
-              <Made s={story} />
+              <Made d={d} />
               <Link to={`/thread/${encodeURIComponent(th.name)}/map`} className="flex items-center gap-2 self-start text-body text-soft hover:text-ink"><Network size={15} style={{ color }} />Map of how its notes, items and other projects connect<ArrowRight size={13} /></Link>
             </div>
           )}
-          {view === 'filed' && <Filed d={d} story={story} shelf={shelf} setShelf={setShelf} focus={focus} color={color} done={refresh} />}
+          {view === 'filed' && <Filed d={d} shelf={shelf} setShelf={setShelf} focus={target} color={color} done={refresh} />}
         </div>
       </div>
     </div>

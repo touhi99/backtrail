@@ -1,76 +1,7 @@
 import Charts
 import SwiftUI
 
-struct Story {
-    struct Session { let day: String; let title: String; let id: Int }
-    struct Made { let day: String; let title: String; let id: Int; let kind: String; let n: Int }
-    struct Event: Identifiable { let id: String; let day: String; let text: String; let quote: String?; let you: Bool; let type: String }
-    struct Turn { let day: String; let old: String; let new: String }
-    struct Settled: Identifiable { let id = UUID(); let text: String; let quote: String?; let you: Bool; let ok: Bool; let day: String; let answer: Bool; var item: J? = nil }
-
-    var sessions: [Session] = []
-    var made: [Made] = []
-    var steps: [J] = []
-    var events: [Event] = []
-    var turns: [Turn] = []
-    var settled: [Settled] = []
-    var first: String?
-    var last: String?
-
-    static func isYou(_ who: String?) -> Bool { who == "owner" || who == "you" }
-    static func isDone(_ s: String) -> Bool { s == "done" || s == "looks_done" }
-
-    private static func words(_ s: String) -> Set<String> {
-        Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 })
-    }
-    private static func similar(_ a: String, _ b: String) -> Double {
-        let A = words(a), B = words(b)
-        return Double(A.intersection(B).count) / Double(max(1, min(A.count, B.count)))
-    }
-
-    init(_ d: J) {
-        let live = d["items"].arr.filter { !["proposed", "rejected", "parked"].contains($0["state"].str) }
-        sessions = d["sources"].arr.filter { $0["kind"].str == "session" && $0["first_ts"].s != nil }
-            .map { Session(day: String($0["first_ts"].str.prefix(10)), title: $0["title"].str, id: $0["id"].int) }
-        made = d["sources"].arr.filter { ["artifact", "commit"].contains($0["kind"].str) && ($0["first_ts"].s != nil || $0["last_ts"].s != nil) }
-            .map { s in
-                let t = s["kind"].str == "commit" ? (s["last_ts"].s ?? s["first_ts"].str) : (s["first_ts"].s ?? s["last_ts"].str)
-                return Made(day: String(t.prefix(10)), title: s["title"].str, id: s["id"].int, kind: s["kind"].str, n: s["nchunks"].int)
-            }
-            .sorted { $0.day < $1.day }
-        steps = live.filter { $0["type"].str == "step" }
-
-
-        let claims = d["claims"].arr
-        events = claims.filter { ["state", "rationale"].contains($0["type"].str) && !$0["d"].str.isEmpty }
-            .map { Event(id: $0.id, day: $0["d"].str, text: $0["text"].str, quote: $0["q"].s, you: Self.isYou($0["speaker"].s), type: $0["type"].str) }
-        turns = claims.filter { $0["type"].str == "decision" && $0["status"].str == "superseded" && $0["newer"].s != nil
-            && Self.similar($0["text"].str, $0["newer"].str) < 0.6 }
-            .map { Turn(day: $0["d"].str, old: $0["text"].str, new: $0["newer"].str) }
-
-        var seen = Set<String>()
-        func add(_ x: Settled) { if seen.insert(x.text.lowercased()).inserted { settled.append(x) } }
-        for i in live where i["type"].str == "decision" && !(i["stale"].s ?? "").hasPrefix("superseded") {
-            add(Settled(text: i["title"].str, quote: i["quote"].s, you: i["origin"].str == "owner", ok: true, day: String(i["created"].str.prefix(10)), answer: false, item: i))
-        }
-        for i in live where i["type"].str == "question" && i["state"].str != "open" && i["answer"].s != nil {
-            add(Settled(text: i["title"].str, quote: i["answer"].s, you: i["origin"].str != "owner", ok: true, day: String(i["created"].str.prefix(10)), answer: true))
-        }
-        for c in claims where c["type"].str == "decision" && c["status"].str == "active" {
-            add(Settled(text: c["text"].str, quote: c["q"].s, you: Self.isYou(c["speaker"].s), ok: true, day: c["d"].str, answer: false))
-        }
-        let proposed = claims.filter { $0["type"].str == "decision" && $0["status"].str == "proposed" }
-            .sorted { a, b in
-                let ya = Self.isYou(a["speaker"].s), yb = Self.isYou(b["speaker"].s)
-                return ya != yb ? ya : a["d"].str > b["d"].str
-            }
-        for c in proposed { add(Settled(text: c["text"].str, quote: c["q"].s, you: Self.isYou(c["speaker"].s), ok: false, day: c["d"].str, answer: false)) }
-
-        let dates = (sessions.map(\.day) + made.filter { $0.kind == "artifact" }.map(\.day) + events.map(\.day)).filter { $0 > "2000" }.sorted()
-        first = dates.first
-        last = dates.last
-    }
-}
+func isDone(_ s: String) -> Bool { s == "done" || s == "looks_done" }
 
 private func dayDate(_ s: String) -> Date {
     let f = DateFormatter()
@@ -101,28 +32,63 @@ extension ISO8601DateFormatter {
     }()
 }
 
-struct SettledView: View {
-    let s: Story
-    @State private var all = false
+struct PagedRows<Row: View>: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var list: Paged
+    let size: Int
+    let row: (J) -> Row
+
+    init(_ thread: String, _ name: String, size: Int, @ViewBuilder row: @escaping (J) -> Row) {
+        _list = StateObject(wrappedValue: Paged(thread, name))
+        self.size = size
+        self.row = row
+    }
 
     var body: some View {
-        let ok = s.settled.filter(\.ok).count
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(list.rows) { r in
+                Divider().overlay(Color.line)
+                row(r)
+            }
+            if list.total > list.rows.count {
+                Divider().overlay(Color.line)
+                Button("Show \(min(size, list.total - list.rows.count)) more") { Task { await list.more(size) } }
+                    .buttonStyle(BtnStyle(kind: .ghost)).padding(.horizontal, 12).padding(.vertical, 8)
+            }
+        }
+        .task(id: store.tick) { await list.load(size) }
+    }
+}
+
+struct SettledView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var list: Paged
+
+    init(thread: String) {
+        _list = StateObject(wrappedValue: Paged(thread, "settled"))
+    }
+
+    var body: some View {
+        let ok = list.top["ok"].int
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("What you settled").font(.system(size: 15, weight: .semibold))
-                Text("\(s.settled.count) decisions, \(ok) confirmed").font(.system(size: 12.5)).foregroundStyle(Color.mut)
+                Text("\(list.total) decisions, \(ok) confirmed").font(.system(size: 12.5)).foregroundStyle(Color.mut)
             }
-            if s.settled.isEmpty { Text("No decisions yet.").font(.system(size: 13)).foregroundStyle(Color.mut) }
+            if list.loaded && list.total == 0 { Text("No decisions yet.").font(.system(size: 13)).foregroundStyle(Color.mut) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
-                ForEach(all ? s.settled : Array(s.settled.prefix(12))) { x in
+                ForEach(Array(list.rows.enumerated()), id: \.offset) { _, x in
+                    let item = x["item"].isNull ? nil : x["item"]
+                    let you = x["you"].bool
+                    let answer = x["answer"].bool
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(x.text).font(.system(size: 14.5, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                        if let q = x.quote, !q.isEmpty {
-                            Text(x.answer ? q : "“\(clip(q, 150))”").font(.system(size: 12.5)).italic().foregroundStyle(Color.mut)
+                        Text(x["text"].str).font(.system(size: 14.5, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        if let q = x["quote"].s, !q.isEmpty {
+                            Text(answer ? q : "“\(clip(q, 150))”").font(.system(size: 12.5)).italic().foregroundStyle(Color.mut)
                                 .padding(.leading, 10).overlay(alignment: .leading) { Rectangle().fill(Color.line2).frame(width: 2) }
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        let also = x.item?["also"].arr ?? []
+                        let also = item?["also"].arr ?? []
                         if !also.isEmpty {
                             Text("Also considered: " + alsoText(also))
                                 .font(.system(size: 12.5)).foregroundStyle(Color.mut).lineLimit(2)
@@ -130,49 +96,59 @@ struct SettledView: View {
                         }
                         Spacer(minLength: 0)
                         HStack(spacing: 8) {
-                            Chip(text: x.answer ? (x.you ? "You answered" : "Claude answered") : x.you ? "You said" : "Claude",
-                                 color: x.you ? .accent : .moving)
-                            if x.ok { Text("✓ confirmed").foregroundStyle(Color.accent) }
-                            Text(dayFmt(x.day))
-                            if let it = x.item { Spacer(minLength: 0); ItemActions(i: it) }
+                            Chip(text: answer ? (you ? "You answered" : "Claude answered") : you ? "You said" : "Claude",
+                                 color: you ? .accent : .moving)
+                            if x["ok"].bool { Text("✓ confirmed").foregroundStyle(Color.accent) }
+                            Text(dayFmt(x["day"].s))
+                            if let it = item { Spacer(minLength: 0); ItemActions(i: it) }
                         }
                         .font(.system(size: 11.5)).foregroundStyle(Color.mut)
                     }
                     .padding(14).frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
                     .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(x.ok ? Color.accent.opacity(0.27) : .clear, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(x["ok"].bool ? Color.accent.opacity(0.27) : .clear, lineWidth: 1))
                 }
             }
-            if s.settled.count > 12 {
-                Button(all ? "Show fewer" : "Show all \(s.settled.count)") { all.toggle() }
+            if list.total > list.rows.count {
+                Button("Show \(min(12, list.total - list.rows.count)) more") { Task { await list.more(12) } }
                     .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accent)
             }
         }
         .padding(20).panel(radius: 18)
+        .task(id: store.tick) { await list.load(12) }
     }
 }
 
 struct MadeView: View {
     @EnvironmentObject var store: Store
-    let s: Story
+    let d: J
+    @StateObject private var list: Paged
+
+    init(d: J) {
+        self.d = d
+        _list = StateObject(wrappedValue: Paged(d["thread"]["name"].str, "made"))
+    }
 
     var body: some View {
+        let total = d["counts"]["made"].int
+        let made = list.loaded ? list.rows : d["made"].arr
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Made").font(.system(size: 15, weight: .semibold))
-                Text("\(s.made.count)").font(.system(size: 12.5)).foregroundStyle(Color.mut)
+                Text("\(total)").font(.system(size: 12.5)).foregroundStyle(Color.mut)
             }
-            if s.made.isEmpty { Text("Nothing made yet.").font(.system(size: 13)).foregroundStyle(Color.mut) }
+            if made.isEmpty { Text("Nothing made yet.").font(.system(size: 13)).foregroundStyle(Color.mut) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], alignment: .leading, spacing: 14) {
-                ForEach(Array(s.made.reversed().enumerated()), id: \.offset) { _, m in
-                    Button { store.go(.source(m.id, chunk: nil)) } label: {
+                ForEach(made) { m in
+                    let commit = m["kind"].str == "commit"
+                    Button { store.go(.source(m["id"].int, chunk: nil)) } label: {
                         VStack(alignment: .leading, spacing: 10) {
-                            Image(systemName: m.kind == "commit" ? "arrow.triangle.branch" : "doc.richtext")
-                                .font(.system(size: 18)).foregroundStyle(m.kind == "commit" ? Color.accent : Color.purple)
+                            Image(systemName: commit ? "arrow.triangle.branch" : "doc.richtext")
+                                .font(.system(size: 18)).foregroundStyle(commit ? Color.accent : Color.purple)
                                 .frame(width: 38, height: 38)
-                                .background((m.kind == "commit" ? Color.accent : Color.purple).opacity(0.13), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                            Text(m.title).font(.system(size: 13.5, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
-                            Text(m.kind == "commit" ? "Commits, \(dayFmt(m.day))" : dayFmt(m.day)).font(.system(size: 12)).foregroundStyle(Color.mut)
+                                .background((commit ? Color.accent : Color.purple).opacity(0.13), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            Text(m["title"].str).font(.system(size: 13.5, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(commit ? "Commits, \(dayFmt(m["day"].s))" : dayFmt(m["day"].s)).font(.system(size: 12)).foregroundStyle(Color.mut)
                         }
                         .padding(14).frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
                         .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -181,6 +157,10 @@ struct MadeView: View {
                     .buttonStyle(.plain).modifier(HoverLift())
                 }
             }
+            if total > made.count {
+                Button("Show \(min(12, total - made.count)) more") { Task { if list.loaded { await list.more(12) } else { await list.load(made.count + 12) } } }
+                    .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accent)
+            }
         }
         .padding(20).panel(radius: 18)
     }
@@ -188,19 +168,18 @@ struct MadeView: View {
 
 struct SourcesView: View {
     @EnvironmentObject var store: Store
-    let sources: [J]
-    @State private var shown = 15
+    let thread: String
+    let total: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Sources").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Text("\(sources.count)").font(.system(size: 12.5)).foregroundStyle(Color.mut)
+                Text("\(total)").font(.system(size: 12.5)).foregroundStyle(Color.mut)
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
-            ForEach(sources.prefix(shown)) { s in
-                Divider().overlay(Color.line)
+            PagedRows(thread, "sources", size: 15) { s in
                 RowButton { store.go(.source(s["id"].int, chunk: nil)) } label: {
                     HStack(spacing: 12) {
                         Circle().fill(SOURCE_KIND_COLOR[s["kind"].str] ?? .mut).frame(width: 8, height: 8)
@@ -210,35 +189,36 @@ struct SourcesView: View {
                     }
                 }
             }
-            if sources.count > shown {
-                Divider().overlay(Color.line)
-                Button("Show \(min(15, sources.count - shown)) more") { shown += 15 }
-                    .buttonStyle(BtnStyle(kind: .ghost)).padding(.horizontal, 12).padding(.vertical, 8)
-            }
         }
         .panel(radius: 18)
     }
 }
 
 struct ArtifactsView: View {
+    @EnvironmentObject var store: Store
     @Environment(\.openURL) private var openURL
-    let artifacts: [J]
-    @State private var shown = 15
+    @StateObject private var list: Paged
+    let total: Int
+
+    init(thread: String, total: Int) {
+        _list = StateObject(wrappedValue: Paged(thread, "artifacts"))
+        self.total = total
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Artifacts").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Text("\(artifacts.count)").font(.system(size: 12.5)).foregroundStyle(Color.mut)
+                Text("\(total)").font(.system(size: 12.5)).foregroundStyle(Color.mut)
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
-            if artifacts.isEmpty {
+            if total == 0 {
                 Text("No artifact links found for this project.").font(.system(size: 13)).foregroundStyle(Color.mut)
                     .padding(.horizontal, 20).padding(.bottom, 20)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 18, alignment: .top)], alignment: .leading, spacing: 20) {
-                ForEach(artifacts.prefix(shown)) { a in
+                ForEach(list.rows) { a in
                     Button { if let u = URL(string: a["url"].str) { openURL(u) } } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             if a["source_id"].isNull {
@@ -262,12 +242,13 @@ struct ArtifactsView: View {
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 16)
-            if artifacts.count > shown {
+            if list.total > list.rows.count {
                 Divider().overlay(Color.line)
-                Button("Show \(min(15, artifacts.count - shown)) more") { shown += 15 }
+                Button("Show \(min(15, list.total - list.rows.count)) more") { Task { await list.more(15) } }
                     .buttonStyle(BtnStyle(kind: .ghost)).padding(.horizontal, 12).padding(.vertical, 8)
             }
         }
         .panel(radius: 18)
+        .task(id: store.tick) { await list.load(15) }
     }
 }

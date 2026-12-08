@@ -48,18 +48,6 @@ func restateHeads(_ decs: [Dec], _ links: [DLink]) -> [String: Dec] {
     return head
 }
 
-private func chainOf(_ start: String, _ links: [DLink]) -> Set<String> {
-    var seen = Set<String>(), stack = [start]
-    while let cur = stack.popLast() {
-        if !seen.insert(cur).inserted { continue }
-        for l in links {
-            if l.a == cur { stack.append(l.b) }
-            if l.b == cur { stack.append(l.a) }
-        }
-    }
-    return seen
-}
-
 private func dayDate(_ d: String) -> Double {
     let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
     return f.date(from: String(d.prefix(10)))?.timeIntervalSince1970 ?? 0
@@ -126,17 +114,8 @@ struct DecisionsView: View {
     @State private var closed = false
     @State private var view: J?
 
-
-    private var decisions: [Dec] { view?["decisions"].arr.map(Dec.init) ?? [] }
-    private var links: [DLink] { view?["links"].arr.map(DLink.init) ?? [] }
-
-    private var newestTurn: String? {
-        let by = Dictionary(decisions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return links.filter { $0.kind == "changed" && by[$0.a].map { !$0.outside } == true }
-            .max { by[$0.a]!.day < by[$1.a]!.day }?.a
-    }
-
-    private var shownFocus: String? { closed ? nil : (focus ?? newestTurn) }
+    private var asked: String { closed ? "-" : (focus ?? "") }
+    private var shownFocus: String? { closed ? nil : (focus ?? view.flatMap { $0["focus"].isNull ? nil : $0["focus"].str }) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -144,9 +123,9 @@ struct DecisionsView: View {
                 Text(project).font(.system(size: 13)).foregroundStyle(Color.mut)
                 Text("Decisions").font(.system(size: 22, weight: .semibold)).tracking(-0.3)
             }
-            if view != nil {
+            if let view {
                 HStack(alignment: .top, spacing: 16) {
-                    StrandsCanvas(project: project, decisions: decisions, links: links, focus: shownFocus) { id in
+                    StrandsCanvas(model: StrandModel(view)) { id in
                         if id == shownFocus { closed = true } else { focus = id; closed = false }
                     }
                     .background(DarkStage())
@@ -164,8 +143,8 @@ struct DecisionsView: View {
         .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(PageGlow())
-        .task(id: "\(project)-\(store.tick)") {
-            view = try? await API.get("/api/kg/decisions?project=\(API.q(project))")
+        .task(id: "\(project)-\(asked)-\(store.tick)") {
+            view = try? await API.get("/api/kg/decisions?project=\(API.q(project))\(asked.isEmpty ? "" : "&d=\(API.q(asked))")")
         }
     }
 }
@@ -200,75 +179,52 @@ private struct Legend: View {
     }
 }
 
-private struct StrandNode { let d: Dec; let strand: String; let now: Bool }
+private struct StrandNode {
+    let id, title, day, strand: String
+    let live, outside, now, on, lit: Bool
+
+    init(_ j: J) {
+        id = j["id"].str; title = j["title"].str; day = j["day"].str; strand = j["strand"].str
+        live = j["live"].bool; outside = j["outside"].bool; now = j["now"].bool; on = j["on"].bool; lit = j["lit"].bool
+    }
+}
 
 private struct StrandModel {
-    var head: [String: Dec] = [:]
-    var strands: [String] = []
-    var nodes: [StrandNode] = []
-    var arcs: [(Dec, Dec)] = []
+    let lit: Bool
+    let strands: [String]
+    let nodes: [StrandNode]
+    let arcs: [(String, String)]
 
-    init(project: String, decisions: [Dec], links: [DLink], focus: String?) {
-        head = restateHeads(decisions, links)
-        var seenHead = Set<String>(), heads: [Dec] = []
-        for d in decisions { let h = head[d.id]!; if seenHead.insert(h.id).inserted { heads.append(h) } }
-        let all = links.filter { $0.kind == "changed" }.compactMap { l -> (Dec, Dec)? in
-            guard let f = head[l.b], let t = head[l.a], f.id != t.id else { return nil }
-            return (f, t)
-        }
-        let chained = Set(all.flatMap { [$0.0.id, $0.1.id] })
-        var rank: [String: Int] = [:]
-        for d in decisions { for s in d.subjects where s != project { rank[s, default: 0] += 1 } }
-        func subj(_ d: Dec) -> String {
-            d.subjects.filter { $0 != project }.max { (rank[$0] ?? 0) < (rank[$1] ?? 0) } ?? project
-        }
-        var score: [String: (c: Int, n: Int)] = [:]
-        for h in heads { let k = subj(h); var v = score[k] ?? (0, 0); v.n += 1; if chained.contains(h.id) { v.c += 1 }; score[k] = v }
-        let lit = focus.map { chainOf($0, links) } ?? []
-        let head = self.head
-        let must = Array(Set(heads.filter { h in lit.contains(h.id) || decisions.contains { head[$0.id]?.id == h.id && lit.contains($0.id) } }.map(subj)))
-        let ranked = score.sorted { $0.value.c != $1.value.c ? $0.value.c > $1.value.c : $0.value.n > $1.value.n }.map(\.key).filter { !must.contains($0) }
-        strands = Array((must + ranked).prefix(max(6, must.count)))
-        for st in strands {
-            let mine = heads.filter { subj($0) == st && !$0.outside }
-            let current = mine.filter(\.live).max { $0.day < $1.day }
-            for h in heads where subj(h) == st && chained.contains(h.id) { nodes.append(StrandNode(d: h, strand: st, now: h.id == current?.id)) }
-            if let current, !chained.contains(current.id) { nodes.append(StrandNode(d: current, strand: st, now: true)) }
-        }
-        let shown = Set(nodes.map(\.d.id))
-        arcs = all.filter { shown.contains($0.0.id) && shown.contains($0.1.id) }
+    init(_ j: J) {
+        lit = !j["focus"].isNull
+        strands = j["strands"].arr.map(\.str)
+        nodes = j["nodes"].arr.map(StrandNode.init)
+        arcs = j["arcs"].arr.map { ($0["from"].str, $0["to"].str) }
     }
 }
 
 private struct StrandsCanvas: View {
-    let project: String
-    let decisions: [Dec]
-    let links: [DLink]
-    let focus: String?
+    let model: StrandModel
     let pick: (String) -> Void
     @State private var tip: StrandNode?
 
     var body: some View {
-        let model = StrandModel(project: project, decisions: decisions, links: links, focus: focus)
+        let byId = Dictionary(model.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let lit = model.lit
         let H = CGFloat(120 + model.strands.count * 84)
         GeometryReader { geo in
             let W = geo.size.width
             let L: CGFloat = 150, R: CGFloat = 230
-            let days = model.nodes.map { dayDate($0.d.day) }
+            let days = model.nodes.map { dayDate($0.day) }
             let t0 = days.min() ?? 0, t1 = days.max() ?? 0
             let xOf = { (d: String) -> CGFloat in L + CGFloat(t1 == t0 ? 0.5 : (dayDate(d) - t0) / (t1 - t0)) * max(120, W - L - R) }
             let yOf = { (s: String) -> CGFloat in 56 + CGFloat(model.strands.firstIndex(of: s) ?? 0) * 84 }
             let px = spread(model, xOf)
-            let lit = focus.map { chainOf($0, links) }
-            let on = { (id: String) -> Bool in
-                guard let lit else { return true }
-                return lit.contains(id) || decisions.contains { model.head[$0.id]?.id == id && lit.contains($0.id) }
-            }
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, sz in
                     drawStars(ctx, sz)
                     for st in model.strands {
-                        let xs = model.nodes.filter { $0.strand == st }.map { px[$0.d.id]! }
+                        let xs = model.nodes.filter { $0.strand == st }.map { px[$0.id]! }
                         guard let a = xs.min(), let b = xs.max() else { continue }
                         var p = Path(); p.move(to: CGPoint(x: a - 60, y: yOf(st))); p.addLine(to: CGPoint(x: b, y: yOf(st)))
                         ctx.stroke(p, with: .linearGradient(Gradient(colors: [Color(hex: 0x3a3a44, opacity: 0), Color(hex: 0x4a4a55)]),
@@ -286,19 +242,19 @@ private struct StrandsCanvas: View {
                         }
                     }
                     for (f, t) in model.arcs {
-                        guard let fn = model.nodes.first(where: { $0.d.id == f.id }), let tn = model.nodes.first(where: { $0.d.id == t.id }) else { continue }
-                        let a = CGPoint(x: px[f.id]!, y: yOf(fn.strand)), b = CGPoint(x: px[t.id]!, y: yOf(tn.strand))
+                        guard let fn = byId[f], let tn = byId[t] else { continue }
+                        let a = CGPoint(x: px[f]!, y: yOf(fn.strand)), b = CGPoint(x: px[t]!, y: yOf(tn.strand))
                         let lift: CGFloat = a.y == b.y ? -max(26, abs(b.x - a.x) * 0.22) : 0
                         var p = Path(); p.move(to: a)
                         p.addCurve(to: b, control1: CGPoint(x: a.x + (b.x - a.x) * 0.4, y: a.y + lift), control2: CGPoint(x: b.x - (b.x - a.x) * 0.4, y: b.y + lift))
-                        let bright = lit == nil || (on(f.id) && on(t.id))
-                        ctx.stroke(p, with: .color(AMBER.opacity(bright ? (lit == nil ? 0.7 : 1) : 0.06)), lineWidth: bright && lit != nil ? 2.6 : 1.8)
+                        let bright = !lit || (fn.on && tn.on)
+                        ctx.stroke(p, with: .color(AMBER.opacity(bright ? (lit ? 1 : 0.7) : 0.06)), lineWidth: bright && lit ? 2.6 : 1.8)
                     }
                     for n in model.nodes {
-                        let c = CGPoint(x: px[n.d.id]!, y: yOf(n.strand))
+                        let c = CGPoint(x: px[n.id]!, y: yOf(n.strand))
                         var g = ctx
-                        g.opacity = on(n.d.id) ? 1 : 0.15
-                        if n.d.live {
+                        g.opacity = n.on ? 1 : 0.15
+                        if n.live {
                             let r: CGFloat = n.now ? 8 : 6
                             g.fill(Path(ellipseIn: CGRect(x: c.x - r - 9, y: c.y - r - 9, width: (r + 9) * 2, height: (r + 9) * 2)), with: .color(GREEN.opacity(0.14)))
                             g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(GREEN))
@@ -308,7 +264,7 @@ private struct StrandsCanvas: View {
                             g.fill(ring, with: .color(Color(hex: 0x0e0e11)))
                             g.stroke(ring, with: .color(REPLACED), lineWidth: 1.6)
                         }
-                        if focus != nil && lit?.contains(n.d.id) == true {
+                        if n.lit {
                             g.stroke(Path(ellipseIn: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)), with: .color(.white.opacity(0.7)), lineWidth: 1)
                         }
                     }
@@ -316,30 +272,30 @@ private struct StrandsCanvas: View {
                 ForEach(model.strands, id: \.self) { st in
                     Text(st).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.soft).lineLimit(1)
                         .frame(width: 118, alignment: .leading)
-                        .offset(x: 20, y: yOf(st) - 9).opacity(lit == nil ? 1 : 0.4)
+                        .offset(x: 20, y: yOf(st) - 9).opacity(lit ? 0.4 : 1)
                 }
-                ForEach(model.nodes.filter(\.now), id: \.d.id) { n in
-                    Text(n.d.title).font(.system(size: 13)).lineLimit(2).frame(width: 200, alignment: .leading)
-                        .offset(x: px[n.d.id]! + 18, y: yOf(n.strand) - 17).opacity(on(n.d.id) ? 1 : 0.15)
+                ForEach(model.nodes.filter(\.now), id: \.id) { n in
+                    Text(n.title).font(.system(size: 13)).lineLimit(2).frame(width: 200, alignment: .leading)
+                        .offset(x: px[n.id]! + 18, y: yOf(n.strand) - 17).opacity(n.on ? 1 : 0.15)
                         .allowsHitTesting(false)
                 }
-                if let t = tip, !t.d.outside {
+                if let t = tip, !t.outside {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(dayFmt(t.d.day)).font(.system(size: 11.5)).foregroundStyle(Color.mut)
-                        Text(t.d.title).font(.system(size: 12.5)).lineLimit(3)
+                        Text(dayFmt(t.day)).font(.system(size: 11.5)).foregroundStyle(Color.mut)
+                        Text(t.title).font(.system(size: 12.5)).lineLimit(3)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8).frame(width: 260, alignment: .leading)
                     .background(Color(hex: 0x0f0f12).opacity(0.96), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
-                    .offset(x: min(px[t.d.id]! + 14, W - 270), y: yOf(t.strand) + 14)
+                    .offset(x: min(px[t.id]! + 14, W - 270), y: yOf(t.strand) + 14)
                     .allowsHitTesting(false)
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture(coordinateSpace: .local) { loc in if let n = nodeAt(loc, model, px, yOf) { pick(n.d.id) } }
+            .onTapGesture(coordinateSpace: .local) { loc in if let n = nodeAt(loc, model, px, yOf) { pick(n.id) } }
             .onContinuousHover(coordinateSpace: .local) { phase in
                 switch phase {
-                case .active(let loc): let n = nodeAt(loc, model, px, yOf); if n?.d.id != tip?.d.id { tip = n }
+                case .active(let loc): let n = nodeAt(loc, model, px, yOf); if n?.id != tip?.id { tip = n }
                 case .ended: tip = nil
                 }
             }
@@ -351,16 +307,16 @@ private struct StrandsCanvas: View {
         var out: [String: CGFloat] = [:]
         for st in m.strands {
             var last = -CGFloat.infinity
-            for n in m.nodes.filter({ $0.strand == st }).sorted(by: { xOf($0.d.day) < xOf($1.d.day) }) {
-                let v = max(xOf(n.d.day), last + 20); out[n.d.id] = v; last = v
+            for n in m.nodes.filter({ $0.strand == st }).sorted(by: { xOf($0.day) < xOf($1.day) }) {
+                let v = max(xOf(n.day), last + 20); out[n.id] = v; last = v
             }
         }
         return out
     }
 
     private func nodeAt(_ loc: CGPoint, _ m: StrandModel, _ px: [String: CGFloat], _ yOf: (String) -> CGFloat) -> StrandNode? {
-        m.nodes.min { hypot(px[$0.d.id]! - loc.x, yOf($0.strand) - loc.y) < hypot(px[$1.d.id]! - loc.x, yOf($1.strand) - loc.y) }
-            .flatMap { hypot(px[$0.d.id]! - loc.x, yOf($0.strand) - loc.y) <= 16 ? $0 : nil }
+        m.nodes.min { hypot(px[$0.id]! - loc.x, yOf($0.strand) - loc.y) < hypot(px[$1.id]! - loc.x, yOf($1.strand) - loc.y) }
+            .flatMap { hypot(px[$0.id]! - loc.x, yOf($0.strand) - loc.y) <= 16 ? $0 : nil }
     }
 }
 

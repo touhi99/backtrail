@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Lightbulb, X } from 'lucide-react'
 import { dayFmt, useApi } from '@/lib/api'
-import type { DChain, DDecision, DLink, DProjectView } from '@/lib/types'
+import type { DChain, DDecision, DLink, DProjectView, StrandNode } from '@/lib/types'
 import '@/next.css'
 
 const AMBER = '#fbbf24', GREEN = '#34d399', VIOLET = '#c084fc', MUT = '#8b8b95'
@@ -36,69 +36,27 @@ function groups(decisions: DDecision[], links: DLink[]) {
   return { head, members: (id: string) => by.get(find(id)) ?? [] }
 }
 
-function laneOf(d: DDecision, project: string, rank: Map<string, number>) {
-  const others = d.subjects.filter((s) => s !== project)
-  if (!others.length) return ''
-  return others.slice().sort((a, b) => (rank.get(b) ?? 0) - (rank.get(a) ?? 0))[0]
-}
-
 const live = (d: DDecision) => d.state === 'settled' && !d.superseded_by
-
-function chainOf(start: string, links: DLink[]) {
-  const seen = new Set<string>()
-  const stack = [start]
-  while (stack.length) {
-    const cur = stack.pop()!
-    if (seen.has(cur)) continue
-    seen.add(cur)
-    for (const l of links) { if (l.a === cur) stack.push(l.b); if (l.b === cur) stack.push(l.a) }
-  }
-  return seen
-}
 
 const STARS = Array.from({ length: 70 }, (_, i) => ({ x: (i * 977) % 1000 / 1000, y: (i * 613) % 1000 / 1000, r: (i % 3) * 0.35 + 0.4 }))
 
-function Strands({ view, focus, pick }: { view: DProjectView; focus: string; pick: (id: string) => void }) {
+function Strands({ view: model, pick }: { view: DProjectView; pick: (id: string) => void }) {
   const { ref, w } = useWidth()
-  const [tip, setTip] = useState<{ d: DDecision; x: number; y: number } | null>(null)
-  const model = useMemo(() => {
-    const { head } = groups(view.decisions, view.links)
-    const heads = [...new Set(view.decisions.map((d) => head.get(d.id)!))]
-    const arcs = view.links.filter((l) => l.kind === 'changed').map((l) => ({ from: head.get(l.b), to: head.get(l.a) })).filter((a): a is { from: DDecision; to: DDecision } => !!a.from && !!a.to && a.from.id !== a.to.id)
-    const chained = new Set(arcs.flatMap((a) => [a.from.id, a.to.id]))
-    const rank = new Map<string, number>()
-    for (const d of view.decisions) for (const x of d.subjects) if (x !== view.name) rank.set(x, (rank.get(x) ?? 0) + 1)
-    const subj = new Map(heads.map((h) => [h.id, laneOf(h, view.name, rank) || view.name]))
-    const score = new Map<string, { c: number; n: number }>()
-    for (const h of heads) { const k = subj.get(h.id)!; if (!k) continue; const v = score.get(k) ?? { c: 0, n: 0 }; v.n++; if (chained.has(h.id)) v.c++; score.set(k, v) }
-    const lit = focus ? chainOf(focus, view.links) : new Set<string>()
-    const must = [...new Set(heads.filter((h) => lit.has(h.id) || view.decisions.some((m) => head.get(m.id)?.id === h.id && lit.has(m.id))).map((h) => subj.get(h.id)!))]
-    const ranked = [...score.entries()].sort((a, b) => b[1].c - a[1].c || b[1].n - a[1].n).map(([k]) => k).filter((k) => !must.includes(k))
-    const strands = [...must, ...ranked].slice(0, Math.max(6, must.length))
-    const nodes: { d: DDecision; strand: string; now: boolean }[] = []
-    for (const st of strands) {
-      const mine = heads.filter((h) => subj.get(h.id) === st && !h.outside)
-      const current = mine.filter(live).sort((a, b) => b.day.localeCompare(a.day))[0]
-      for (const h of heads.filter((h) => subj.get(h.id) === st && chained.has(h.id))) nodes.push({ d: h, strand: st, now: h.id === current?.id })
-      if (current && !chained.has(current.id)) nodes.push({ d: current, strand: st, now: true })
-    }
-    const shown = new Set(nodes.map((n) => n.d.id))
-    return { head, strands, nodes, arcs: arcs.filter((a) => shown.has(a.from.id) && shown.has(a.to.id)) }
-  }, [view, focus])
+  const [tip, setTip] = useState<{ d: StrandNode; x: number; y: number } | null>(null)
   const H = 120 + model.strands.length * 84
   const L = 150, R = 230
-  const days = model.nodes.map((n) => Date.parse(n.d.day))
+  const days = model.nodes.map((n) => Date.parse(n.day))
   const t0 = Math.min(...days), t1 = Math.max(...days)
   const x = (day: string) => L + (t1 === t0 ? 0.5 : (Date.parse(day) - t0) / (t1 - t0)) * Math.max(120, w - L - R)
   const y = (st: string) => 56 + model.strands.indexOf(st) * 84
   const px = new Map<string, number>()
   for (const st of model.strands) {
     let last = -Infinity
-    for (const n of model.nodes.filter((m) => m.strand === st).sort((a, b) => x(a.d.day) - x(b.d.day))) { const v = Math.max(x(n.d.day), last + 20); px.set(n.d.id, v); last = v }
+    for (const n of model.nodes.filter((m) => m.strand === st).sort((a, b) => x(a.day) - x(b.day))) { const v = Math.max(x(n.day), last + 20); px.set(n.id, v); last = v }
   }
-  const nx = (d: DDecision) => px.get(d.id) ?? x(d.day)
-  const lit = focus ? chainOf(focus, view.links) : null
-  const on = (id: string) => !lit || lit.has(id) || view.decisions.some((m) => model.head.get(m.id)?.id === id && lit.has(m.id))
+  const nx = (d: StrandNode) => px.get(d.id) ?? x(d.day)
+  const byId = new Map(model.nodes.map((n) => [n.id, n]))
+  const lit = model.focus !== null
   const ticks = t1 > t0 ? [0, 0.25, 0.5, 0.75, 1].map((f) => new Date(t0 + f * (t1 - t0)).toISOString().slice(0, 10)) : []
   if (!model.strands.length) return <div ref={ref} className="px-6 py-16 text-center text-mut">No decisions with a subject yet.</div>
   return (
@@ -111,21 +69,23 @@ function Strands({ view, focus, pick }: { view: DProjectView; focus: string; pic
         </defs>
         {STARS.map((st, i) => <circle key={i} cx={st.x * w} cy={st.y * H} r={st.r} fill="#fff" opacity={0.12} />)}
         {model.strands.map((st) => {
-          const xs = model.nodes.filter((n) => n.strand === st).map((n) => nx(n.d))
+          const xs = model.nodes.filter((n) => n.strand === st).map(nx)
           return <path key={st} d={`M${Math.min(...xs) - 60},${y(st)} L${Math.max(...xs)},${y(st)}`} stroke="url(#strand)" strokeWidth={2} opacity={lit ? 0.35 : 1} />
         })}
         <line x1={L - 20} x2={w - R + 40} y1={H - 44} y2={H - 44} stroke="url(#trunk)" strokeWidth={2} filter="url(#glow)" />
         {ticks.map((d) => <text key={d} x={x(d)} y={H - 20} fontSize={11.5} fill={MUT} textAnchor="middle">{dayFmt(d)}</text>)}
         {model.arcs.map((a, i) => {
-          const fx = nx(a.from), fy = y(model.nodes.find((n) => n.d.id === a.from.id)!.strand), tx = nx(a.to), ty = y(model.nodes.find((n) => n.d.id === a.to.id)!.strand)
-          const bright = lit ? on(a.from.id) && on(a.to.id) : true
+          const from = byId.get(a.from)!, to = byId.get(a.to)!
+          const fx = nx(from), fy = y(from.strand), tx = nx(to), ty = y(to.strand)
+          const bright = lit ? from.on && to.on : true
           const lift = fy === ty ? -Math.max(26, Math.abs(tx - fx) * 0.22) : 0
           return <path key={i} d={`M${fx},${fy} C${fx + (tx - fx) * 0.4},${fy + lift} ${tx - (tx - fx) * 0.4},${ty + lift} ${tx},${ty}`} fill="none" stroke={AMBER} strokeWidth={bright && lit ? 2.6 : 1.8} opacity={bright ? (lit ? 1 : 0.7) : 0.06} filter={bright && lit ? 'url(#glow)' : undefined} />
         })}
-        {model.nodes.map(({ d, strand, now }) => {
-          const cx = nx(d), cy = y(strand), alive = live(d), sel = focus && on(d.id)
+        {model.nodes.map((d) => {
+          const { strand, now } = d
+          const cx = nx(d), cy = y(strand), alive = d.live, sel = lit && d.on
           return (
-            <g key={d.id} style={{ cursor: 'pointer' }} opacity={on(d.id) ? 1 : 0.15} onClick={() => pick(d.id)} onMouseEnter={() => setTip({ d, x: cx, y: cy })} onMouseLeave={() => setTip(null)}>
+            <g key={d.id} style={{ cursor: 'pointer' }} opacity={d.on ? 1 : 0.15} onClick={() => pick(d.id)} onMouseEnter={() => setTip({ d, x: cx, y: cy })} onMouseLeave={() => setTip(null)}>
               <circle cx={cx} cy={cy} r={16} fill="transparent" />
               {now && <circle className="nx-pulse" cx={cx} cy={cy} r={15} fill="none" stroke={GREEN} strokeOpacity={0.45} />}
               {alive ? <circle cx={cx} cy={cy} r={now ? 8 : 6} fill={GREEN} filter="url(#glow)" /> : <circle cx={cx} cy={cy} r={5.5} fill="#0e0e11" stroke="#6b6b75" strokeWidth={1.6} />}
@@ -135,8 +95,8 @@ function Strands({ view, focus, pick }: { view: DProjectView; focus: string; pic
         })}
       </svg>
       {model.strands.map((st) => <div key={st} className="absolute left-5 w-[118px] truncate text-body font-semibold text-soft" style={{ top: y(st) - 10, opacity: lit ? 0.4 : 1 }} title={st}>{st}</div>)}
-      {model.nodes.filter((n) => n.now).map(({ d, strand }) => (
-        <button key={d.id} type="button" onClick={() => pick(d.id)} className="absolute line-clamp-2 w-[200px] text-left text-body leading-snug text-ink transition hover:text-white" style={{ left: nx(d) + 18, top: y(strand) - 17, opacity: on(d.id) ? 1 : 0.15 }}>{d.title}</button>
+      {model.nodes.filter((n) => n.now).map((d) => (
+        <button key={d.id} type="button" onClick={() => pick(d.id)} className="absolute line-clamp-2 w-[200px] text-left text-body leading-snug text-ink transition hover:text-white" style={{ left: nx(d) + 18, top: y(d.strand) - 17, opacity: d.on ? 1 : 0.15 }}>{d.title}</button>
       ))}
       {tip && !tip.d.outside && (
         <div className="pointer-events-none absolute z-10 w-[260px] rounded-xl border border-line2 bg-[#0f0f12]/95 px-3 py-2 text-fine leading-snug shadow-xl backdrop-blur" style={{ left: Math.min(tip.x + 14, w - 270), top: tip.y + 14 }}>
@@ -205,13 +165,8 @@ export default function DecisionGraph() {
   const project = useParams().name ?? ''
   const raw = sp.get('d')
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n) }
-  const { data: view } = useApi<DProjectView>(project ? `/api/kg/decisions?project=${encodeURIComponent(project)}` : null)
-  const newestTurn = useMemo(() => {
-    if (!view) return ''
-    const by = new Map(view.decisions.map((d) => [d.id, d]))
-    return view.links.filter((l) => l.kind === 'changed' && by.get(l.a) && !by.get(l.a)!.outside).sort((a, b) => by.get(b.a)!.day.localeCompare(by.get(a.a)!.day))[0]?.a ?? ''
-  }, [view])
-  const focus = raw === '-' ? '' : raw ?? newestTurn
+  const { data: view } = useApi<DProjectView>(project ? `/api/kg/decisions?project=${encodeURIComponent(project)}${raw === null ? '' : `&d=${encodeURIComponent(raw)}`}` : null)
+  const focus = raw === '-' ? '' : raw ?? view?.focus ?? ''
   return (
     <div className="nx-page">
       <div className="relative mx-auto flex max-w-[1240px] flex-col gap-5">
@@ -229,7 +184,7 @@ export default function DecisionGraph() {
                 <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full border-[1.6px] border-[#6b6b75]" />Replaced</span>
                 <span className="flex items-center gap-1.5"><span className="h-[2px] w-4 rounded" style={{ background: AMBER }} />Changed</span>
               </div>
-              <Strands view={view} focus={focus} pick={(id) => set('d', id === focus ? '-' : id)} />
+              <Strands view={view} pick={(id) => set('d', id === focus ? '-' : id)} />
             </section>
             {focus && <div className="sticky top-4 w-[360px] shrink-0"><Chain id={focus} project={project} close={() => set('d', '-')} /></div>}
           </div>

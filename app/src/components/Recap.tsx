@@ -36,11 +36,6 @@ export const builtOn = (i: Item, last: string) => {
   return last && u > last ? last : u
 }
 
-export const lifeStart = (d: ThreadDetail) => d.recap?.first || [
-  ...d.sources.filter((s) => s.kind === 'session' && s.first_ts > '2000').map((s) => s.first_ts.slice(0, 10)),
-  ...d.items.filter((i) => i.type === 'decision' && i.state === 'settled').map((i) => (i.source_ts ?? i.created ?? '').slice(0, 10)).filter((x) => x > '2000'),
-].sort()[0]
-
 function NextRow({ i, part, done, big }: { i: Item; part?: string; done: () => void; big?: boolean }) {
   const look = STEP_LOOK[i.state] ?? STEP_LOOK.open
   const run = async (url: string, body: Record<string, unknown>) => { await post(url, body); done() }
@@ -61,16 +56,6 @@ function NextRow({ i, part, done, big }: { i: Item; part?: string; done: () => v
       <div className={big ? 'line-clamp-3 text-[18px] font-semibold leading-snug' : 'line-clamp-2 text-body font-medium leading-snug'} title={i.title}>{you(i.title)}</div>
     </div>
   )
-}
-
-export function pickNext(d: ThreadDetail): Item[] {
-  const byId = new Map(d.items.map((i) => [i.id, i]))
-  const r = d.recap?.recap
-  const away = new Set((r?.elsewhere ?? []).map((e) => e.id))
-  const wanted = (r?.next ?? []).map((id) => byId.get(id)).filter((i): i is Item => !!i && ['open', 'doing', 'looks_done', 'proposed'].includes(i.state))
-  const rest = d.items.filter((i) => i.type === 'step' && ['doing', 'open', 'looks_done'].includes(i.state) && !away.has(i.id) && !wanted.includes(i))
-    .sort((a, b) => Number(b.state === 'doing') - Number(a.state === 'doing') || b.created.localeCompare(a.created))
-  return [...wanted, ...rest].slice(0, 3)
 }
 
 export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; color: string; done: () => void; onChapter: (k: number) => void }) {
@@ -95,10 +80,10 @@ export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; 
   const last = view?.last || d.thread?.last?.slice(0, 10) || ''
   const days = daysSince(last)
   const status = STATUS[r?.status ?? 'active']
-  const next = pickNext(d)
+  const next = d.next
   const partOf = new Map<string, string>()
   r?.parts.forEach((p) => p.steps.forEach((id) => partOf.set(id, p.name)))
-  const away = (r?.elsewhere ?? []).filter((e) => d.items.some((i) => i.id === e.id))
+  const away = (r?.elsewhere ?? []).filter((e) => d.refs[e.id])
   const awayTo = [...new Set(away.map((e) => e.to))]
   const moveAway = async (list: { id: string; to: string }[]) => { for (const e of list) await post('/api/move', { id: e.id, thread: e.to }); done() }
   const fallback = d.decided[0]?.title
@@ -107,7 +92,7 @@ export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; 
   const chs = r?.chapters ?? []
   const focus = hover ?? pin
   const fc = focus !== null ? chs[focus] : undefined
-  const turn = fc?.turn ? d.items.find((i) => i.id === fc.turn) : undefined
+  const turn = fc?.turn ? d.refs[fc.turn] : undefined
   const lead = ended && r?.stopped ? { label: r.status === 'done' ? 'How it ended' : 'Why it stopped', text: r.stopped }
     : away7 && r?.stopped ? { label: 'When you stopped', text: r.stopped }
     : { label: 'Where it stands', text: r?.stands ?? '' }
@@ -179,7 +164,7 @@ export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; 
             <div className="flex w-full flex-col gap-1.5 pt-1">
               {away.map((e) => (
                 <div key={e.id} className="flex items-center gap-3 rounded-lg bg-white/[.03] px-3 py-2">
-                  <span className="line-clamp-2 min-w-0 flex-1 text-body text-soft">{you(d.items.find((i) => i.id === e.id)?.title ?? e.id)}</span>
+                  <span className="line-clamp-2 min-w-0 flex-1 text-body text-soft">{you(d.refs[e.id]?.title ?? e.id)}</span>
                   <button className="btn sm" onClick={() => moveAway([e])}>Move to {e.to}</button>
                 </div>
               ))}

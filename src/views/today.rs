@@ -6,11 +6,6 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 pub fn today(c: &Connection) -> Value {
-    let suggested = rows(
-        c,
-        "SELECT * FROM item WHERE origin='suggested' AND state='proposed' ORDER BY created DESC",
-        &[],
-    );
     let looks_done = rows(
         c,
         "SELECT * FROM item WHERE type='step' AND state='looks_done'",
@@ -69,7 +64,7 @@ pub fn today(c: &Connection) -> Value {
     .collect();
     json!({
         "todo": todo, "pending": pending,
-        "waiting": waiting_on_owner(c), "asks": waiting_on_claude(c), "suggested": suggested, "looks": looks_done,
+        "waiting": waiting_on_owner(c), "asks": waiting_on_claude(c), "looks": looks_done,
         "threads": threads(c), "moved": moved, "stale": stale(c), "totals": totals[0], "date": now(),
     })
 }

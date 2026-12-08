@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { dayFmt } from '@/lib/api'
 import { range } from '@/components/Chapters'
 import { useWidth, you } from '@/components/Story'
@@ -9,7 +8,6 @@ const ms = (d: string) => Date.parse(d.slice(0, 10) + 'T12:00:00')
 const span = (a: string, b: string) => (ms(b) - ms(a)) / DAY
 const plus = (d: string) => new Date(ms(d) + DAY).toISOString().slice(0, 10)
 const todayIso = () => new Date().toISOString().slice(0, 10)
-const RELEASE = /\bv?(\d+\.\d+\.\d+)\b/
 
 export const quietFor = (n: number) => (n < 60 ? `${n} days` : n < 365 ? `${Math.round(n / 30)} months` : n < 730 ? 'over a year' : `${Math.floor(n / 365)} years`)
 
@@ -54,30 +52,9 @@ function mono(p: [number, number][]) {
   return o
 }
 
-export function useClimb(d: ThreadDetail) {
-  return useMemo(() => {
-    const last = d.recap?.last || d.thread?.last?.slice(0, 10) || ''
-    const away = new Set((d.recap?.recap?.elsewhere ?? []).map((e) => e.id))
-    const made: Record<string, number> = {}
-    const decided: Record<string, number> = {}
-    const add = (to: Record<string, number>, day: string) => { if (day > '2000') to[day] = (to[day] ?? 0) + 1 }
-    for (const i of d.items) {
-      if (away.has(i.id)) continue
-      if (i.type === 'step' && (i.state === 'done' || i.state === 'looks_done')) { const u = (i.updated ?? i.created ?? '').slice(0, 10); add(made, last && u > last ? last : u) }
-      if (i.type === 'decision' && i.state === 'settled') add(decided, (i.source_ts ?? i.created ?? '').slice(0, 10))
-    }
-    const merged = (d.prs ?? []).filter((p) => p.state === 'MERGED' && p.merged_on)
-    merged.forEach((p) => add(made, p.merged_on.slice(0, 10)))
-    d.sources.filter((s) => s.kind === 'session' && s.first_ts > '2000').forEach((s) => add(made, s.first_ts.slice(0, 10)))
-    const releases = merged.flatMap((p) => { const m = RELEASE.exec(p.title); return m ? [{ day: p.merged_on.slice(0, 10), tag: 'v' + m[1], title: p.title }] : [] })
-    const first = d.recap?.first || Object.keys(made).sort()[0] || last
-    return { first, last, made, decided, releases }
-  }, [d])
-}
-
 export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadDetail; color: string; focus: number | null; onHover: (k: number | null) => void; onPick: (k: number) => void }) {
   const [ref, w] = useWidth<HTMLDivElement>()
-  const { first, last, made, decided, releases } = useClimb(d)
+  const { first, last, made, decided, releases } = d.climb
   const chs = d.recap?.recap?.chapters ?? []
   const status = d.recap?.recap?.status ?? 'active'
   const ended = status === 'dropped' || status === 'done'

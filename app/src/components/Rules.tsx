@@ -1,14 +1,13 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, RotateCcw } from 'lucide-react'
 import { dayFmt } from '@/lib/api'
-import type { Story } from '@/components/Story'
+import { you } from '@/components/Story'
 import type { ThreadDetail } from '@/lib/types'
 
-export default function Rules({ d, story, color }: { d: ThreadDetail; story: Story; color: string }) {
-  const byId = new Map(d.items.map((i) => [i.id, i]))
-  const rules = (d.recap?.recap?.rules ?? []).map((r) => ({ ...r, i: byId.get(r.id) })).filter((r) => r.i)
+export default function Rules({ d, color }: { d: ThreadDetail; color: string }) {
+  const rules = (d.recap?.recap?.rules ?? []).map((r) => ({ ...r, i: d.refs[r.id] })).filter((r) => r.i)
   const fallback = rules.length ? [] : d.decided.slice(0, 5)
-  const turns = story.turns.slice(-4).reverse()
+  const turns = d.turns.map((t) => ({ d: t.day, t: you(t.old), n: you(t.new) }))
   const name = d.thread?.name ?? ''
   return (
     <section className="nx-in flex flex-col gap-6">

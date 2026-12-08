@@ -27,11 +27,21 @@ func youText(_ t: String) -> String {
     return s.replacingOccurrences(of: "\\b([Yy]ou) has\\b", with: "$1 have", options: .regularExpression)
 }
 
-func dayNumber(_ t: String) -> Double? {
+let utcDay: DateFormatter = {
     let f = DateFormatter()
     f.dateFormat = "yyyy-MM-dd"
     f.timeZone = TimeZone(identifier: "UTC")
-    return f.date(from: String(t.prefix(10)))?.timeIntervalSince1970
+    return f
+}()
+
+private let dayCache = NSCache<NSString, NSNumber>()
+
+func dayNumber(_ t: String) -> Double? {
+    let key = String(t.prefix(10)) as NSString
+    if let n = dayCache.object(forKey: key) { return n.doubleValue }
+    guard let v = utcDay.date(from: key as String)?.timeIntervalSince1970 else { return nil }
+    dayCache.setObject(NSNumber(value: v), forKey: key)
+    return v
 }
 
 func daysSince(_ t: String) -> Int {
@@ -52,29 +62,6 @@ func headlineText(_ r: J) -> String {
 func builtOn(_ i: J, _ last: String) -> String {
     let u = String((i["updated"].s ?? i["created"].str).prefix(10))
     return !last.isEmpty && u > last ? last : u
-}
-
-func lifeStart(_ d: J) -> String? {
-    if let f = d["recap"]["first"].s, !f.isEmpty { return f }
-    let sessions = d["sources"].arr.filter { $0["kind"].str == "session" && $0["first_ts"].str > "2000" }.map { String($0["first_ts"].str.prefix(10)) }
-    let decided = d["items"].arr.filter { $0["type"].str == "decision" && $0["state"].str == "settled" }
-        .map { String(($0["source_ts"].s ?? $0["created"].str).prefix(10)) }.filter { $0 > "2000" }
-    return (sessions + decided).min()
-}
-
-func pickNext(_ d: J) -> [J] {
-    let items = d["items"].arr
-    let r = d["recap"]["recap"]
-    let away = Set(r["elsewhere"].arr.map { $0["id"].str })
-    let live = ["open", "doing", "looks_done", "proposed"]
-    let wanted = r["next"].arr.compactMap { id in items.first { $0.id == id.str } }.filter { live.contains($0["state"].str) }
-    let wantedIds = Set(wanted.map(\.id))
-    let rest = items.filter { $0["type"].str == "step" && ["doing", "open", "looks_done"].contains($0["state"].str) && !away.contains($0.id) && !wantedIds.contains($0.id) }
-        .sorted { a, b in
-            let da = a["state"].str == "doing" ? 0 : 1, db = b["state"].str == "doing" ? 0 : 1
-            return da != db ? da < db : a["created"].str > b["created"].str
-        }
-    return Array((wanted + rest).prefix(3))
 }
 
 struct Hatch: Shape {
@@ -169,9 +156,9 @@ struct RecapCard: View {
         let last = view["last"].s.flatMap { $0.isEmpty ? nil : $0 } ?? String(d["thread"]["last"].str.prefix(10))
         let days = daysSince(last)
         let status = RECAP_STATUS[r["status"].str] ?? RECAP_STATUS["active"]!
-        let next = pickNext(d)
+        let next = d["next"].arr
         let partOf = Dictionary(r["parts"].arr.flatMap { p in p["steps"].arr.map { ($0.str, p["name"].str) } }, uniquingKeysWith: { a, _ in a })
-        let away = r["elsewhere"].arr.filter { e in d["items"].arr.contains { $0.id == e["id"].str } }
+        let away = r["elsewhere"].arr.filter { d.ref($0["id"].str) != nil }
         let awayTo = Array(Set(away.map { $0["to"].str })).sorted()
         let running = asked || view["running"].bool
 
@@ -240,7 +227,7 @@ struct RecapCard: View {
                     VStack(alignment: .trailing, spacing: 6) {
                         ForEach(away, id: \.["id"].str) { e in
                             HStack(spacing: 12) {
-                                Text(youText(d["items"].arr.first { $0.id == e["id"].str }?["title"].str ?? e["id"].str))
+                                Text(youText(d.ref(e["id"].str)?["title"].str ?? e["id"].str))
                                     .font(.system(size: 13.5)).foregroundStyle(Color.soft).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                                 Button("Move to \(e["to"].str)") { move([e]) }.buttonStyle(BtnStyle(small: true))
                             }
@@ -300,7 +287,7 @@ struct RecapCard: View {
 
     @ViewBuilder private func chapterFocus(_ k: Int, _ chs: [J]) -> some View {
         let c = chs[k]
-        let turn = c["turn"].str.isEmpty ? nil : d["items"].arr.first { $0.id == c["turn"].str }
+        let turn = c["turn"].str.isEmpty ? nil : d.ref(c["turn"].str)
         Text("\(k == chs.count - 1 ? "Now" : "Chapter \(k + 1)"), \(rangeText(c["from"].str, c["to"].str))").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color)
         Text(c["title"].str).font(.system(size: 20, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
         if !c["result"].str.isEmpty { Text(youText(c["result"].str)).font(.system(size: 15)).foregroundStyle(Color.soft).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }

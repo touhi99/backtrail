@@ -57,7 +57,6 @@ fn fts_query(q: &str) -> String {
 }
 
 fn refresh_item_index(c: &Connection) {
-    static BUILT_FOR: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
     let version: String = c
         .query_row(
             "SELECT COUNT(*)||'-'||IFNULL(MAX(updated),'')||'-'||IFNULL(MAX(created),'') FROM claims",
@@ -65,23 +64,23 @@ fn refresh_item_index(c: &Connection) {
             |r| r.get(0),
         )
         .unwrap_or_default();
-    let exists = crate::db::count(
-        c,
-        "SELECT COUNT(*) FROM sqlite_temp_master WHERE name='item_fts'",
-        &[],
-    ) > 0;
-    let mut built_for = BUILT_FOR.lock().expect("lock poisoned");
-    if exists && *built_for == version {
+    let built: String = c
+        .query_row("SELECT v FROM temp.item_fts_built", [], |r| r.get(0))
+        .unwrap_or_default();
+    if built == version {
         return;
     }
     c.execute_batch(
         "CREATE VIRTUAL TABLE IF NOT EXISTS temp.item_fts USING fts5(title, body, tokenize='porter unicode61');
          DELETE FROM temp.item_fts;
          INSERT INTO temp.item_fts(rowid, title, body)
-           SELECT rowid, title, IFNULL(body,'') FROM claims WHERE type IN ('decision','step','question','turn');",
+           SELECT rowid, title, IFNULL(body,'') FROM claims WHERE type IN ('decision','step','question','turn');
+         CREATE TEMP TABLE IF NOT EXISTS item_fts_built(v TEXT);
+         DELETE FROM temp.item_fts_built;",
     )
     .ok();
-    *built_for = version;
+    c.execute("INSERT INTO temp.item_fts_built(v) VALUES (?1)", [&version])
+        .ok();
 }
 
 fn escape_html(text: &str) -> String {

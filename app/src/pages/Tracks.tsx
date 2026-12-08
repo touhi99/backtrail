@@ -16,10 +16,10 @@ const ts = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(
 const weekday = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 
 function useTracks(span: number) {
-  const { data } = useApi<Trail>('/api/trail')
+  const now = new Date(), today = iso(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+  const { data } = useApi<Trail>(`/api/trail?since=${iso(ts(today) - 29 * DAY)}`)
   return useMemo(() => {
     if (!data) return null
-    const now = new Date(), today = iso(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
     const from = iso(ts(today) - (span - 1) * DAY)
     const axis = Array.from({ length: span }, (_, i) => iso(ts(from) + i * DAY))
     const per = new Map<string, { ses: Map<string, Src[]>; dec: Map<string, Item[]>; last: string }>()
@@ -30,7 +30,7 @@ function useTracks(span: number) {
     const peak = Math.max(1, ...all.flatMap((l) => [...l.ses.values()].map((v) => v.length)))
     const decDays = axis.filter((d) => all.some((l) => l.dec.has(d)))
     return { axis, all, peak, decDays }
-  }, [data, span])
+  }, [data, span, today])
 }
 
 export default function Tracks({ tabs }: { tabs: ReactNode }) {
