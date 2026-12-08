@@ -1,8 +1,7 @@
-import { useMemo } from 'react'
 import { FileText, GitMerge } from 'lucide-react'
 import { dayFmt } from '@/lib/api'
 import { you } from '@/components/Story'
-import type { Chapter, Item, ThreadDetail } from '@/lib/types'
+import type { Item, ThreadDetail } from '@/lib/types'
 
 export const range = (a: string, b: string) => {
   if (a === b) return dayFmt(a)
@@ -12,36 +11,14 @@ export const range = (a: string, b: string) => {
 
 const dateOf = (i: Item) => (i.source_ts ?? i.created ?? '').slice(0, 10)
 
-export function chapterOf(chs: Chapter[], d: string) {
-  if (!chs.length || !d) return -1
-  const k = chs.findIndex((c) => d >= c.from && d <= c.to)
-  if (k >= 0) return k
-  const before = chs.map((c, j) => (c.from <= d ? j : -1)).filter((j) => j >= 0)
-  return before.length ? before[before.length - 1] : 0
-}
-
 export function ChapterList({ d, color, focus }: { d: ThreadDetail; color: string; focus: number | null }) {
-  const chs = useMemo(() => d.recap?.recap?.chapters ?? [], [d])
-  const groups = useMemo(() => {
-    const away = new Set((d.recap?.recap?.elsewhere ?? []).map((e) => e.id))
-    const g = chs.map(() => ({ decisions: [] as Item[], built: [] as Item[], prs: [] as ThreadDetail['prs'], arts: [] as ThreadDetail['artifacts'] }))
-    for (const i of d.items) {
-      if (away.has(i.id)) continue
-      const k = chapterOf(chs, dateOf(i))
-      if (k < 0) continue
-      if (i.type === 'decision' && i.state === 'settled') g[k].decisions.push(i)
-      if (i.type === 'step' && (i.state === 'done' || i.state === 'looks_done')) g[k].built.push(i)
-    }
-    for (const p of d.prs ?? []) { const k = chapterOf(chs, (p.merged_on || p.ts).slice(0, 10)); if (k >= 0 && p.state === 'MERGED') g[k].prs.push(p) }
-    for (const a of (d.artifacts ?? []).filter((x) => x.title)) { const k = chapterOf(chs, a.ts.slice(0, 10)); if (k >= 0) g[k].arts.push(a) }
-    return g
-  }, [d, chs])
+  const chs = d.recap?.recap?.chapters ?? []
   if (!chs.length) return <p className="text-body text-mut">The story comes from the recap. Write one above to see the chapters.</p>
   return (
     <ol className="flex flex-col">
       {chs.map((c, k) => {
-        const g = groups[k]
-        const turn = c.turn ? d.items.find((i) => i.id === c.turn) : undefined
+        const g = d.chapters[k]
+        const turn = c.turn ? d.refs[c.turn] : undefined
         return (
           <li key={c.from} id={`chapter-${k}`} className="relative grid grid-cols-[40px_minmax(0,1fr)] gap-x-4 pb-8 last:pb-2">
             {k < chs.length - 1 && <span className="absolute bottom-0 left-[19px] top-9 w-px" style={{ background: color + '40' }} />}
@@ -60,13 +37,13 @@ export function ChapterList({ d, color, focus }: { d: ThreadDetail; color: strin
                 </div>
               )}
               <div className="grid grid-cols-2 gap-x-8 gap-y-3 max-md:grid-cols-1">
-                {g.built.length > 0 && <Group label="Built" items={g.built.slice(0, 6).map((i) => you(i.title))} more={g.built.length - 6} dot={color} />}
-                {g.decisions.filter((i) => i.id !== c.turn).length > 0 && <Group label="Decided" items={g.decisions.filter((i) => i.id !== c.turn).slice(0, 6).map((i) => you(i.title))} more={g.decisions.length - 7} diamond />}
+                {g && g.built.n > 0 && <Group label="Built" items={g.built.top.map((i) => you(i.title))} more={g.built.n - 6} dot={color} />}
+                {g && g.decided.n > 0 && <Group label="Decided" items={g.decided.top.map((i) => you(i.title))} more={g.decided.n - 6} diamond />}
               </div>
-              {(g.prs.length > 0 || g.arts.length > 0) && (
+              {g && (g.prs.length > 0 || g.arts.length > 0) && (
                 <div className="flex flex-wrap gap-1.5">
-                  {g.prs.slice(0, 8).map((p) => <a key={p.url} href={p.url} target="_blank" rel="noreferrer" className="inline-flex max-w-[320px] items-center gap-1.5 rounded-full bg-white/[.05] px-2.5 py-1 text-cap text-soft hover:text-ink"><GitMerge size={12} className="shrink-0 text-built" /><span className="truncate">{p.title || `#${p.number}`}</span></a>)}
-                  {g.arts.slice(0, 6).map((a) => <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="inline-flex max-w-[320px] items-center gap-1.5 rounded-full bg-white/[.05] px-2.5 py-1 text-cap text-soft hover:text-ink"><FileText size={12} className="shrink-0 text-accent" /><span className="truncate">{a.title}</span></a>)}
+                  {g.prs.map((p) => <a key={p.url} href={p.url} target="_blank" rel="noreferrer" className="inline-flex max-w-[320px] items-center gap-1.5 rounded-full bg-white/[.05] px-2.5 py-1 text-cap text-soft hover:text-ink"><GitMerge size={12} className="shrink-0 text-built" /><span className="truncate">{p.title || `#${p.number}`}</span></a>)}
+                  {g.arts.map((a) => <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="inline-flex max-w-[320px] items-center gap-1.5 rounded-full bg-white/[.05] px-2.5 py-1 text-cap text-soft hover:text-ink"><FileText size={12} className="shrink-0 text-accent" /><span className="truncate">{a.title}</span></a>)}
                 </div>
               )}
             </div>

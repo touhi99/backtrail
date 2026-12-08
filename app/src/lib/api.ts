@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import type { Item } from '@/lib/types'
 
 export async function get<T>(url: string): Promise<T> { return (await fetch(url)).json() }
@@ -9,10 +9,15 @@ export async function post<T>(url: string, body: unknown): Promise<T> {
 export function useApi<T>(url: string | null) {
   const [data, setData] = useState<T | null>(null)
   const [tick, setTick] = useState(0)
+  const last = useRef('')
   useEffect(() => {
     if (!url) return
     let live = true
-    get<T>(url).then((d) => live && setData(d))
+    fetch(url).then((r) => r.text()).then((text) => {
+      if (!live || text === last.current) return
+      last.current = text
+      setData(JSON.parse(text) as T)
+    })
     return () => { live = false }
   }, [url, tick])
   const reload = useCallback(() => setTick((t) => t + 1), [])

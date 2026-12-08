@@ -10,37 +10,50 @@ func shortId(_ id: String) -> String { String(id.prefix(8)) }
 
 private let ROW: CGFloat = 52
 private let STEP: CGFloat = 18
-private let LIMIT = 90
+
+private struct Brief {
+    let id, title, day: String
+    let why: String?
+    init(_ j: J) { id = j["id"].str; title = j["title"].str; day = j["day"].str; why = j["why"].s }
+}
+
+private struct LaneRow {
+    let id, title, thread, day, quote: String
+    let sourceId, chunkId: Int?
+    let live: Bool
+    let next: String?
+    let newer: Brief?
+    let why: String?
+    let older: [Brief]
+
+    init(_ j: J) {
+        id = j["id"].str; title = j["title"].str; thread = j["thread"].str; day = j["day"].str; quote = j["quote"].str
+        sourceId = j["source_id"].isNull ? nil : j["source_id"].int
+        chunkId = j["chunk_id"].isNull ? nil : j["chunk_id"].int
+        live = j["live"].bool
+        next = j["next"].s
+        newer = j["newer"].isNull ? nil : Brief(j["newer"])
+        why = j["why"].s
+        older = j["older"].arr.map(Brief.init)
+    }
+}
+
+private func lanesPath(_ only: String?, _ replaced: Bool) -> String {
+    "/api/kg/lanes?only=\(API.q(only ?? ""))&replaced=\(replaced ? 1 : 0)"
+}
 
 struct LanesView: View {
     @EnvironmentObject var store: Store
     let tabs: AnyView
-    @State private var all: [Dec] = []
-    @State private var head: [String: String] = [:]
-    @State private var why: [String: String] = [:]
+    @State private var data: J? = API.cached(lanesPath(nil, true))
     @State private var only: String?
     @State private var showReplaced = true
     @State private var sel: String?
-    @State private var loaded = false
     @FocusState private var focused: Bool
 
-    private var heads: [Dec] {
-        var seen = Set<String>()
-        return all.filter { head[$0.id] == $0.id && seen.insert($0.id).inserted }
-            .sorted { $0.day == $1.day ? $0.id > $1.id : $0.day > $1.day }
-    }
-
-    private var rows: [Dec] {
-        Array(heads.filter { (only == nil || $0.thread == only) && (showReplaced || $0.live) }.prefix(LIMIT))
-    }
-
-    private var order: [String] {
-        var seen = Set<String>()
-        return heads.map(\.thread).filter { seen.insert($0).inserted }
-    }
-
     var body: some View {
-        let rows = rows, order = order
+        let rows = (data?["rows"].arr ?? []).map(LaneRow.init), order = (data?["order"].arr ?? []).map(\.str)
+        let loaded = data != nil
         let lanes = order.filter { t in rows.contains { $0.thread == t } }
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
@@ -65,7 +78,7 @@ struct LanesView: View {
                 .frame(maxWidth: .infinity)
                 if let d = start(rows) {
                     Rectangle().fill(Color.line).frame(width: 1)
-                    LaneInspector(d: d, all: all, head: head, why: why, hue: store.hue(d.thread))
+                    LaneInspector(d: d, hue: store.hue(d.thread))
                         .frame(width: 340).id(d.id)
                 }
             }
@@ -75,29 +88,25 @@ struct LanesView: View {
         .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.clear)
-        .task(id: store.tick) { await load() }
+        .task(id: "\(store.tick)|\(only ?? "")|\(showReplaced)") { await load() }
         .onAppear { if let t = store.graphThread { only = t; store.graphThread = nil } }
     }
 
-    private func newer(_ d: Dec) -> Dec? {
-        d.supersededBy.isEmpty ? nil : all.first { $0.id == (head[d.supersededBy] ?? d.supersededBy) }
-    }
-
-    private func start(_ rows: [Dec]) -> Dec? {
+    private func start(_ rows: [LaneRow]) -> LaneRow? {
         if let s = sel, let d = rows.first(where: { $0.id == s }) { return d }
-        if only == nil, let d = rows.first(where: { d in !d.live && (newer(d).map { $0.day >= d.day } ?? false) }) { return d }
+        if only == nil, let d = rows.first(where: { d in !d.live && (d.newer.map { $0.day >= d.day } ?? false) }) { return d }
         return rows.first
     }
 
-    private func pick(_ id: String, _ rows: [Dec]) {
+    private func pick(_ id: String, _ rows: [LaneRow]) {
         if only != nil && !rows.contains(where: { $0.id == id }) { only = nil }
         sel = id
     }
 
-    private func guide(_ rows: [Dec], cur: Dec) -> some View {
-        let nw = newer(cur)
-        let older = all.filter { !$0.supersededBy.isEmpty && (head[$0.supersededBy] ?? $0.supersededBy) == cur.id }
-        let reason: String? = nw.map { n in why["\(cur.supersededBy)|\(cur.id)"] ?? why["\(n.id)|\(cur.id)"] } ?? older.compactMap { why["\(cur.id)|\($0.id)"] }.first
+    private func guide(_ rows: [LaneRow], cur: LaneRow) -> some View {
+        let nw = cur.newer
+        let older = cur.older
+        let reason: String? = nw != nil ? cur.why : older.compactMap(\.why).first
         let i = rows.firstIndex { $0.id == cur.id } ?? 0
         let nextRep = rows.dropFirst(i + 1).first { !$0.live }
         var asks: [GuideAsk] = []
@@ -164,7 +173,7 @@ struct LanesView: View {
         .buttonStyle(.plain)
     }
 
-    private func list(_ rows: [Dec], lanes: [String], order: [String]) -> some View {
+    private func list(_ rows: [LaneRow], lanes: [String], order: [String]) -> some View {
         let gw = CGFloat(max(lanes.count, 1)) * STEP + 34
         let at = Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         let current = start(rows)?.id
@@ -174,7 +183,7 @@ struct LanesView: View {
                     ForEach(rows, id: \.id) { d in row(d, gw: gw, on: d.id == current).id(d.id) }
                 }
                 .overlay(alignment: .topLeading) {
-                    LaneCanvas(rows: rows, lanes: lanes, order: order, at: at, head: head, sel: current)
+                    LaneCanvas(rows: rows, lanes: lanes, order: order, at: at, sel: current)
                         .frame(width: gw, height: CGFloat(rows.count) * ROW)
                         .allowsHitTesting(false)
                 }
@@ -202,7 +211,7 @@ struct LanesView: View {
         }
     }
 
-    private func row(_ d: Dec, gw: CGFloat, on: Bool) -> some View {
+    private func row(_ d: LaneRow, gw: CGFloat, on: Bool) -> some View {
         Button { sel = d.id; focused = true } label: {
             HStack(spacing: 14) {
                 Color.clear.frame(width: gw - 8)
@@ -213,8 +222,8 @@ struct LanesView: View {
                     .foregroundStyle(d.live ? Color.ink : Color.mut)
                     .strikethrough(!d.live, color: REPLACED_AMBER.opacity(0.5))
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-                if !d.supersededBy.isEmpty {
-                    Text("→ \(shortId(head[d.supersededBy] ?? d.supersededBy))")
+                if let next = d.next {
+                    Text("→ \(shortId(next))")
                         .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(REPLACED_AMBER)
                 }
                 Text(dayFmt(d.day)).font(.system(size: 12)).foregroundStyle(Color.mut).frame(width: 56, alignment: .trailing)
@@ -247,7 +256,7 @@ struct LanesView: View {
         }
     }
 
-    private func open(_ d: Dec) {
+    private func open(_ d: LaneRow) {
         if let s = d.sourceId { store.go(.source(s, chunk: d.chunkId)) }
     }
 
@@ -257,36 +266,16 @@ struct LanesView: View {
     }
 
     private func load() async {
-        guard let ov = try? await API.get("/api/kg/decisions") else { return }
-        let moving = ov["projects"].arr.filter { $0["state"].str == "moving" }.map { $0["name"].str }
-        var byId: [String: Dec] = [:]
-        var links: [DLink] = []
-        await withTaskGroup(of: J?.self) { g in
-            for n in moving { g.addTask { try? await API.get("/api/kg/decisions?project=\(API.q(n))") } }
-            for await r in g {
-                guard let r else { continue }
-                for d in r["decisions"].arr.map(Dec.init) where !d.day.isEmpty { byId[d.id] = d }
-                links += r["links"].arr.map(DLink.init)
-            }
-        }
-        let names = Set(moving)
-        let mine = byId.values.filter { names.contains($0.thread) }
-        var h = restateHeads(mine.filter(\.live), links).mapValues(\.id)
-        for d in mine where !d.live { h[d.id] = d.id }
-        all = Array(mine)
-        head = h
-        why = Dictionary(links.filter { $0.kind == "changed" && !$0.reason.isEmpty }.map { ("\($0.a)|\($0.b)", $0.reason) }, uniquingKeysWith: { a, _ in a })
-        loaded = true
+        if let fresh = try? await API.fresh(lanesPath(only, showReplaced)) { data = fresh } else if let c = API.cached(lanesPath(only, showReplaced)) { data = c }
     }
 }
 
 private struct LaneCanvas: View {
     @EnvironmentObject var store: Store
-    let rows: [Dec]
+    let rows: [LaneRow]
     let lanes: [String]
     let order: [String]
     let at: [String: Int]
-    let head: [String: String]
     let sel: String?
 
     var body: some View {
@@ -302,8 +291,8 @@ private struct LaneCanvas: View {
                 ctx.stroke(p, with: .color(store.hue(t).opacity(0.8)), lineWidth: 2)
             }
             let bend = 18 + CGFloat(lanes.count) * STEP
-            for (i, d) in rows.enumerated() where !d.supersededBy.isEmpty {
-                guard let j = at[head[d.supersededBy] ?? d.supersededBy], j != i else { continue }
+            for (i, d) in rows.enumerated() {
+                guard let next = d.next, let j = at[next], j != i else { continue }
                 let a = CGPoint(x: x(d.thread), y: y(i)), b = CGPoint(x: x(rows[j].thread), y: y(j))
                 var p = Path()
                 p.move(to: a)
@@ -333,18 +322,14 @@ private struct LaneCanvas: View {
 
 private struct LaneInspector: View {
     @EnvironmentObject var store: Store
-    let d: Dec
-    let all: [Dec]
-    let head: [String: String]
-    let why: [String: String]
+    let d: LaneRow
     let hue: Color
     @State private var copied = false
 
     var body: some View {
-        let older = all.filter { !$0.supersededBy.isEmpty && (head[$0.supersededBy] ?? $0.supersededBy) == d.id }
-            .sorted { $0.day < $1.day }
-        let newerId = d.supersededBy.isEmpty ? nil : (head[d.supersededBy] ?? d.supersededBy)
-        let newer = newerId.flatMap { id in all.first { $0.id == id } }
+        let older = d.older
+        let newerId = d.next
+        let newer = d.newer
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 8) {
@@ -368,7 +353,7 @@ private struct LaneInspector: View {
                         diff(old: older.map(\.title), new: d.title)
                         Text(older.map { "\(shortId($0.id)) (\(dayFmt($0.day)))" }.joined(separator: ", ") + " → \(shortId(d.id))")
                             .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.mut)
-                        ForEach(older.compactMap { reason(new: d.id, old: $0) }, id: \.self) { r in
+                        ForEach(older.compactMap(\.why), id: \.self) { r in
                             Text(r).font(.system(size: 13)).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -378,7 +363,7 @@ private struct LaneInspector: View {
                         diff(old: [d.title], new: newer?.title ?? newerId)
                         Text("\(shortId(d.id)) → \(shortId(newerId))\(newer.map { " (\(dayFmt($0.day)))" } ?? "")")
                             .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.mut)
-                        if let r = reason(new: d.supersededBy, old: d) ?? reason(new: newerId, old: d) {
+                        if let r = d.why {
                             Text(r).font(.system(size: 13)).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -410,8 +395,6 @@ private struct LaneInspector: View {
         }
         .background(Color.white.opacity(0.015))
     }
-
-    private func reason(new: String, old: Dec) -> String? { why["\(new)|\(old.id)"] }
 
     private func section(_ title: String, @ViewBuilder _ body: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {

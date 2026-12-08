@@ -2,48 +2,6 @@ use crate::clock::now;
 use crate::db::logw;
 use rusqlite::{Connection, params};
 
-pub fn examples(c: &Connection, term: &str, n: usize) -> Vec<(String, String, i64)> {
-    let like = format!("%{}%", term.replace(['%', '_'], ""));
-    let mut st = c
-        .prepare("SELECT ifnull(c.ts,''), c.text, c.source_id FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.kind='session' AND c.role='user' AND length(c.text)<3000 AND c.text NOT LIKE '%task-notification%' AND c.text NOT LIKE 'This session is being continued%' AND c.text LIKE ?1 ORDER BY c.ts DESC LIMIT ?2")
-        .expect("prepare query");
-    let n_rows = n * 4;
-    st.query_map(params![like, crate::db::sql_int(n_rows)], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, i64>(2)?,
-        ))
-    })
-    .expect("run query")
-    .map(|row| row.expect("decode query row"))
-    .map(|(ts, text, sid)| {
-        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let chars: Vec<char> = flat.chars().collect();
-        let low: Vec<char> = flat.to_lowercase().chars().collect();
-        let t: Vec<char> = term.to_lowercase().chars().collect();
-        let at = (0..=low.len().saturating_sub(t.len()))
-            .find(|&i| low.get(i..i + t.len()) == Some(&t[..]))
-            .unwrap_or(0);
-        let from = at.saturating_sub(70);
-        let to = (at + t.len() + 70).min(chars.len());
-        let mut snip: String = chars[from..to].iter().collect();
-        if from > 0 {
-            snip = format!("…{snip}");
-        }
-        if to < chars.len() {
-            snip.push('…');
-        }
-        (ts.get(..10).unwrap_or("").to_string(), snip, sid)
-    })
-    .fold(Vec::<(String, String, i64)>::new(), |mut v, x| {
-        if v.len() < n && !v.iter().any(|y| y.1 == x.1) {
-            v.push(x);
-        }
-        v
-    })
-}
-
 pub fn ignore_suggestion(c: &Connection, term: &str) {
     c.execute(
         "INSERT OR REPLACE INTO kg_overrides(target,field,value,by,ts) VALUES(?1,'entity_ignore','1','owner',?2)",
@@ -63,15 +21,6 @@ pub fn unignore_suggestion(c: &Connection, term: &str) -> bool {
         logw(c, "owner", "kg-unignore", term, "");
     }
     n > 0
-}
-
-pub fn ignored_terms(c: &Connection) -> Vec<String> {
-    c.prepare("SELECT target FROM kg_overrides WHERE field='entity_ignore' ORDER BY ts DESC")
-        .expect("prepare query")
-        .query_map([], |r| r.get::<_, String>(0))
-        .expect("run query")
-        .map(|row| row.expect("decode query row"))
-        .collect()
 }
 
 type AliasHit = (String, String, usize);

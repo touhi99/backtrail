@@ -3,9 +3,7 @@ mod suggest;
 mod topics;
 
 pub use link::{link_claim, move_claim, relink_all};
-pub use suggest::{
-    examples, ignore_suggestion, ignored_terms, suggest, suggest_data, unignore_suggestion,
-};
+pub use suggest::{ignore_suggestion, suggest, suggest_data, unignore_suggestion};
 
 use super::has_word;
 use crate::clock::now;

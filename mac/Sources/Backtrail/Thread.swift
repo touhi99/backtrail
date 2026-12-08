@@ -12,15 +12,11 @@ struct ThreadView: View {
 
     init(name: String) {
         self.name = name
-        let c = API.cached("/api/thread?name=\(API.q(name))")
-        _d = State(initialValue: c)
-        _story = State(initialValue: c.map(Story.init))
+        _d = State(initialValue: API.cached(threadPage(name)))
     }
     @State private var showDone = false
-    @State private var shown = 10
     @State private var view = View_(rawValue: Snapshot.env["BACKTRAIL_VIEW"] ?? "") ?? .parts
     @State private var shelf = Shelf(rawValue: Snapshot.env["BACKTRAIL_TAB"] ?? "") ?? .steps
-    @State private var story: Story?
     @State private var chapter: Int?
     @State private var showRejected = false
 
@@ -35,9 +31,10 @@ struct ThreadView: View {
         }
         .background(PageGlow())
         .task(id: store.tick) {
-            if let fresh = try? await API.get("/api/thread?name=\(API.q(name))") {
+            if let fresh = try? await API.fresh(threadPage(name)) {
                 d = fresh
-                story = Story(fresh)
+            } else if d == nil {
+                d = API.cached(threadPage(name))
             }
         }
     }
@@ -46,7 +43,6 @@ struct ThreadView: View {
         let th = d["thread"]
         let hue = store.hue(th["name"].str)
         let c = store.moving.contains { $0["name"].str == th["name"].str } ? hue : (STATE_COLOR[th["state"].str] ?? .mut)
-        let items = d["items"].arr
         let asks = [
             GuideAsk(id: "parts", label: "What is each part for?", active: view == .parts) { view = .parts },
             GuideAsk(id: "rules", label: "Which rules hold?", active: view == .rules) { view = .rules },
@@ -96,10 +92,10 @@ struct ThreadView: View {
             case .parts:
                 PartsView(d: d, color: c)
             case .rules:
-                if let story { RulesView(d: d, story: story, color: c) }
+                RulesView(d: d, color: c)
             case .history:
                 ChapterList(d: d, color: c, focus: chapter)
-                if let story { MadeView(s: story) }
+                MadeView(d: d)
                 Button { store.go(.map(name)) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(c)
@@ -110,7 +106,7 @@ struct ThreadView: View {
                 }
                 .buttonStyle(.plain)
             case .filed:
-                filed(d, items, c)
+                filed(d, c)
             }
         }
         .padding(.horizontal, 32).padding(.top, 30).padding(.bottom, 44)
@@ -118,13 +114,9 @@ struct ThreadView: View {
         .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder private func filed(_ d: J, _ items: [J], _ c: Color) -> some View {
-        let steps = items.filter { $0["type"].str == "step" && !["proposed", "rejected", "parked", "superseded"].contains($0["state"].str) }
-        let doneN = steps.filter { $0["state"].str == "done" }.count
-        let openSteps = steps.filter { $0["state"].str != "done" }
-            .sorted { ($0["state"].str == "looks_done" ? 0 : $0["state"].str == "doing" ? 1 : 2) < ($1["state"].str == "looks_done" ? 0 : $1["state"].str == "doing" ? 1 : 2) }
-        let doneSteps = steps.filter { $0["state"].str == "done" }.sorted { $0["updated"].str > $1["updated"].str }
-        let suggested = items.filter { $0["state"].str == "proposed" }.count
+    @ViewBuilder private func filed(_ d: J, _ c: Color) -> some View {
+        let counts = d["counts"]
+        let suggested = counts["proposed"].int
         HStack(spacing: 2) {
             ForEach(Shelf.allCases, id: \.self) { t in
                 Button { withAnimation(.easeOut(duration: 0.15)) { shelf = t } } label: {
@@ -147,67 +139,57 @@ struct ThreadView: View {
 
         switch shelf {
         case .steps:
-            ForEach(items.filter { $0["type"].str == "question" && $0["state"].str == "open" && $0["origin"].str == "owner" }) { q in
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "questionmark.circle").font(.system(size: 17)).foregroundStyle(Color.soft)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) { WhoChip(i: q); Text("Your question, \(dayFmt(q["created"].s))") }
-                            .font(.system(size: 12)).foregroundStyle(Color.mut)
-                        Text(q["title"].str).font(.system(size: 16, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                        if let b = q["body"].s, !b.isEmpty { Text(b).font(.system(size: 13)).foregroundStyle(Color.soft) }
+            if counts["asks"].int > 0 {
+                PagedRows(name, "asks", size: 20) { q in
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "questionmark.circle").font(.system(size: 17)).foregroundStyle(Color.soft)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) { WhoChip(i: q); Text("Your question, \(dayFmt(q["created"].s))") }
+                                .font(.system(size: 12)).foregroundStyle(Color.mut)
+                            Text(q["title"].str).font(.system(size: 16, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                            if let b = q["body"].s, !b.isEmpty { Text(b).font(.system(size: 13)).foregroundStyle(Color.soft) }
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    .padding(.horizontal, 20).padding(.vertical, 16)
                 }
-                .padding(.horizontal, 20).padding(.vertical, 16).panel(radius: 18)
+                .panel(radius: 18)
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text("Steps").font(.system(size: 15, weight: .semibold))
                     Spacer()
-                    Text("\(doneN) of \(steps.count) done").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Color.mut)
+                    Text("\(counts["done"].int) of \(counts["steps"].int) done").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Color.mut)
                 }
                 .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
-                if openSteps.isEmpty {
+                if counts["open"].int == 0 {
                     Text("No open steps.").font(.system(size: 13)).foregroundStyle(Color.mut).padding(.horizontal, 20).padding(.bottom, 16)
                 }
-                ForEach(openSteps.prefix(shown)) { s in
-                    Divider().overlay(Color.line)
-                    StepRow(s: s, color: c)
-                }
-                if openSteps.count > shown {
-                    Divider().overlay(Color.line)
-                    Button("Show \(min(10, openSteps.count - shown)) more") { shown += 10 }
-                        .buttonStyle(BtnStyle(kind: .ghost)).padding(.horizontal, 12).padding(.vertical, 8)
-                }
-                if !doneSteps.isEmpty {
+                PagedRows(name, "open", size: 10) { s in StepRow(s: s, color: c) }
+                if counts["done"].int > 0 {
                     Divider().overlay(Color.line)
                     Button { withAnimation(.easeOut(duration: 0.15)) { showDone.toggle() } } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(showDone ? 90 : 0))
                             Text("Done")
-                            Text("\(doneSteps.count)").monospacedDigit().foregroundStyle(Color.mut)
+                            Text("\(counts["done"].int)").monospacedDigit().foregroundStyle(Color.mut)
                         }
                         .font(.system(size: 13.5)).foregroundStyle(Color.soft)
                         .padding(.horizontal, 20).padding(.vertical, 12).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    if showDone {
-                        ForEach(doneSteps) { s in
-                            Divider().overlay(Color.line)
-                            StepRow(s: s, color: c)
-                        }
-                    }
+                    if showDone { PagedRows(name, "done", size: 10) { s in StepRow(s: s, color: c) } }
                 }
             }
             .panel(radius: 18)
         case .suggestions:
-            archive(items)
+            archive(counts)
         case .decisions:
-            if let story { SettledView(s: story) }
+            SettledView(thread: name)
         case .artifacts:
-            ArtifactsView(artifacts: d["artifacts"].arr)
+            ArtifactsView(thread: name, total: counts["artifacts"].int)
         case .sources:
-            SourcesView(sources: d["sources"].arr)
+            SourcesView(thread: name, total: counts["sources"].int)
         case .agent:
             agentView(d["agent"])
         }
@@ -215,19 +197,18 @@ struct ThreadView: View {
 
     private func itemTime(_ i: J) -> String { i["source_ts"].s ?? i["created"].str }
 
-    @ViewBuilder private func archive(_ items: [J]) -> some View {
-        let prop = items.filter { $0["state"].str == "proposed" }.sorted { itemTime($0) > itemTime($1) }
-        let rej = items.filter { ["rejected", "parked"].contains($0["state"].str) || ($0["state"].str == "superseded" && $0["type"].str != "decision") }
+    @ViewBuilder private func archive(_ counts: J) -> some View {
+        let proposed = counts["proposed"].int
+        let rejected = counts["rejected"].int
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Suggested by Claude, not kept yet").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Text("\(prop.count)").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Color.mut)
+                Text("\(proposed)").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Color.mut)
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
-            if prop.isEmpty { Text("Nothing here.").font(.system(size: 13)).foregroundStyle(Color.mut).padding(.horizontal, 20).padding(.bottom, 16) }
-            ForEach(prop) { i in
-                Divider().overlay(Color.line)
+            if proposed == 0 { Text("Nothing here.").font(.system(size: 13)).foregroundStyle(Color.mut).padding(.horizontal, 20).padding(.bottom, 16) }
+            PagedRows(name, "proposed", size: 15) { i in
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: "sparkles").font(.system(size: 14)).foregroundStyle(Color.moving)
                         .frame(width: 32, height: 32).background(Color.moving.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -247,21 +228,20 @@ struct ThreadView: View {
             }
         }
         .panel(radius: 18)
-        if !rej.isEmpty {
+        if rejected > 0 {
             VStack(alignment: .leading, spacing: 0) {
                 Button { withAnimation(.easeOut(duration: 0.15)) { showRejected.toggle() } } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(showRejected ? 90 : 0))
                         Text("Rejected or not valid now")
-                        Text("\(rej.count)").monospacedDigit().foregroundStyle(Color.mut)
+                        Text("\(rejected)").monospacedDigit().foregroundStyle(Color.mut)
                     }
                     .font(.system(size: 13.5)).foregroundStyle(Color.soft)
                     .padding(.horizontal, 20).padding(.vertical, 12).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 if showRejected {
-                    ForEach(rej) { i in
-                        Divider().overlay(Color.line)
+                    PagedRows(name, "rejected", size: 15) { i in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(i["title"].str).font(.system(size: 14)).foregroundStyle(Color.mut).strikethrough(color: .mut)
                             (Text(i["state"].str == "parked" ? "Why not valid: " : "Why rejected: ") + Text(i["answer"].s.flatMap { $0.isEmpty ? nil : $0 } ?? "No reason given."))

@@ -9,9 +9,9 @@ mod today;
 pub use brief::{Detail, brief};
 pub use browse::{items, source, source_file};
 pub use focus::focus;
-pub use graph::{graph, trail};
+pub use graph::trail;
 pub use home::home;
-pub use thread::thread;
+pub use thread::{list, page};
 pub use today::{decided, today};
 
 use crate::clock::days_ago;

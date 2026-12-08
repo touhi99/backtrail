@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import { dayFmt } from '@/lib/api'
-import { builtOn, lifeStart, STEP_LOOK } from '@/components/Recap'
+import { builtOn, STEP_LOOK } from '@/components/Recap'
 import { useWidth, you } from '@/components/Story'
 import type { Item, RecapPart, ThreadDetail } from '@/lib/types'
 
@@ -122,10 +122,10 @@ function Lane({ p, byId, color, open, toggle, t0, last }: { p: RecapPart; byId: 
 export default function Parts({ d, color }: { d: ThreadDetail; color: string }) {
   const parts = d.recap?.recap?.parts ?? []
   const [open, setOpen] = useState<string | null>(null)
-  const byId = new Map(d.items.map((i) => [i.id, i]))
+  const byId = new Map(Object.entries(d.refs))
   const away = new Set((d.recap?.recap?.elsewhere ?? []).map((e) => e.id))
   for (const id of away) byId.delete(id)
-  const t0 = dayMs(lifeStart(d) ?? new Date().toISOString().slice(0, 10))
+  const t0 = dayMs(d.start ?? new Date().toISOString().slice(0, 10))
   if (!parts.length) return <p className="px-1 text-body text-mut">Parts come from the recap. Write one above to see what each part of the project is for.</p>
   return (
     <section className="nx-in flex flex-col gap-1">

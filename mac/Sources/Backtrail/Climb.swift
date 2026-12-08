@@ -5,20 +5,13 @@ private func spanDays(_ a: String, _ b: String) -> Double {
     return (y - x) / 86400
 }
 
-private func isoDay(_ t: Double) -> String {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd"
-    f.timeZone = TimeZone(identifier: "UTC")
-    return f.string(from: Date(timeIntervalSince1970: t))
-}
+private func isoDay(_ t: Double) -> String { utcDay.string(from: Date(timeIntervalSince1970: t)) }
 
 private func plusDay(_ d: String) -> String { dayNumber(d).map { isoDay($0 + 86400) } ?? d }
 
 func quietFor(_ n: Int) -> String {
     n < 60 ? "\(n) days" : n < 365 ? "\(Int((Double(n) / 30).rounded())) months" : n < 730 ? "over a year" : "\(n / 365) years"
 }
-
-private let RELEASE = try? NSRegularExpression(pattern: "\\bv?(\\d+\\.\\d+\\.\\d+)\\b")
 
 struct ClimbData {
     let first: String
@@ -28,27 +21,15 @@ struct ClimbData {
     let releases: [(day: String, tag: String, title: String)]
 
     init(_ d: J) {
-        let last = d["recap"]["last"].s.flatMap { $0.isEmpty ? nil : $0 } ?? String(d["thread"]["last"].str.prefix(10))
-        let away = Set(d["recap"]["recap"]["elsewhere"].arr.map { $0["id"].str })
-        var made: [String: Int] = [:], decided: [String: Int] = [:]
-        func add(_ to: inout [String: Int], _ day: String) { if day > "2000" { to[day, default: 0] += 1 } }
-        for i in d["items"].arr where !away.contains(i.id) {
-            let st = i["state"].str
-            if i["type"].str == "step", st == "done" || st == "looks_done" { add(&made, builtOn(i, last)) }
-            if i["type"].str == "decision", st == "settled" { add(&decided, String((i["source_ts"].s ?? i["created"].str).prefix(10))) }
+        let c = d["climb"]
+        func counts(_ m: J) -> [String: Int] {
+            ((m.v as? [String: Any]) ?? [:]).mapValues { ($0 as? NSNumber)?.intValue ?? 0 }
         }
-        let merged = d["prs"].arr.filter { $0["state"].str == "MERGED" && !$0["merged_on"].str.isEmpty }
-        for p in merged { add(&made, String(p["merged_on"].str.prefix(10))) }
-        for s in d["sources"].arr where s["kind"].str == "session" && s["first_ts"].str > "2000" { add(&made, String(s["first_ts"].str.prefix(10))) }
-        releases = merged.compactMap { p in
-            let t = p["title"].str
-            guard let m = RELEASE?.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range(at: 1), in: t) else { return nil }
-            return (String(p["merged_on"].str.prefix(10)), "v" + t[r], t)
-        }
-        self.first = d["recap"]["first"].s.flatMap { $0.isEmpty ? nil : $0 } ?? made.keys.min() ?? last
-        self.last = last
-        self.made = made
-        self.decided = decided
+        first = c["first"].str
+        last = c["last"].str
+        made = counts(c["made"])
+        decided = counts(c["decided"])
+        releases = c["releases"].arr.map { (day: $0["day"].str, tag: $0["tag"].str, title: $0["title"].str) }
     }
 }
 
@@ -248,11 +229,12 @@ struct Climb: View {
 
     private func marks(_ g: ClimbGeo, _ data: ClimbData) -> some View {
         ZStack(alignment: .topLeading) {
-            ForEach(data.decided.keys.filter { $0 >= data.first && $0 <= data.last }.sorted(), id: \.self) { day in
-                let c = data.decided[day]!
+            ForEach(decidedDots(g, data), id: \.from) { dot in
+                let c = dot.n
                 let r = min(4.6, 1.6 + sqrt(Double(c)) * 0.55)
+                let when = dot.from == dot.to ? "on \(dayFmt(dot.from))" : "\(rangeText(dot.from, dot.to))"
                 Circle().fill(Color(hex: 0xece9ff).opacity(0.9)).frame(width: r * 2, height: r * 2)
-                    .position(x: g.mid(day), y: g.y(g.valueAt(day))).help("\(c) decision\(c > 1 ? "s" : "") on \(dayFmt(day))")
+                    .position(x: dot.x, y: g.y(g.valueAt(dot.to))).help("\(c) decision\(c > 1 ? "s" : "") \(when)")
             }
             ForEach(data.releases, id: \.tag) { rel in
                 let x = g.mid(rel.day), y = g.y(g.valueAt(rel.day))
@@ -265,6 +247,19 @@ struct Climb: View {
                     .position(x: min(x + CGFloat(rel.tag.count) * 3.9 + 9, g.cw - CGFloat(rel.tag.count) * 3.9 - 9), y: y - 40)
             }
         }
+    }
+
+    private func decidedDots(_ g: ClimbGeo, _ data: ClimbData) -> [(from: String, to: String, n: Int, x: CGFloat)] {
+        var out: [(from: String, to: String, n: Int, x: CGFloat)] = []
+        for day in data.decided.keys.filter({ $0 >= data.first && $0 <= data.last }).sorted() {
+            let x = g.mid(day), n = data.decided[day] ?? 0
+            if let last = out.last, x - last.x < 6 {
+                out[out.count - 1] = (last.from, day, last.n + n, last.x)
+            } else {
+                out.append((day, day, n, x))
+            }
+        }
+        return out
     }
 
     private func ending(_ g: ClimbGeo, _ data: ClimbData, end: String, status: String) -> some View {

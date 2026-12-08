@@ -1,77 +1,32 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Guide, { type Ask } from '@/components/Guide'
-import { dayFmt, get, hueOf, useApi } from '@/lib/api'
+import { dayFmt, hueOf, useApi } from '@/lib/api'
 import { useShell } from '@/components/Shell'
-import type { DDecision, DLink, DOverview, DProjectView } from '@/lib/types'
+import type { LaneRow, LanesView } from '@/lib/types'
 import '@/next.css'
 
 export const AMBER = '#f0a646'
 const OLD = '#ffb3a6', NEW = '#a9dcff'
 const short = (id: string) => id.slice(0, 8)
-const live = (d: DDecision) => d.state === 'settled' && !d.superseded_by
-const ROW = 52, STEP = 18, LIMIT = 90
-const srcLink = (d: DDecision) => d.source_id ? `/source/${d.source_id}${d.chunk_id ? `?c=${d.chunk_id}` : ''}` : ''
-
-function restateHeads(decs: DDecision[], links: DLink[]) {
-  const parent = new Map<string, string>(decs.map((d) => [d.id, d.id]))
-  const find = (x: string): string => { const p = parent.get(x) ?? x; if (p === x) return x; const r = find(p); parent.set(x, r); return r }
-  for (const l of links) if (l.kind === 'restates' && parent.has(l.a) && parent.has(l.b)) parent.set(find(l.a), find(l.b))
-  const by = new Map<string, DDecision[]>()
-  for (const d of decs) { const r = find(d.id); by.set(r, [...(by.get(r) ?? []), d]) }
-  const head = new Map<string, string>()
-  for (const ms of by.values()) {
-    const sorted = ms.slice().sort((a, b) => a.day.localeCompare(b.day))
-    const top = sorted.find(live) ?? sorted[sorted.length - 1]
-    for (const m of ms) head.set(m.id, top.id)
-  }
-  return head
-}
-
-function useLanes() {
-  const { data: ov } = useApi<DOverview>('/api/kg/decisions')
-  const [res, setRes] = useState<{ all: DDecision[]; head: Map<string, string>; why: Map<string, string> } | null>(null)
-  useEffect(() => {
-    if (!ov) return
-    const moving = ov.projects.filter((p) => p.state === 'moving').map((p) => p.name)
-    let on = true
-    Promise.all(moving.map((n) => get<DProjectView>(`/api/kg/decisions?project=${encodeURIComponent(n)}`))).then((views) => {
-      if (!on) return
-      const byId = new Map<string, DDecision>(), links: DLink[] = []
-      for (const v of views) { for (const d of v.decisions) if (d.day) byId.set(d.id, d); links.push(...v.links) }
-      const names = new Set(moving)
-      const all = [...byId.values()].filter((d) => names.has(d.thread))
-      const head = restateHeads(all.filter(live), links)
-      for (const d of all) if (!live(d)) head.set(d.id, d.id)
-      const why = new Map(links.filter((l) => l.kind === 'changed' && l.reason).map((l) => [`${l.a}|${l.b}`, l.reason]))
-      setRes({ all, head, why })
-    })
-    return () => { on = false }
-  }, [ov])
-  return res
-}
+const ROW = 52, STEP = 18
+const srcLink = (d: LaneRow) => d.source_id ? `/source/${d.source_id}${d.chunk_id ? `?c=${d.chunk_id}` : ''}` : ''
 
 export default function Lanes({ tabs }: { tabs: ReactNode }) {
   const { today } = useShell()
-  const data = useLanes()
   const nav = useNavigate()
   const [sp] = useSearchParams()
   const [only, setOnly] = useState<string | null>(sp.get('thread'))
   const [showReplaced, setShowReplaced] = useState(true)
+  const { data } = useApi<LanesView>(`/api/kg/lanes?only=${encodeURIComponent(only ?? '')}&replaced=${showReplaced ? 1 : 0}`)
   const [sel, setSel] = useState<string | null>(sp.get('id'))
   const listRef = useRef<HTMLDivElement>(null)
 
-  const heads = useMemo(() => {
-    if (!data) return []
-    return data.all.filter((d) => data.head.get(d.id) === d.id).sort((a, b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id))
-  }, [data])
-  const order = useMemo(() => [...new Set(heads.map((d) => d.thread))], [heads])
-  const rows = useMemo(() => heads.filter((d) => (!only || d.thread === only) && (showReplaced || live(d))).slice(0, LIMIT), [heads, only, showReplaced])
+  const rows = useMemo(() => data?.rows ?? [], [data])
+  const order = data?.order ?? []
   const lanes = order.filter((t) => rows.some((d) => d.thread === t))
   const at = new Map(rows.map((d, i) => [d.id, i]))
-  const headOf = (id: string) => data?.head.get(id) ?? id
-  const newerOf = (d: DDecision) => d.superseded_by ? data?.all.find((o) => o.id === headOf(d.superseded_by ?? '')) : undefined
-  const start = rows.find((d) => { const n = newerOf(d); return !live(d) && !!n && n.day >= d.day })
+  const start = rows.find((d) => !d.live && !!d.newer && d.newer.day >= d.day)
   const cur = rows.find((d) => d.id === sel) ?? (only ? rows[0] : start ?? rows[0])
   const gw = Math.max(lanes.length, 1) * STEP + 34
 
@@ -100,13 +55,12 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
     setTimeout(() => listRef.current?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
   }
   const guide = (() => {
-    if (!cur || !data) return null
-    const newerId = cur.superseded_by ? headOf(cur.superseded_by) : ''
-    const newer = data.all.find((o) => o.id === newerId)
-    const older = data.all.filter((o) => o.superseded_by && headOf(o.superseded_by) === cur.id)
-    const reason = newer ? data.why.get(`${cur.superseded_by}|${cur.id}`) ?? data.why.get(`${newerId}|${cur.id}`) : older.map((o) => data.why.get(`${cur.id}|${o.id}`)).find(Boolean)
+    if (!cur) return null
+    const newer = cur.newer
+    const older = cur.older
+    const reason = newer ? cur.why : older.map((o) => o.why).find(Boolean)
     const i = rows.findIndex((d) => d.id === cur.id)
-    const nextRep = rows.slice(i + 1).find((d) => !live(d))
+    const nextRep = rows.slice(i + 1).find((d) => !d.live)
     const asks: Ask[] = []
     if (newer) asks.push({ key: 'newer', label: 'What replaced it?', on: () => pick(newer.id) })
     if (older[0]) asks.push({ key: 'older', label: 'What did it replace?', on: () => pick(older[0].id) })
@@ -145,8 +99,8 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
                   return <line key={t} x1={x(t)} x2={x(t)} y1={ix[0] === 0 ? 0 : y(ix[0])} y2={y(ix[ix.length - 1])} stroke={hueOf(t, today?.threads)} strokeOpacity={0.8} strokeWidth={2} />
                 })}
                 {rows.map((d, i) => {
-                  if (!d.superseded_by) return null
-                  const j = at.get(headOf(d.superseded_by))
+                  if (!d.next) return null
+                  const j = at.get(d.next)
                   if (j === undefined || j === i) return null
                   const lit = cur && (d.id === cur.id || rows[j].id === cur.id)
                   const a = { x: x(d.thread), y: y(i) }, b = { x: x(rows[j].thread), y: y(j) }
@@ -155,7 +109,7 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
                 {rows.map((d, i) => {
                   const on = d.id === cur?.id, r = on ? 7 : 5
                   return <g key={d.id}>
-                    <circle cx={x(d.thread)} cy={y(i)} r={r} fill={live(d) ? hueOf(d.thread, today?.threads) : '#141416'} stroke={live(d) ? 'none' : AMBER} strokeWidth={2} />
+                    <circle cx={x(d.thread)} cy={y(i)} r={r} fill={d.live ? hueOf(d.thread, today?.threads) : '#141416'} stroke={d.live ? 'none' : AMBER} strokeWidth={2} />
                     {on && <circle cx={x(d.thread)} cy={y(i)} r={r + 3} fill="none" stroke="var(--color-ink)" strokeOpacity={0.9} strokeWidth={1.5} />}
                   </g>
                 })}
@@ -165,9 +119,9 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
                 return (
                   <button key={d.id} data-id={d.id} type="button" onClick={() => setSel(d.id)} aria-pressed={on} className="flex w-full items-center gap-3.5 border-b border-line/70 pr-4 text-left transition-colors hover:bg-white/[.04] max-[700px]:!h-auto max-[700px]:py-3 max-[700px]:!pl-4"
                     style={{ height: ROW, paddingLeft: gw + 6, background: on ? 'rgba(255,255,255,.06)' : undefined }}>
-                    <span className="w-[74px] shrink-0 font-mono text-fine" style={{ color: live(d) ? (on ? 'var(--color-ink)' : 'var(--color-mut)') : AMBER }}>{short(d.id)}</span>
-                    <span className="line-clamp-2 min-w-0 flex-1 text-body leading-snug" style={{ color: live(d) ? 'var(--color-ink)' : 'var(--color-mut)', fontWeight: on ? 500 : 400, textDecoration: live(d) ? undefined : `line-through ${AMBER}80` }}>{d.title}</span>
-                    {d.superseded_by && <span className="shrink-0 font-mono text-cap" style={{ color: AMBER }}>→ {short(headOf(d.superseded_by))}</span>}
+                    <span className="w-[74px] shrink-0 font-mono text-fine" style={{ color: d.live ? (on ? 'var(--color-ink)' : 'var(--color-mut)') : AMBER }}>{short(d.id)}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 text-body leading-snug" style={{ color: d.live ? 'var(--color-ink)' : 'var(--color-mut)', fontWeight: on ? 500 : 400, textDecoration: d.live ? undefined : `line-through ${AMBER}80` }}>{d.title}</span>
+                    {d.next && <span className="shrink-0 font-mono text-cap" style={{ color: AMBER }}>→ {short(d.next)}</span>}
                     <span className="w-14 shrink-0 text-right text-fine text-mut">{dayFmt(d.day)}</span>
                   </button>
                 )
@@ -177,7 +131,7 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
               <span><b className="font-semibold text-ink">j k</b> move</span><span><b className="font-semibold text-ink">⏎</b> open session</span><span><b className="font-semibold text-ink">c</b> copy id</span>
             </div>
           </div>
-          {cur && data && <Inspector key={cur.id} d={cur} all={data.all} headOf={headOf} why={data.why} hue={hueOf(cur.thread, today?.threads)} />}
+          {cur && <Inspector key={cur.id} d={cur} hue={hueOf(cur.thread, today?.threads)} />}
         </section>
       </div>
     </div>
@@ -193,19 +147,19 @@ function Chip({ on, hue, onClick, children }: { on: boolean; hue?: string; onCli
   )
 }
 
-function Inspector({ d, all, headOf, why, hue }: { d: DDecision; all: DDecision[]; headOf: (id: string) => string; why: Map<string, string>; hue: string }) {
+function Inspector({ d, hue }: { d: LaneRow; hue: string }) {
   const [copied, setCopied] = useState(false)
-  const older = all.filter((o) => o.superseded_by && headOf(o.superseded_by) === d.id).sort((a, b) => a.day.localeCompare(b.day))
-  const newerId = d.superseded_by ? headOf(d.superseded_by) : ''
-  const newer = all.find((o) => o.id === newerId)
+  const older = d.older
+  const newerId = d.next ?? ''
+  const newer = d.newer
   const src = srcLink(d)
-  const reasons = older.flatMap((o) => why.get(`${d.id}|${o.id}`) ?? [])
-  const replacedWhy = why.get(`${d.superseded_by}|${d.id}`) ?? why.get(`${newerId}|${d.id}`)
+  const reasons = older.flatMap((o) => o.why ?? [])
+  const replacedWhy = d.why
   return (
     <aside className="flex w-[340px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-white/[.015] p-5 max-[900px]:w-auto max-[900px]:border-l-0 max-[900px]:border-t">
       <div className="flex items-center gap-2">
         <span className="rounded-md bg-white/[.06] px-2 py-0.5 font-mono text-fine font-medium">{short(d.id)}</span>
-        <span className="rounded-md px-2.5 py-0.5 text-cap font-semibold" style={live(d) ? { background: hue, color: '#111114' } : { background: AMBER + '24', color: AMBER }}>{live(d) ? 'Settled' : 'Replaced'}</span>
+        <span className="rounded-md px-2.5 py-0.5 text-cap font-semibold" style={d.live ? { background: hue, color: '#111114' } : { background: AMBER + '24', color: AMBER }}>{d.live ? 'Settled' : 'Replaced'}</span>
       </div>
       <div className="flex items-center gap-2 text-fine"><span className="h-3 w-[3px] rounded-sm" style={{ background: hue }} /><span className="text-soft">{d.thread}</span><span className="text-mut">{dayFmt(d.day)}</span></div>
       <h3 className="text-sub font-semibold leading-snug">{d.title}</h3>

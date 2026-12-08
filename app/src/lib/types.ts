@@ -70,17 +70,6 @@ export type SourceStat = {
   reviewed: number
 }
 
-export type ThreadClaim = {
-  id: string
-  type: string
-  status: string
-  speaker: string
-  d: string | null
-  text: string
-  q: string | null
-  newer: string | null
-}
-
 export type Decided = {
   id: string
   title: string
@@ -99,7 +88,7 @@ export type ArtifactLink = {
   title: string
   ts: string
   source_id: number | null
-  about: string
+  about?: string
   url: string
 }
 
@@ -115,17 +104,30 @@ export type PullRequest = {
   opened_here: number
 }
 
+export type Counted = { n: number; top: Item[] }
+export type ChapterGroup = { built: Counted; decided: Counted; prs: PullRequest[]; arts: ArtifactLink[] }
+export type MadeRow = { day: string; title: string; id: number; kind: string; n: number }
+export type SettledRow = { text: string; quote: string | null; you: boolean; ok: boolean; day: string; answer: boolean; item: Item | null }
+export type ThreadList = 'open' | 'done' | 'asks' | 'proposed' | 'rejected' | 'settled' | 'sources' | 'artifacts' | 'made'
+export type ListPage<T> = { total: number; ok?: number; rows: T[] }
+export type FileFocus = { tab: 'steps' | 'suggestions' | 'decisions'; list: ThreadList; at: number; id: string }
+
 export type ThreadDetail = {
   thread: ThreadStat | null
   children: ThreadStat[]
-  items: Item[]
-  sources: SourceStat[]
-  claims: ThreadClaim[]
-  decided: Decided[]
-  artifacts: ArtifactLink[]
-  prs: PullRequest[]
   agent: { name: string; start: string }
+  decided: Decided[]
   recap?: RecapView
+  last: string
+  start: string | null
+  refs: Record<string, Item>
+  next: Item[]
+  climb: { first: string; last: string; made: Record<string, number>; decided: Record<string, number>; releases: { day: string; tag: string; title: string }[] }
+  chapters: ChapterGroup[]
+  turns: { day: string; old: string; new: string }[]
+  made: MadeRow[]
+  counts: { steps: number; done: number; open: number; asks: number; proposed: number; rejected: number; sources: number; artifacts: number; made: number }
+  focus: FileFocus | null
 }
 
 export type Thing = { name: string; part: string }
@@ -179,7 +181,6 @@ export type Today = {
   pending: PendingSource[]
   waiting: Item[]
   asks: Item[]
-  suggested: Item[]
   looks: Item[]
   threads: ThreadStat[]
   moved: MovedSource[]
@@ -342,10 +343,8 @@ export type EntityAdded = {
 }
 
 export type Trail = {
-  threads: { name: string; state: string; summary: string }[]
   sources: { id: number; thread: string; kind: string; title: string; d: string }[]
   items: { thread: string; type: string; title: string; d: string }[]
-  links: { type: string; text: string; d: string }[]
 }
 
 export type Done = {
@@ -371,10 +370,11 @@ export type DDecision = {
   because: DReason[]
 }
 export type DLink = { a: string; b: string; kind: 'changed' | 'restates'; reason: string }
-export type DProject = { name: string; state: string; area: string | null; last: string | null; headline: { id: string; title: string; day: string }; turns: number; n: number }
-export type DEdge = { a: string; b: string; kind: 'shared' | 'relation' | 'changed'; label: string; w: number; was?: string }
-export type DOverview = { projects: DProject[]; edges: DEdge[] }
-export type DProjectView = { name: string; decisions: DDecision[]; links: DLink[] }
+export type LaneBrief = { id: string; title: string; day: string; why?: string | null }
+export type LaneRow = { id: string; title: string; thread: string; day: string; quote: string; source_id: number | null; chunk_id: number | null; live: boolean; next: string | null; newer: LaneBrief | null; why: string | null; older: LaneBrief[] }
+export type LanesView = { order: string[]; total: number; rows: LaneRow[] }
+export type StrandNode = { id: string; title: string; day: string; live: boolean; outside: boolean; strand: string; now: boolean; on: boolean; lit: boolean }
+export type DProjectView = { name: string; focus: string | null; strands: string[]; nodes: StrandNode[]; arcs: { from: string; to: string }[] }
 export type DChain = { focus: string; decisions: DDecision[]; links: DLink[] }
 
 export type Corrections = {

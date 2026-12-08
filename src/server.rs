@@ -3,10 +3,13 @@ use crate::search::Filters;
 use crate::{db, kg, search, views};
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server};
 
 type Reply = Response<std::io::Cursor<Vec<u8>>>;
+
+const WORKERS: usize = 4;
 
 #[derive(rust_embed::RustEmbed)]
 #[folder = "app/dist/"]
@@ -29,9 +32,17 @@ fn asset(path: &str) -> Option<Reply> {
         "json" => "application/json",
         _ => "text/html; charset=utf-8",
     };
+    let cache = if name.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
     Some(
         Response::from_data(file.data.to_vec())
-            .with_header(Header::from_bytes("Content-Type", mime).expect("static header is valid")),
+            .with_header(Header::from_bytes("Content-Type", mime).expect("static header is valid"))
+            .with_header(
+                Header::from_bytes("Cache-Control", cache).expect("static header is valid"),
+            ),
     )
 }
 
@@ -127,7 +138,14 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
         "/api/corrections/messages" => {
             crate::corrections::messages(c, &q.get("kind"), &q.get("thread"), &q.get("week"))
         }
-        "/api/thread" => views::thread(c, &q.get("name")),
+        "/api/thread/page" => views::page(c, &q.get("name"), &q.get("item")),
+        "/api/thread/list" => views::list(
+            c,
+            &q.get("name"),
+            &q.get("list"),
+            usize::try_from(q.id("offset")).unwrap_or(0),
+            usize::try_from(q.id("limit")).unwrap_or(0),
+        ),
         "/api/focus" => views::focus(c, &q.get("thread")),
         "/api/items" => views::items(
             c,
@@ -139,8 +157,7 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
         "/api/source" => views::source(c, q.id("id")),
         "/api/source_raw" => views::source_file(c, q.id("id")),
         "/api/source_id" => json!({"id": db::source_id(c, &q.get("ref")).unwrap_or(0)}),
-        "/api/graph" => views::graph(c),
-        "/api/trail" => views::trail(c),
+        "/api/trail" => views::trail(c, &q.get("since")),
         "/api/home" => views::home(c, &q.get("since")),
         "/api/log" => json!(db::rows(
             c,
@@ -169,10 +186,16 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
         "/api/kg" => kg::screen::entities(c),
         "/api/kg/graph" => kg::screen::graph(c),
         "/api/kg/lineage" => kg::screen::lineage(c),
-        "/api/kg/decisions" if q.get("project").is_empty() => kg::decisions::overview(c),
-        "/api/kg/decisions" => kg::decisions::project(c, &q.get("project")),
+        "/api/kg/lanes" => {
+            let replaced = if q.get("replaced") == "0" {
+                kg::decisions::Replaced::Hide
+            } else {
+                kg::decisions::Replaced::Show
+            };
+            kg::decisions::lanes(c, &q.get("only"), &replaced)
+        }
+        "/api/kg/decisions" => kg::decisions::project(c, &q.get("project"), &q.get("d")),
         "/api/kg/chain" => kg::decisions::chain(c, &q.get("id")),
-        "/api/kg/suggest" => kg::screen::suggestions(c),
         "/api/kg/claims" => kg::screen::claims(
             c,
             &q.get("entity"),
@@ -363,9 +386,28 @@ pub fn serve(c: &Connection, port: u16) {
     if !db::is_demo() {
         std::thread::spawn(background_scan);
     }
+    let more: Vec<Connection> = (1..WORKERS).map(|_| db::open()).collect();
+    let search = Mutex::new(db::open());
+    std::thread::scope(|scope| {
+        for conn in more {
+            let (server, search) = (&server, &search);
+            scope.spawn(move || answer(&conn, search, server));
+        }
+        answer(c, &search, &server);
+    });
+}
+
+fn answer(c: &Connection, search: &Mutex<Connection>, server: &Server) {
     for mut rq in server.incoming_requests() {
-        let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handle(c, &mut rq)))
-            .unwrap_or_else(|_| error_reply(500, "internal error"));
+        let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if rq.url().split('?').next() == Some("/api/search") {
+                let c = search.lock().unwrap_or_else(PoisonError::into_inner);
+                handle(&c, &mut rq)
+            } else {
+                handle(c, &mut rq)
+            }
+        }))
+        .unwrap_or_else(|_| error_reply(500, "internal error"));
         rq.respond(reply).ok();
     }
 }

@@ -3,17 +3,15 @@ import SwiftUI
 struct RulesView: View {
     @EnvironmentObject var store: Store
     let d: J
-    let story: Story
     let color: Color
 
     var body: some View {
-        let items = d["items"].arr
         let rules = d["recap"]["recap"]["rules"].arr.compactMap { r -> (J, String)? in
-            guard let i = items.first(where: { $0.id == r["id"].str }) else { return nil }
+            guard let i = d.ref(r["id"].str) else { return nil }
             return (i, r["why"].str)
         }
         let fallback = rules.isEmpty ? Array(d["decided"].arr.prefix(5)) : []
-        let turns = Array(story.turns.suffix(4).reversed())
+        let turns = d["turns"].arr
         VStack(alignment: .leading, spacing: 24) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
                 ForEach(rules, id: \.0.id) { i, why in
@@ -32,9 +30,9 @@ struct RulesView: View {
                                 Image(systemName: "arrow.uturn.backward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.open)
                                     .frame(width: 28, height: 28).background(Color.open.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(youText(t.old)).foregroundStyle(Color.mut).strikethrough(color: Color.dropped.opacity(0.6))
-                                    Text(youText(t.new))
-                                    Text(dayFmt(t.day)).font(.system(size: 11.5)).foregroundStyle(Color.mut)
+                                    Text(youText(t["old"].str)).foregroundStyle(Color.mut).strikethrough(color: Color.dropped.opacity(0.6))
+                                    Text(youText(t["new"].str))
+                                    Text(dayFmt(t["day"].s)).font(.system(size: 11.5)).foregroundStyle(Color.mut)
                                 }
                                 .font(.system(size: 13.5)).fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)

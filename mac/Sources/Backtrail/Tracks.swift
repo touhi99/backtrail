@@ -27,10 +27,12 @@ private func longDay(_ d: String) -> String {
     return x.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!).weekday(.wide).day().month(.wide))
 }
 
+private func trailPath() -> String { "/api/trail?since=\(isoDay(Date.now.addingTimeInterval(-29 * 86400)))" }
+
 struct TracksView: View {
     @EnvironmentObject var store: Store
     let tabs: AnyView
-    @State private var data: J? = API.cached("/api/trail")
+    @State private var data: J? = API.cached(trailPath())
     @State private var span = 14
     @State private var day: String?
     @State private var every = false
@@ -60,7 +62,7 @@ struct TracksView: View {
             }
             .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 28)
         }
-        .task(id: store.tick) { if let d = try? await API.get("/api/trail") { data = d } }
+        .task(id: store.tick) { if let d = try? await API.get(trailPath()) { data = d } }
     }
 
     @ViewBuilder private func content(_ data: J) -> some View {

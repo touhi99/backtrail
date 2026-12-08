@@ -51,12 +51,12 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `db.rs` | Opening the database, query helpers, source refs and the quote lookup that every write rule uses. |
 | `migrate.rs` | Schema (`sql/schema.sql`) and store versions in `PRAGMA user_version`; each migration backs up the database and runs in one transaction. |
 | `items/` | Work items: the write rule and creation (`mod.rs`), review (`review.rs`), keep/skip curation (`curate.rs`) and state changes (`state.rs`). |
-| `views/` | Read-only page data (`brief.rs`, `today.rs`, `thread.rs`, `browse.rs`, `graph.rs`, `focus.rs`), with shared queries in `mod.rs`. `decided()` lists a project's latest settled decisions still in force, with who confirmed each; the brief and `/api/thread` use it. |
+| `views/` | Read-only page data (`brief.rs`, `today.rs`, `thread.rs`, `browse.rs`, `graph.rs`, `focus.rs`), with shared queries in `mod.rs`. `decided()` lists a project's latest settled decisions still in force, with who confirmed each; the brief uses it, and `/api/thread/page` falls back to it when the recap names no rules. `/api/thread/page` returns a project page of fixed size: the recap, counts, the climb chart's per-day totals, chapter groups and the items those name. Long lists (steps, suggestions, decisions, sources, artifacts, made) come from `/api/thread/list` a page at a time, so opening a project costs the same at a year of history as at a week. |
 | `search.rs` | Hybrid chunk search (BM25 and vectors, merged by reciprocal rank fusion) and the item index. |
 | `check.rs` | `check`, `check --pairs`, `match`, `artifacts`, `show` and `log`. |
 | `prs/` | `bt prs`: GitHub state of linked PRs through `gh pr list`, one call per repo (`mod.rs`), and the PR part of `bt check` (`audit.rs`). |
 | `coverage.rs` | Session states (`complete`, `running`, `unread`, `behind`, `failed`, `excluded`) for `status`, the brief and the extraction queue. |
-| `server.rs` | Local HTTP server (`tiny_http`, loopback only): routes, request guard and the background scan. Each route calls one function. |
+| `server.rs` | Local HTTP server (`tiny_http`, loopback only): routes, request guard and the background scan. Each route calls one function. Four workers answer requests, each with its own database connection. |
 | `ingest/` | Readers for notes, artifact snapshots and git (`notes.rs`, `git.rs`), thread assignment (`threads.rs`), relinking and the daily backup (`mod.rs`). |
 | `ingest/sessions/` | Incremental session store (`mod.rs`), parsing of turns, failed tool calls and PR links (`parse.rs`), PR storage and the one-time backfill (`prs.rs`). |
 | `ingest/harness/` | Readers for other agents' sessions (`codex.rs`, `gemini.rs`) and inbox files (`inbox.rs`); each returns the same turn list, which `mod.rs` stores. |
@@ -66,7 +66,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `embed.rs` | Embedding client, vector table (8-bit values with one scale per vector) and a nearest-neighbour scan that reads vectors from SQLite row by row and keeps only the best `k`. |
 | `config.rs`, `clock.rs` | `config.json`, read once per process; UTC timestamps. |
 | `src/sql/` | `schema.sql` (tables), `views.sql` (the `item`, `fact`, `thread_stat`, `source_stat` and `entity_stat` read views that pages filter) and `migrate_unify.sql`. Other statements are inline next to the code that runs them. |
-| `app/` | React and Vite web app, built to `app/dist/` and embedded into the binary. |
+| `app/` | React and Vite web app, built to `app/dist/` and embedded into the binary. Home and project pages are in the main bundle; Explore, Decisions, the map and the source page load on first visit. Hashed files under `assets/` are served as cacheable for a year, `index.html` as `no-cache`. |
 | `mac/` | SwiftUI Mac app, a client of the `/api` routes on `127.0.0.1:8799`. Keeps the last answer per route in memory, so a page shows it at once and refreshes. Built by `mac/build.sh`. Has the same pages and actions as the web app; `scripts/check` fails when an `/api` route is called by only one of the two apps. |
 
 ## Data
@@ -183,7 +183,7 @@ Routes: Home, Explore (`/graph`: Lanes, Tracks and Mentions), Thread, Source. A 
 subpages, `/thread/<name>/decisions` and `/thread/<name>/map`. Search is a sheet on every page (⌘K); with no query it
 lists every filed item with filters. Home reads `/api/home` and `/api/today`. Its first panel holds questions put to the
 user, steps that look done, and open steps older than 7 days with Keep (`POST /api/keep`, hidden for 30 days) or Park.
-Explore reads `/api/kg/decisions`, `/api/trail`, `/api/kg/graph`, `/api/kg/claims` and `/api/kg/lineage`.
+Explore reads `/api/kg/lanes`, `/api/trail`, `/api/kg/graph`, `/api/kg/claims` and `/api/kg/lineage`. `/api/kg/lanes` returns the 90 newest decisions shown in Lanes, filtered by `only` and `replaced`, with what each replaced and what replaced it; restated decisions are grouped on the server. `/api/trail?since=` returns sessions and decisions from that day on, and Tracks asks for the last 30 days, so neither grows with the length of history.
 
 Home and each Explore tab open on a chosen starting point: a headline that answers one question, buttons for the next
 questions, and labels on the marks the headline names. Home starts on what moved most since the last visit, Lanes on the
@@ -304,10 +304,15 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   reversal in other words and a broad entity has hundreds of claims.
 - `search.rs`: an FTS query with an alias group uses an explicit AND, since FTS5 rejects a bare space before a
   parenthesised group. When no chunk holds every word, chunks holding some of them are ranked. Equal scores keep
-  chunk order, so a query always returns the same list.
+  chunk order, so a query always returns the same list. The filed-item index is a temp table, so it belongs to one
+  connection; the claims version it was built for is stored next to it, in `temp.item_fts_built`.
+- `server.rs`: all `/api/search` requests share one connection, so the item index is built once and not once per
+  worker. The other routes run on the worker's own connection, so a slow page does not hold up another.
 - `views/brief.rs`: the short brief prints one line per project, so a session in a folder with many projects is not
   handed all their detail; questions the user asked print in full, because Claude answers them.
-- `views/graph.rs`: mention edges cost one full-text query per thread and are cached until the database changes.
+- `views/graph.rs`: mention edges cost one full-text query per thread and are cached until the database changes. The
+  cache is per thread, because `PRAGMA data_version` and `total_changes` count per connection and each worker has
+  its own.
 - `cli/dispatch.rs`: a closed stdout (`| head`) exits quietly instead of panicking. The headless extraction session
   gets no brief.
 - `migrate.rs`: the keep rule reads tables only, because the views do not exist yet while a database is being opened.
@@ -321,8 +326,10 @@ local docs linter, it also checks docs and comments; CI runs the script without 
 
 A project's Decisions page (`app/src/pages/DecisionGraph.tsx`, data from `kg/decisions.rs`).
 
-- A project (`/api/kg/decisions?project=`): its decisions plus any decision a link reaches in another project. The page puts them on a
-  day axis, one lane per most common other subject, merges `restates` groups into one dot and draws `changed` links
-  as arrows.
+- A project (`/api/kg/decisions?project=&d=`): its decisions plus any decision a link reaches in another project. The
+  server merges `restates` groups into one dot, picks the lanes (one per most common other subject, at least six) and
+  returns only what the page draws: the lanes, the dots on them and the `changed` arrows between them. `d` is the
+  focused decision; without it the newest change is focused, and `-` focuses none. Lanes holding the focused chain come
+  first, and each dot says whether that chain lights it.
 - A decision (`/api/kg/chain?id=`): every decision reachable through `changed` and `restates` links, grouped into
   steps by how many changes precede each, with quotes and `because` reasons.

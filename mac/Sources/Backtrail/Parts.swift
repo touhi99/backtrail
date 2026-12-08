@@ -24,7 +24,7 @@ private func marks(_ p: J, _ byId: [String: J], _ last: String) -> [PartMark] {
     for id in p["steps"].arr.map(\.str) {
         guard let i = byId[id], !gone.contains(i["state"].str) else { continue }
         let st = i["state"].str
-        out.append(PartMark(i: i, kind: Story.isDone(st) ? .built : st == "proposed" ? .suggested : .open, last: last))
+        out.append(PartMark(i: i, kind: isDone(st) ? .built : st == "proposed" ? .suggested : .open, last: last))
     }
     return out.sorted { $0.day < $1.day }
 }
@@ -176,8 +176,8 @@ struct PartsView: View {
     var body: some View {
         let parts = d["recap"]["recap"]["parts"].arr
         let away = Set(d["recap"]["recap"]["elsewhere"].arr.map { $0["id"].str })
-        let byId = Dictionary(d["items"].arr.filter { !away.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let t0 = dayNumber(lifeStart(d) ?? "") ?? Date().timeIntervalSince1970
+        let byId = ((d["refs"].v as? [String: Any]) ?? [:]).filter { !away.contains($0.key) }.mapValues { J(v: $0) }
+        let t0 = dayNumber(d["start"].str) ?? Date().timeIntervalSince1970
         if parts.isEmpty {
             Text("Parts come from the recap. Write one above to see what each part of the project is for.")
                 .font(.system(size: 13.5)).foregroundStyle(Color.mut)
@@ -188,7 +188,7 @@ struct PartsView: View {
                     GeometryReader { geo in
                         let span = max(40, geo.size.width - AHEAD)
                         ZStack(alignment: .topLeading) {
-                            Text("Started \(dayFmt(lifeStart(d)))")
+                            Text("Started \(dayFmt(d["start"].s))")
                             Text("Today").frame(width: span, alignment: .trailing)
                             Text("Ahead").offset(x: span + 16)
                         }
