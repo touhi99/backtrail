@@ -297,3 +297,18 @@ CREATE TABLE IF NOT EXISTS thread_recap(
   as_of TEXT NOT NULL,
   updated TEXT
 );
+
+CREATE TABLE IF NOT EXISTS setup_scan(
+  path TEXT PRIMARY KEY,
+  mtime INTEGER NOT NULL,
+  size INTEGER NOT NULL,
+  model TEXT,
+  first_ts TEXT
+);
+
+CREATE TABLE IF NOT EXISTS setup_edits(
+  path TEXT NOT NULL,
+  ts TEXT NOT NULL,
+  file TEXT NOT NULL,
+  PRIMARY KEY(path, ts, file)
+);

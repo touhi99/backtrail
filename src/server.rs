@@ -13,6 +13,7 @@ const WORKERS: usize = 4;
 
 #[derive(rust_embed::RustEmbed)]
 #[folder = "app/dist/"]
+#[allow_missing = true]
 struct Assets;
 
 fn asset(path: &str) -> Option<Reply> {

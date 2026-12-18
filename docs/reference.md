@@ -25,9 +25,12 @@ queue and prompt steps and the knowledge-graph commands, is in [`commands.md`](c
 ## Install options
 
 - `install.sh` links the binary as `bt` in `$BT_BIN_DIR` (default `~/.local/bin`). On macOS it also writes and loads
-  the LaunchAgent `~/Library/LaunchAgents/dev.backtrail.serve.plist`, which runs `backtrail serve` from login, and
-  builds `mac/Backtrail.app` when Swift is present. `BT_NO_AGENT=1` and `BT_NO_MAC_APP=1` skip those. Elsewhere, run
-  `bt serve`.
+  the LaunchAgent `~/Library/LaunchAgents/dev.backtrail.serve.plist`, which runs `backtrail serve` from login.
+  `BT_NO_AGENT=1` skips it. Elsewhere, run `bt serve`.
+- `BT_FRONTEND` picks the frontends: `web` (needs Node.js 22+), `mac` (needs macOS and Swift) or `both`. Unset, it is
+  `both` on macOS with Swift and `web` otherwise; in a terminal on macOS with Swift the script asks first.
+  `BT_NO_MAC_APP=1` means `web`. The server runs either way, since the Mac app reads its API; with `mac` alone the
+  binary holds no web pages.
 - `BACKTRAIL_HOME` sets the data directory: default `~/Library/Application Support/Backtrail` on macOS,
   `~/.local/share/backtrail` elsewhere. The database is `0600` in a `0700` folder.
 - `mac/build.sh` rebuilds the Mac app alone.

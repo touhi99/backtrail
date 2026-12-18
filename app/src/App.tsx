@@ -22,6 +22,7 @@ const MapPage = page(() => import('@/pages/MapPage'))
 const Source = page(() => import('@/pages/Source'))
 const Graph = page(() => import('@/pages/Graph'))
 const DecisionGraph = page(() => import('@/pages/DecisionGraph'))
+const Corrections = page(() => import('@/pages/Corrections'))
 
 function MapRoute() {
   const [sp] = useSearchParams()
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/thread/:name/map" element={<MapPage />} />
           <Route path="/source/:id" element={<Source />} />
           <Route path="/graph" element={<Graph />} />
+          <Route path="/corrections" element={<Corrections />} />
           <Route path="*" element={<Today />} />
         </Routes>
       </Suspense>

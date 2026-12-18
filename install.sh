@@ -1,12 +1,36 @@
 #!/bin/sh
 set -e
 cd "$(dirname "$0")"
-for tool in cargo node npm gh; do
+mac_ok=""
+[ "$(uname)" = Darwin ] && command -v swift >/dev/null && mac_ok=1
+frontend="${BT_FRONTEND:-}"
+[ -z "$frontend" ] && [ -n "$BT_NO_MAC_APP" ] && frontend=web
+if [ -z "$frontend" ]; then
+  frontend=web
+  [ -n "$mac_ok" ] && frontend=both
+  if [ -t 0 ] && [ -n "$mac_ok" ]; then
+    printf 'Frontend to install (web, mac or both) [%s]: ' "$frontend"
+    read -r answer
+    frontend="${answer:-$frontend}"
+  fi
+fi
+case "$frontend" in
+  web | mac | both) ;;
+  *) echo "Frontend must be web, mac or both (got $frontend)." >&2; exit 1 ;;
+esac
+[ "$frontend" = web ] || [ -n "$mac_ok" ] || { echo "The Mac app needs macOS and Swift." >&2; exit 1; }
+want_web=""
+[ "$frontend" = mac ] || want_web=1
+want_mac=""
+[ "$frontend" = web ] || want_mac=1
+tools="cargo gh"
+[ -n "$want_web" ] && tools="cargo node npm gh"
+for tool in $tools; do
   command -v "$tool" >/dev/null || { echo "$tool is required but not installed." >&2; exit 1; }
 done
 command -v rustc >/dev/null && [ "$(rustc --version | awk '{print $2}' | awk -F. '{print $1*1000+$2}')" -lt 1089 ] \
   && { echo "Rust 1.89 or newer is required (found $(rustc --version))." >&2; exit 1; }
-[ "$(node --version | tr -d v | cut -d. -f1)" -lt 22 ] \
+[ -n "$want_web" ] && [ "$(node --version | tr -d v | cut -d. -f1)" -lt 22 ] \
   && { echo "Node.js 22 or newer is required (found $(node --version))." >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "gh is not logged in: run gh auth login, then ./install.sh again." >&2; exit 1; }
 command -v ollama >/dev/null || {
@@ -17,7 +41,7 @@ ollama list 2>/dev/null | grep -q '^embeddinggemma-2:270m' || ollama pull embedd
   echo "Could not pull embeddinggemma-2:270m. Start Ollama and run ./install.sh again." >&2
   exit 1
 }
-(cd app && npm install && npm run build)
+[ -z "$want_web" ] || (cd app && npm install && npm run build)
 cargo build --release
 bin_dir="${BT_BIN_DIR:-$HOME/.local/bin}"
 mkdir -p "$bin_dir"
@@ -94,10 +118,14 @@ PLIST
     printf '%s\n' "$new_plist" > "$plist"
     launchctl bootstrap "gui/$(id -u)" "$plist" && echo "Installed login agent $label ($plist)"
   fi
-  echo "The server starts at http://127.0.0.1:8799 (port: config.json key \"port\")."
+  if [ -n "$want_web" ]; then
+    echo "The server starts at http://127.0.0.1:8799 (port: config.json key \"port\")."
+  else
+    echo "The server starts on port 8799 for the Mac app (port: config.json key \"port\")."
+  fi
   echo "If macOS asks whether backtrail may access a folder, allow it; the server waits for the answer."
 fi
-if [ "$(uname)" = Darwin ] && [ -z "$BT_NO_MAC_APP" ] && command -v swift >/dev/null; then
+if [ -n "$want_mac" ]; then
   mac/build.sh && echo "Mac app: $PWD/mac/Backtrail.app"
 fi
 case ":$PATH:" in *":$bin_dir:"*) ;; *) echo "Add $bin_dir to PATH to run bt from any folder." ;; esac

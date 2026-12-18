@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Corrections is back in the web and Mac apps, with a daily rate against the usual range and flags on days the agent
+  setup changed, each with the rate before and after.
+- `install.sh` asks which frontend to build, web, mac or both (`BT_FRONTEND`). Node.js is needed only for web and
+  Swift only for mac. `scripts/check` skips tsc and eslint when `app/node_modules` is missing.
+
 ## 0.2.0
 
 - Install with Homebrew from this repository: `brew tap touhi99/backtrail https://github.com/touhi99/backtrail`, then

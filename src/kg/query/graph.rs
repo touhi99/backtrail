@@ -106,7 +106,7 @@ pub fn path(c: &Connection, a: &str, b: &str) {
                 }
                 let sc = base + strength(&n);
                 if next.get(&n.0).is_none_or(|x| sc > x.3) {
-                    next.insert(n.0.clone(), (fid.clone(), n.2, n.1.clone(), sc));
+                    next.insert(n.0.clone(), (fid.clone(), n.2, n.1, sc));
                 }
             }
         }

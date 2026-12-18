@@ -53,14 +53,15 @@ brew services start backtrail
 bt build
 ```
 
-From source, with Rust 1.89+, Node.js 22+ and Swift for the Mac app:
+From source, with Rust 1.89+, plus Node.js 22+ for the web app or Swift for the Mac app:
 
 ```
 ./install.sh
 bt build
 ```
 
-`install.sh` asks which agents to connect, adds Backtrail's hooks and skill to each, and on macOS installs a LaunchAgent that runs the server and builds the Mac app. More:
+`install.sh` asks which frontend to build (web, mac or both; `BT_FRONTEND` answers it ahead of time) and which agents
+to connect, adds Backtrail's hooks and skill to each, and on macOS installs a LaunchAgent that runs the server. More:
 [`docs/reference.md`](docs/reference.md).
 
 Claude Code can use the plugin in place of `bt hooks install`:
@@ -71,7 +72,7 @@ Claude Code can use the plugin in place of `bt hooks install`:
 
 ## Usage
 
-- Web app at `http://127.0.0.1:8799`. A source build also has a Mac app at `mac/Backtrail.app`.
+- Web app at `http://127.0.0.1:8799`. A source build with the Mac frontend has a Mac app at `mac/Backtrail.app`.
 - `bt build` indexes all sessions and notes. The server then has the model read them in the background, one small-model
   call per session plus one for each item that may reverse or finish an earlier one, and the brief fills as it does.
 - `bt search <words>` searches with sources. `bt brief` prints what was decided and what is next.

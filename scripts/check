@@ -13,11 +13,15 @@ cargo clippy --all-targets --quiet -- -D warnings
 step "tests"
 cargo test --quiet
 
-step "typescript"
-(cd app && ./node_modules/.bin/tsc --noEmit -p .)
+if [ -d app/node_modules ]; then
+  step "typescript"
+  (cd app && ./node_modules/.bin/tsc --noEmit -p .)
 
-step "eslint"
-(cd app && ./node_modules/.bin/eslint --max-warnings 0 src)
+  step "eslint"
+  (cd app && ./node_modules/.bin/eslint --max-warnings 0 src)
+else
+  printf '== typescript and eslint (skipped; app/node_modules is missing)\n'
+fi
 
 if command -v swift >/dev/null && [ "$(uname)" = Darwin ]; then
   step "swift"
