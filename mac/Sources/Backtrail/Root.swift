@@ -57,6 +57,7 @@ struct RootView: View {
                 switch store.page {
                 case .home: HomeView()
                 case .graph: GraphView()
+                case .corrections: CorrectionsView()
                 case .decisions(let name): DecisionsView(project: name).id(name)
                 case .thread(let name): ThreadView(name: name).id(name)
                 case .map(let name): MapView(thread: name).id(name)
@@ -121,6 +122,7 @@ struct Sidebar: View {
 
             NavRow(icon: "house", label: "Home", active: store.page == .home) { store.go(.home) }
             NavRow(icon: "safari", label: "Explore", active: store.page == .graph) { store.go(.graph) }
+            NavRow(icon: "arrow.uturn.backward.circle", label: "Corrections", active: store.page == .corrections) { store.go(.corrections) }
 
             Text("Projects").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.mut)
                 .padding(.horizontal, 10).padding(.top, 20).padding(.bottom, 5)

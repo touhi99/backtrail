@@ -188,8 +188,11 @@ Explore reads `/api/kg/lanes`, `/api/trail`, `/api/kg/graph`, `/api/kg/claims` a
 Home and each Explore tab open on a chosen starting point: a headline that answers one question, buttons for the next
 questions, and labels on the marks the headline names. Home starts on what moved most since the last visit, Lanes on the
 newest decision replaced by a later one, Tracks on the last day with a decision, Mentions on the most named entity.
-`/graph?thread=<name>` opens Lanes filtered to a project and `/graph?view=tracks&day=<date>` opens Tracks on a day. The corrections data (`/api/corrections`,
-`/api/corrections/messages`) is shown in aimon's window. All writes from the app go through `POST /api/*` handlers in
+`/graph?thread=<name>` opens Lanes filtered to a project and `/graph?view=tracks&day=<date>` opens Tracks on a day. Corrections (`/api/corrections`,
+`/api/corrections/messages`) shows the daily correction rate against its usual range (25th to 75th percentile of days
+with 10+ replies) and flags each day the agent setup changed: an edit to CLAUDE.md, AGENTS.md, a SKILL.md, Claude
+settings or hooks, or a switch of the main model. Changes within 3 days merge into one flag. A flag compares the 7 days
+before with the days after, up to the next flag, and says too early under 3 days or 20 replies. All writes from the app go through `POST /api/*` handlers in
 `server.rs`, which call the same functions in `items/` and `kg/` as the command line.
 
 Limits: README, section "Limits", and `reference.md`, section "Scale limits".

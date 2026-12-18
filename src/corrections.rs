@@ -1,3 +1,5 @@
+mod setup;
+
 use crate::db::{logw, rows, s, sql_int};
 use anyhow::Context;
 use rusqlite::{Connection, params};
@@ -243,7 +245,34 @@ pub fn view(c: &Connection) -> Value {
         &format!("SELECT COUNT(*) {TYPED} AND u.id NOT IN (SELECT chunk_id FROM turn_tags)"),
         &[],
     );
-    serde_json::json!({"weeks": weeks, "kinds": kinds, "threads": threads, "untagged": untagged})
+    setup::refresh(c);
+    let days = rows(
+        c,
+        "SELECT date(u.ts,'localtime') AS day, COUNT(*) AS turns, SUM(t.correction) AS corrections
+         FROM turn_tags t JOIN chunks u ON u.id=t.chunk_id
+         WHERE u.ts >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-42 days')
+         GROUP BY day ORDER BY day",
+        &[],
+    );
+    let since_day = days
+        .first()
+        .map_or(String::new(), |d| s(d, "day").to_string());
+    serde_json::json!({"weeks": weeks, "kinds": kinds, "threads": threads, "untagged": untagged,
+                       "days": days, "band": band(&days), "changes": setup::changes(c, &since_day)})
+}
+
+fn band(days: &[Value]) -> Value {
+    let mut rates: Vec<i64> = days
+        .iter()
+        .filter(|d| d["turns"].as_i64().unwrap_or(0) >= 10)
+        .map(|d| d["corrections"].as_i64().unwrap_or(0) * 100 / d["turns"].as_i64().unwrap_or(1))
+        .collect();
+    if rates.len() < 5 {
+        return Value::Null;
+    }
+    rates.sort_unstable();
+    let at = |q: usize| rates[(rates.len() - 1) * q / 100];
+    serde_json::json!({"low": at(25), "median": at(50), "high": at(75), "days": rates.len()})
 }
 
 pub fn messages(c: &Connection, kind: &str, thread: &str, week: &str) -> Value {
