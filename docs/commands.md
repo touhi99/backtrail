@@ -80,7 +80,7 @@ The complete CLI and the scripts that call it. Hooks, `skill/*.sh` and agents ca
 | `skill/recap.sh [--dry] [--limit N] \| [--dry] <thread>...` | Writes the recap at the top of a project page: a start-to-now headline, what it grew from and into, dated chapters with what each added and removed, where it stands and next steps. One call per thread (`BACKTRAIL_RECAP_MODEL`, default sonnet) on the thread's sessions, steps, decisions, facts, PRs and previous chapters. With no thread it takes the threads whose items changed since their last recap (`bt recap-queue`). The answer goes through `bt recap-apply <thread>`, which drops any id that is not the thread's own |
 | `skill/stale.sh [--dry] [--again] [--limit N] \| [--dry] <doc ref>...` | Marks notes and artifacts stale or current: one call per doc (`BACKTRAIL_STALE_MODEL`, default haiku) on the doc text, the thread's items changed since its date and newer docs on the thread |
 | `skill/corrections.sh [--dry] [--batches N] [--size N]` | Tags user turns as correction or not, `N` turns per model call (`BACKTRAIL_CORRECTIONS_MODEL`, default haiku). `bt corrections [--weeks N]` prints the weekly rate |
-| `install.sh` | Builds the app and binary and links `bt`; `BT_NO_AGENT=1` skips the LaunchAgent, `BT_NO_MAC_APP=1` the Mac app |
+| `install.sh` | Builds the binary and the chosen frontends and links `bt`; `BT_FRONTEND=web\|mac\|both` picks the frontends, `BT_NO_AGENT=1` skips the LaunchAgent |
 | `mac/build.sh` | Builds the Mac app and its icon into `mac/Backtrail.app` |
 
 `--dry` prints each model output as a JSON line and applies nothing. The model scripts set `BACKTRAIL_COMPILE=1`, so the

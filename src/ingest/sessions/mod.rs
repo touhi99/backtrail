@@ -168,7 +168,7 @@ pub fn read_all(c: &Connection) -> (usize, usize) {
             let size = f.metadata().map_or(0, |m| m.len());
             let e = largest.entry(stem).or_insert((size, p.clone()));
             if size > e.0 {
-                *e = (size, p.clone());
+                *e = (size, p);
             }
         }
     }
@@ -301,7 +301,7 @@ pub fn read_all(c: &Connection) -> (usize, usize) {
             let disp = if title.is_empty() {
                 format!("Untitled session ({proj} · {users} turns)")
             } else {
-                title.clone()
+                title
             };
             let source = Source {
                 source_ref: &r,
