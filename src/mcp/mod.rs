@@ -127,7 +127,7 @@ fn tools() -> Value {
         {
             "name": "recent",
             "title": "Recent items",
-            "description": "The latest decisions, steps or questions, optionally for one project and one type.",
+            "description": "The latest decisions, steps or questions, optionally for one project (with its sub-projects) and one type.",
             "inputSchema": {"type": "object", "properties": {
                 "project": {"type": "string"},
                 "type": {"type": "string", "enum": ["decision", "step", "question"]}
@@ -214,7 +214,8 @@ fn recent(c: &Connection, project: &str, kind: &str) -> String {
         c,
         "SELECT id, type, thread, title, state FROM item
          WHERE superseded_by IS NULL AND type != 'turn'
-           AND (?1 = '' OR thread = ?1) AND (?2 = '' OR type = ?2)
+           AND (?1 = '' OR thread = ?1 OR thread IN (SELECT name FROM threads WHERE parent = ?1))
+           AND (?2 = '' OR type = ?2)
          ORDER BY COALESCE(updated, created) DESC LIMIT ?3",
         params![project, kind, RECENT_LIMIT],
     );
