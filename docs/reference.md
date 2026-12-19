@@ -11,6 +11,7 @@ Everyday commands:
 | --- | --- |
 | `build` | Ingest sources, create configured entities and embed on first run |
 | `serve [--port N]` | Run the app |
+| `mcp` | Read-only MCP server on stdio: `brief`, `search`, `item` and `recent` return items, never session text |
 | `brief [--thread T \| --all]` | Print what was decided and what is next |
 | `search <words>` | Search with cited sources |
 | `show <ref>` | Print one source's chunks |
@@ -21,6 +22,17 @@ Everyday commands:
 
 Every other command is called by hooks, `skill/*.sh` or an agent, not typed by hand. The full list, including the
 queue and prompt steps and the knowledge-graph commands, is in [`commands.md`](commands.md).
+
+## MCP server
+
+`backtrail mcp` opens the database read-only and answers MCP over stdin and stdout, so any agent that
+speaks MCP can read the trail. It returns item fields only (id, type, project, title, body, state, dates),
+never session passages, quotes or source paths, and it does not ingest. It answers the `initialize`
+handshake and `server/discover`. A client config entry:
+
+```json
+{"mcpServers": {"backtrail": {"command": "backtrail", "args": ["mcp"]}}}
+```
 
 ## Install options
 

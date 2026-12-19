@@ -13,6 +13,7 @@ mod howto;
 mod ingest;
 mod items;
 mod kg;
+mod mcp;
 mod migrate;
 mod prs;
 mod recall;
