@@ -205,8 +205,15 @@ fn item(c: &Connection, id: &str) -> String {
     );
     rows.first().map_or_else(
         || format!("No item {id}."),
-        |row| serde_json::to_string_pretty(row).unwrap_or_default(),
+        |row| without_home(&serde_json::to_string_pretty(row).unwrap_or_default()),
     )
+}
+
+fn without_home(text: &str) -> String {
+    match std::env::var("HOME") {
+        Ok(home) if !home.is_empty() => text.replace(&home, "~"),
+        _ => text.to_string(),
+    }
 }
 
 fn recent(c: &Connection, project: &str, kind: &str) -> String {
