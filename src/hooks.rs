@@ -183,10 +183,9 @@ pub fn emit(harness: Option<Harness>, event: &str, text: &str) {
         Some(Harness::Gemini | Harness::Codex) => {
             json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}})
         }
-        Some(Harness::Antigravity) if event == "SessionStart" => {
+        Some(Harness::Antigravity) => {
             json!({"injectSteps": [{"systemMessage": {"systemMessage": text}}]})
         }
-        Some(Harness::Antigravity) => json!({"injectSteps": [{"ephemeralMessage": text}]}),
     };
     println!("{out}");
 }
@@ -246,7 +245,16 @@ fn add(v: &mut Value, h: Harness, hook: &Hook) {
 
 fn drop_hook(v: &mut Value, h: Harness, hook: &Hook) -> bool {
     if h == Harness::Antigravity {
-        return v.as_object_mut().is_some_and(|o| o.remove(GROUP).is_some());
+        let Some(group) = v.get_mut(GROUP).and_then(Value::as_object_mut) else {
+            return false;
+        };
+        let dropped = group.remove(hook.event).is_some();
+        if group.is_empty()
+            && let Some(root) = v.as_object_mut()
+        {
+            root.remove(GROUP);
+        }
+        return dropped;
     }
     let Some(groups) = v
         .get_mut("hooks")
@@ -473,5 +481,32 @@ pub fn run(args: &[String]) {
             eprintln!("{}: {e}", h.name());
             std::process::exit(1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn antigravity_drop_hook_only_removes_target_event() {
+        let hooks = Harness::Antigravity.hooks(Path::new("/bin/bt"), Path::new("/bin/end.sh"));
+        let brief = &hooks[0];
+        let recall = &hooks[1];
+        let mut v = json!({});
+
+        add(&mut v, Harness::Antigravity, brief);
+        assert!(has(&v, Harness::Antigravity, brief));
+        assert!(!drop_hook(&mut v, Harness::Antigravity, recall));
+        assert!(has(&v, Harness::Antigravity, brief));
+
+        add(&mut v, Harness::Antigravity, recall);
+        assert!(has(&v, Harness::Antigravity, recall));
+        assert!(drop_hook(&mut v, Harness::Antigravity, recall));
+        assert!(has(&v, Harness::Antigravity, brief));
+        assert!(!has(&v, Harness::Antigravity, recall));
+
+        assert!(drop_hook(&mut v, Harness::Antigravity, brief));
+        assert!(v.get(GROUP).is_none());
     }
 }

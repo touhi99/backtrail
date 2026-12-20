@@ -18,14 +18,14 @@ Backtrail context unless it runs `bt brief` itself.
 
 | | Claude Code | Gemini CLI | Codex CLI | Antigravity |
 | --- | --- | --- | --- | --- |
-| Session reader | built in | built in | built in | converter needed |
+| Session reader | built in | built in | built in | built in |
 | Extraction model | `claude -p` | `gemini -p` | `codex exec --ephemeral` | `agy -p` |
 | Hooks file | `~/.claude/settings.json` | `~/.gemini/settings.json` | `~/.codex/hooks.json` | `~/.gemini/config/hooks.json` |
 | Session start | `SessionStart` | `SessionStart` | `SessionStart` | `SessionStart` |
 | Each prompt, with `--recall` | `UserPromptSubmit` | `BeforeAgent` | `UserPromptSubmit` | `PreInvocation` |
 | Session end | `SessionEnd` | `SessionEnd` | sweep | sweep |
 | Skill link | `~/.claude/skills/backtrail` | `~/.agents/skills/backtrail` | `~/.agents/skills/backtrail` | `~/.gemini/config/skills/backtrail` |
-| Tested | yes | no | no | no |
+| Tested | yes | no | no | yes |
 
 `CODEX_HOME` and `GEMINI_CLI_HOME` move the Codex and Gemini paths. Codex runs a new hook only after it is trusted
 in `/hooks`. Codex and Antigravity have no session-end event (`Stop` fires every turn), so the sweep reads those
@@ -86,6 +86,7 @@ is missing.
 | Claude Code | `~/.claude/projects/<dir>/<id>.jsonl` | the folder name |
 | Codex CLI | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and `archived_sessions/` | `cwd` in `session_meta` |
 | Gemini CLI | `~/.gemini/tmp/<project>/chats/session-*.jsonl` or `.json` | `.project_root` next to `chats/` |
+| Antigravity | `~/.gemini/antigravity{,-cli,-ide}/brain/<id>/.system_generated/logs/transcript_full.jsonl` (or `transcript.jsonl`) | `workspace_uris` in `conversation_summaries.db` (fallback `history.jsonl`) |
 | Any other tool | `<data dir>/inbox/**/*.jsonl` in the format below | `cwd` in the header |
 
 A session started in the same folder lands in the same project whichever tool ran it: the working directory is
@@ -97,6 +98,10 @@ skipped.
   fall back to `response_item` messages, minus injected context blocks. Subagent threads are skipped.
 - Gemini CLI: `user` and `gemini` records become turns, thought parts are dropped, `$rewindTo` and
   `$patch.removeIds` are applied, and `summary` is the title. Subagent chats are skipped.
+- Antigravity: `USER_INPUT` (unwrapped from `<USER_REQUEST>`) and `PLANNER_RESPONSE` text records become turns;
+  `thinking`, `tool_calls`, `GENERIC` tool outputs, and `SYSTEM_MESSAGE` records are dropped. Title and workspace
+  come from `conversation_summaries.db` (with `history.jsonl` as workspace fallback). Subagent conversations are
+  skipped.
 
 ## Session format
 
@@ -154,10 +159,8 @@ Steps for an agent working in this repository:
 
 ## Limits
 
-- Gemini CLI, Codex CLI and Antigravity support follows each tool's source and docs as of November 2026 and has not
+- Gemini CLI and Codex CLI support follows each tool's source and docs as of November 2026 and has not
   run against the real tools. Codex hook output fields come from its docs summary.
 - Codex compressed rollouts and the `history_mode: paginated` layout are not read.
-- Antigravity writes `<app data>/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its record format
-  is undocumented, so its sessions need a converter written against a real file.
 - Small local models read through `command` file little: a 3B model through Ollama completed the run and filed
   nothing.
