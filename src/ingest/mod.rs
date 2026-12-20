@@ -20,7 +20,7 @@ pub struct Report {
 }
 
 pub fn scan(c: &Connection) -> Report {
-    threads::seed(c);
+    let seeded = threads::seed(c);
     let report = Report {
         sessions: sessions::read_all(c),
         other_sessions: harness::read_all(c),
@@ -29,7 +29,17 @@ pub fn scan(c: &Connection) -> Report {
         repos: git::read_repos(c),
         quotes: (0, 0),
     };
-    threads::assign_sessions(c);
+    let assigned = threads::assign_sessions(c);
+    let changed = seeded
+        || assigned
+        || report.sessions.0 > 0
+        || report.other_sessions.0 > 0
+        || report.notes.0 > 0
+        || report.artifacts.0 > 0
+        || report.repos.0 > 0;
+    if !changed {
+        return report;
+    }
     crate::items::rehome(c);
     crate::resolve::label_replaced(c);
     crate::kg::entities::relink_all(c);

@@ -75,14 +75,27 @@ export default function Shell({ children }: { children: ReactNode }) {
   const hues = live.map((t) => hueOf(t.name, threads))
   const glow = { '--g1': '#8b7bff', '--g2': hues[1] ?? '#5fd4c4', '--g3': hues[3] ?? '#ff6fae' } as CSSProperties
   useEffect(() => {
+    let raf = 0
+    let last: PointerEvent | null = null
     const h = (e: PointerEvent) => {
-      const el = (e.target as HTMLElement | null)?.closest?.('.nx-panel, .bt-glass') as HTMLElement | null
-      if (!el) return
-      const r = el.getBoundingClientRect()
-      el.style.setProperty('--mx', `${e.clientX - r.left}px`)
-      el.style.setProperty('--my', `${e.clientY - r.top}px`)
+      last = e
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        const ev = last
+        if (!ev) return
+        const el = (ev.target as HTMLElement | null)?.closest?.('.nx-panel, .bt-glass') as HTMLElement | null
+        if (!el) return
+        const r = el.getBoundingClientRect()
+        el.style.setProperty('--mx', `${ev.clientX - r.left}px`)
+        el.style.setProperty('--my', `${ev.clientY - r.top}px`)
+      })
     }
-    window.addEventListener('pointermove', h, { passive: true }); return () => window.removeEventListener('pointermove', h)
+    window.addEventListener('pointermove', h, { passive: true })
+    return () => {
+      window.removeEventListener('pointermove', h)
+      if (raf) cancelAnimationFrame(raf)
+    }
   }, [])
 
   return (
@@ -128,7 +141,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             <button type="button" className="btn primary icon" aria-label="New item" onClick={() => setCap({ open: true, thread: scope || undefined })}><Plus size={16} /></button>
           </header>
           <div className="min-h-0 flex-1 overflow-auto">{children}</div>
-          <nav className="grid shrink-0 grid-cols-2 border-t border-white/[.06] bg-side/70 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+          <nav className="grid shrink-0 grid-cols-3 border-t border-white/[.06] bg-side/70 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end} className={({ isActive }) => `relative flex h-14 flex-col items-center justify-center gap-1 text-cap ${isActive ? 'text-ink' : 'text-mut'}`}>
                 <Icon size={18} strokeWidth={1.8} />{label}

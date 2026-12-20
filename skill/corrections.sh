@@ -17,7 +17,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 "$DIR/ask.py" --check >/dev/null || exit 1
-cd "$(mktemp -d)" || exit 1
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+cd "$TMP" || exit 1
 
 pass() {
   local mode="$1" prompt="$2" size="$START" packet raw out id

@@ -17,7 +17,9 @@ done
 if [ ${#IDS[@]} -eq 0 ]; then
   while IFS= read -r i; do [ -n "$i" ] && IDS+=("$i"); done < <("$TM" stale-queue --limit "$LIMIT" $AGAIN)
 fi
-cd "$(mktemp -d)" || exit 1
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+cd "$TMP" || exit 1
 for id in "${IDS[@]+"${IDS[@]}"}"; do
   packet="$("$TM" stale-packet "$id")" || { echo "$id: no packet"; continue; }
   raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier small --model "$MODEL" --budget 0.10 --system "$DIR/stale-prompt.md")"

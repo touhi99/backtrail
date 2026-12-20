@@ -14,15 +14,16 @@ export function Ring({ value, size = 44, stroke = 5, color, children }: { value:
 }
 
 export function Spark({ data, color = '#34d399', w = 220, h = 54 }: { data: number[]; color?: string; w?: number; h?: number }) {
-  const max = Math.max(1, ...data), step = w / (data.length - 1)
-  const pts = data.map((v, i) => [i * step, h - 6 - (v / max) * (h - 14)] as const)
+  if (data.length === 0) return null
+  const max = Math.max(1, ...data), step = data.length > 1 ? w / (data.length - 1) : 0
+  const pts = data.map((v, i) => [data.length > 1 ? i * step : w / 2, h - 6 - (v / max) * (h - 14)] as const)
   const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
   const last = pts[pts.length - 1]
   return (
     <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="none" style={{ overflow: 'visible' }}>
       <defs><linearGradient id="spk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".38" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
-      <path d={`${line} L${w},${h} L0,${h} Z`} fill="url(#spk)" />
-      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      {data.length > 1 && <path d={`${line} L${w},${h} L0,${h} Z`} fill="url(#spk)" />}
+      {data.length > 1 && <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
       <circle cx={last[0]} cy={last[1]} r="3.5" fill={color} />
     </svg>
   )

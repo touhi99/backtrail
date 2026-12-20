@@ -148,12 +148,13 @@ pub fn start_in_background(
         .append(true)
         .open(&log)?;
     let n = unread(c, &name).min(limit);
-    std::process::Command::new(script)
+    let mut child = std::process::Command::new(script)
         .args(["--entity", &name, "--limit", &limit.to_string(), "--no-cap"])
         .stdin(std::process::Stdio::null())
         .stdout(out.try_clone()?)
         .stderr(out)
         .spawn()?;
+    std::thread::spawn(move || child.wait());
     crate::db::logw(
         c,
         "owner",

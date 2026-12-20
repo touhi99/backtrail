@@ -4,7 +4,7 @@ use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
 
 use crate::db::{self, s};
-use crate::search::{self, Filters, Mode};
+use crate::search::{self, Filters};
 use crate::views;
 
 const LEGACY_VERSIONS: [&str; 3] = ["2025-03-26", "2025-06-18", "2025-11-25"];
@@ -43,6 +43,8 @@ fn open_read_only() -> Connection {
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .expect("open the Backtrail database read-only");
+    c.execute_batch("PRAGMA busy_timeout=8000;")
+        .expect("busy timeout");
     c.execute_batch(include_str!("../sql/views.sql"))
         .expect("views");
     c
@@ -178,18 +180,8 @@ fn find(c: &Connection, query: &str) -> String {
     if query.is_empty() {
         return "Give some words to search for.".into();
     }
-    let filters = Filters {
-        thread: String::new(),
-        kind: String::new(),
-        state: String::new(),
-        from: String::new(),
-        to: String::new(),
-    };
-    let found = search::search(c, query, &filters, Mode::Semantic);
-    let lines: Vec<String> = found["items"]
-        .as_array()
-        .map(|items| items.iter().take(SEARCH_LIMIT).map(line).collect())
-        .unwrap_or_default();
+    let items = search::search_items(c, query, &Filters::default(), SEARCH_LIMIT);
+    let lines: Vec<String> = items.iter().map(line).collect();
     if lines.is_empty() {
         format!("No items match {query}.")
     } else {

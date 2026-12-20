@@ -43,7 +43,13 @@ fn transaction<T>(c: &Connection, body: impl FnOnce() -> anyhow::Result<T>) -> a
     }
 }
 
+const CURRENT_VERSION: i64 = 4;
+
 pub fn run(c: &Connection, dir: &Path) -> anyhow::Result<()> {
+    sql(c, "PRAGMA busy_timeout=8000; PRAGMA synchronous=NORMAL;")?;
+    if count(c, "PRAGMA user_version", &[]) >= CURRENT_VERSION {
+        return Ok(());
+    }
     let old_layout = has_table(c, "nodes");
     if old_layout {
         backup(c, dir, "backtrail.pre-unify.db")?;
@@ -76,7 +82,22 @@ pub fn run(c: &Connection, dir: &Path) -> anyhow::Result<()> {
     if count(c, "PRAGMA user_version", &[]) < 3 {
         version_3(c, dir)?;
     }
+    if count(c, "PRAGMA user_version", &[]) < 4 {
+        version_4(c)?;
+    }
     Ok(())
+}
+
+fn version_4(c: &Connection) -> anyhow::Result<()> {
+    transaction(c, || {
+        sql(
+            c,
+            "CREATE INDEX IF NOT EXISTS idx_sources_path ON sources(path);
+             CREATE INDEX IF NOT EXISTS idx_log_target_action ON log(target, action, ts);
+             CREATE INDEX IF NOT EXISTS idx_chunks_source_role_ts ON chunks(source_id, role, ts);
+             PRAGMA user_version=4;",
+        )
+    })
 }
 
 fn version_3(c: &Connection, dir: &Path) -> anyhow::Result<()> {

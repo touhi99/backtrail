@@ -284,8 +284,19 @@ pub fn search(c: &Connection, q: &str, f: &Filters, mode: Mode) -> Value {
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     res["results"] = ranked.into_iter().take(RESULTS).map(|x| x.2).collect();
 
+    res["items"] = json!(search_items(c, q, f, 20));
+    res
+}
+
+pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<Value> {
+    let fts = fts_query(q);
+    if fts.is_empty() {
+        return Vec::new();
+    }
     refresh_item_index(c);
-    res["items"] = json!(rows(
+    let lim = crate::db::sql_int(limit);
+    let args: [&dyn ToSql; 7] = [&fts, &f.thread, &f.kind, &f.from, &f.to, &f.state, &lim];
+    rows(
         c,
         "SELECT n.id, n.type, n.title, n.thread, n.state, IFNULL(n.stale,'') AS stale, n.review
          FROM temp.item_fts f JOIN claims n ON n.rowid=f.rowid LEFT JOIN sources s ON s.id=n.source_id
@@ -295,10 +306,9 @@ pub fn search(c: &Connection, q: &str, f: &Filters, mode: Mode) -> Value {
            AND (?6='' OR n.state=?6) AND (n.state!='rejected' OR ?6='rejected')
          ORDER BY (CASE WHEN n.state IN ('settled','done','open','answered','looks_done','doing')
                          AND IFNULL(n.stale,'') NOT LIKE 'superseded%' THEN 0 ELSE 1 END),
-                  bm25(item_fts, 3.0, 1.0) LIMIT 20",
-        &filters(&fts, f),
-    ));
-    res
+                  bm25(item_fts, 3.0, 1.0) LIMIT ?7",
+        &args,
+    )
 }
 
 pub fn print(c: &Connection, q: &str, f: &Filters, mode: Mode) {

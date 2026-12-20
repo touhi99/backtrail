@@ -1,12 +1,44 @@
 use super::threads::thread_for_document;
-use super::{Source, add_blocks, begin, finish, home_dir, mtime, slug, walk};
+use super::{Source, add_blocks, begin, finish, home_dir, slug, walk};
 use crate::clock::iso;
 use crate::config::cfg;
 use regex::Regex;
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 const BLOCK: usize = 1800;
+
+fn meta_mtime_size(p: &Path) -> Option<(i64, i64)> {
+    let m = std::fs::metadata(p).ok()?;
+    if !m.is_file() {
+        return None;
+    }
+    let mt = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let sz = i64::try_from(m.len()).unwrap_or(i64::MAX);
+    Some((mt, sz))
+}
+
+fn unchanged_source(c: &Connection, source_ref: &str, version: i64, size: i64) -> bool {
+    c.prepare_cached("SELECT mtime, bytes FROM sources WHERE ref=?1")
+        .ok()
+        .and_then(|mut st| {
+            st.query_row([source_ref], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+            })
+            .ok()
+        })
+        .is_some_and(|(mt, sz)| mt == version && (sz == 0 || sz == size))
+}
+
+fn set_size(c: &Connection, id: i64, size: i64) {
+    c.execute("UPDATE sources SET bytes=?2 WHERE id=?1", params![id, size])
+        .expect("write to database");
+}
 
 pub fn read_notes(c: &Connection) -> (usize, usize) {
     let (a, b) = read_markdown(c);
@@ -53,8 +85,7 @@ fn read_markdown(c: &Connection) -> (usize, usize) {
         walk(dir, &mut files, "md");
     }
     let (mut read, mut unchanged) = (0, 0);
-    c.execute_batch("BEGIN IMMEDIATE")
-        .expect("write to database");
+    let mut tx_open = false;
     for p in files {
         let rel = match memory_dirs.iter().find(|(dir, _)| p.starts_with(dir)) {
             Some((dir, label)) => format!(
@@ -70,6 +101,14 @@ fn read_markdown(c: &Connection) -> (usize, usize) {
                 .display()
                 .to_string(),
         };
+        let Some((version, size)) = meta_mtime_size(&p) else {
+            continue;
+        };
+        let source_ref = format!("note:{rel}");
+        if unchanged_source(c, &source_ref, version, size) {
+            unchanged += 1;
+            continue;
+        }
         let Ok(raw) = std::fs::read_to_string(&p) else {
             continue;
         };
@@ -86,9 +125,13 @@ fn read_markdown(c: &Connection) -> (usize, usize) {
                 .map(|x| x.to_string_lossy().to_string());
             title = format!("{} README", folder.unwrap_or_default());
         }
-        let version = mtime(&p);
+        if !tx_open {
+            c.execute_batch("BEGIN IMMEDIATE")
+                .expect("write to database");
+            tx_open = true;
+        }
         let source = Source {
-            source_ref: &format!("note:{rel}"),
+            source_ref: &source_ref,
             kind: "note",
             title: &title,
             project: "",
@@ -113,9 +156,12 @@ fn read_markdown(c: &Connection) -> (usize, usize) {
         }
         let ts = iso(version);
         finish(c, id, &ts, &ts);
+        set_size(c, id, size);
         read += 1;
     }
-    c.execute_batch("COMMIT").expect("write to database");
+    if tx_open {
+        c.execute_batch("COMMIT").expect("write to database");
+    }
     (read, unchanged)
 }
 
@@ -124,18 +170,29 @@ pub fn read_artifacts(c: &Connection) -> (usize, usize) {
         return (0, 0);
     };
     let (mut read, mut unchanged) = (0, 0);
-    c.execute_batch("BEGIN IMMEDIATE")
-        .expect("write to database");
+    let mut tx_open = false;
     for e in entries.flatten() {
         let artifact_id = e.file_name().to_string_lossy().to_string();
         let p = e.path().join("index.html");
+        let Some((version, size)) = meta_mtime_size(&p) else {
+            continue;
+        };
+        let source_ref = format!("artifact:{artifact_id}");
+        if unchanged_source(c, &source_ref, version, size) {
+            unchanged += 1;
+            continue;
+        }
         let Ok(raw) = std::fs::read_to_string(&p) else {
             continue;
         };
         let title = html_title(&raw).unwrap_or_else(|| artifact_id.clone());
-        let version = mtime(&p);
+        if !tx_open {
+            c.execute_batch("BEGIN IMMEDIATE")
+                .expect("write to database");
+            tx_open = true;
+        }
         let source = Source {
-            source_ref: &format!("artifact:{artifact_id}"),
+            source_ref: &source_ref,
             kind: "artifact",
             title: &title,
             project: "",
@@ -172,9 +229,12 @@ pub fn read_artifacts(c: &Connection) -> (usize, usize) {
             .ok();
         let ts = published.map_or_else(|| iso(version), |day| format!("{day}T12:00:00Z"));
         finish(c, id, &ts, &ts);
+        set_size(c, id, size);
         read += 1;
     }
-    c.execute_batch("COMMIT").expect("write to database");
+    if tx_open {
+        c.execute_batch("COMMIT").expect("write to database");
+    }
     (read, unchanged)
 }
 
@@ -186,10 +246,9 @@ fn read_screens(c: &Connection) -> (usize, usize) {
     let mut files = vec![];
     walk(&workspace.join(&cfg().screens_dir), &mut files, "html");
     let (mut read, mut unchanged) = (0, 0);
-    c.execute_batch("BEGIN IMMEDIATE")
-        .expect("write to database");
+    let mut tx_open = false;
     for p in files {
-        let Ok(raw) = std::fs::read_to_string(&p) else {
+        let Some((version, size)) = meta_mtime_size(&p) else {
             continue;
         };
         let rel = p
@@ -197,10 +256,22 @@ fn read_screens(c: &Connection) -> (usize, usize) {
             .expect("file was listed under the workspace")
             .display()
             .to_string();
+        let source_ref = format!("note:{rel}");
+        if unchanged_source(c, &source_ref, version, size) {
+            unchanged += 1;
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&p) else {
+            continue;
+        };
         let title = html_title(&raw).unwrap_or_else(|| rel.clone());
-        let version = mtime(&p);
+        if !tx_open {
+            c.execute_batch("BEGIN IMMEDIATE")
+                .expect("write to database");
+            tx_open = true;
+        }
         let source = Source {
-            source_ref: &format!("note:{rel}"),
+            source_ref: &source_ref,
             kind: "note",
             title: &title,
             project: "",
@@ -224,9 +295,12 @@ fn read_screens(c: &Connection) -> (usize, usize) {
         );
         let ts = iso(version);
         finish(c, id, &ts, &ts);
+        set_size(c, id, size);
         read += 1;
     }
-    c.execute_batch("COMMIT").expect("write to database");
+    if tx_open {
+        c.execute_batch("COMMIT").expect("write to database");
+    }
     (read, unchanged)
 }
 

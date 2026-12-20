@@ -53,39 +53,70 @@ fn now_secs() -> i64 {
 
 pub fn sessions(c: &Connection) -> Vec<Session> {
     let sql = format!(
-        "SELECT s.id, s.ref, ifnull(s.thread,'Unsorted') AS thread, ifnull(s.title,'') AS title,
+        "WITH read_log AS (
+           SELECT target,
+                  ifnull(MAX(CASE WHEN action IN {READ} THEN ts END), '') AS read_at,
+                  ifnull(MAX(CASE WHEN action='ended' THEN ts END), '') AS ended_at
+           FROM log
+           WHERE action IN {READ} OR action='ended'
+           GROUP BY target
+         ),
+         fail_log AS (
+           SELECT l.target,
+                  SUM(CASE WHEN l.ts > ifnull(r.read_at, '') THEN 1 ELSE 0 END) AS fails,
+                  ifnull((SELECT l2.detail FROM log l2
+                          WHERE l2.target=l.target AND l2.action IN {FAILED}
+                          ORDER BY l2.ts DESC LIMIT 1), '') AS last_fail
+           FROM log l
+           LEFT JOIN read_log r ON r.target=l.target
+           WHERE l.action IN {FAILED}
+           GROUP BY l.target
+         ),
+         dup_paths AS (
+           SELECT path FROM sources WHERE kind='session' AND path IS NOT NULL
+           GROUP BY path HAVING COUNT(*) > 1
+         ),
+         user_chunks AS (
+           SELECT ch.source_id,
+                  COUNT(*) AS owner_turns,
+                  COUNT(DISTINCT ch.ts) AS distinct_user_ts,
+                  SUM(CASE WHEN ifnull(r.read_at, '') != '' AND ch.ts > r.read_at THEN 1 ELSE 0 END) AS new_turns
+           FROM sources s
+           JOIN chunks ch ON ch.source_id=s.id AND ch.role='user'
+           LEFT JOIN read_log r ON r.target=s.ref
+           WHERE s.kind='session'
+           GROUP BY ch.source_id
+         )
+         SELECT s.id, s.ref, ifnull(s.thread,'Unsorted') AS thread, ifnull(s.title,'') AS title,
                 ifnull(s.last_ts,'') AS last_ts, ifnull(s.mtime,0) AS mtime,
-                (SELECT COUNT(*) FROM chunks WHERE source_id=s.id AND role='user') AS owner_turns,
+                ifnull(uc.owner_turns, 0) AS owner_turns,
                 EXISTS (SELECT 1 FROM chunks k WHERE k.source_id=s.id AND k.seq=0 AND (k.text LIKE 'BACKTRAIL-%' OR k.text LIKE 'Reply with%' OR k.text LIKE 'Read the file%' OR k.text LIKE 'Write a %')) AS internal,
-                (ifnull(s.entry,'')=?1 AND (SELECT COUNT(DISTINCT ts) FROM chunks WHERE source_id=s.id AND role='user')<=?2) AS headless,
-                (s.ref NOT LIKE 'session:%-%' AND EXISTS (SELECT 1 FROM sources t WHERE t.kind='session' AND t.path=s.path AND t.id!=s.id)) AS duplicate,
-                EXISTS (SELECT 1 FROM source_review r WHERE r.source_id=s.id) AS skipped,
-                ifnull((SELECT max(ts) FROM log l WHERE l.target=s.ref AND l.action IN {READ}),'') AS read_at,
-                ifnull((SELECT max(ts) FROM log l WHERE l.target=s.ref AND l.action='ended'),'') AS ended_at
-         FROM sources s WHERE s.kind='session' ORDER BY s.last_ts DESC"
+                (ifnull(s.entry,'')=?1 AND ifnull(uc.distinct_user_ts, 0)<=?2) AS headless,
+                (s.ref NOT LIKE 'session:%-%' AND dp.path IS NOT NULL) AS duplicate,
+                (sr.source_id IS NOT NULL) AS skipped,
+                ifnull(rl.read_at, '') AS read_at,
+                ifnull(rl.ended_at, '') AS ended_at,
+                ifnull(fl.fails, 0) AS fails,
+                ifnull(fl.last_fail, '') AS last_fail,
+                ifnull(uc.new_turns, 0) AS new_turns
+         FROM sources s
+         LEFT JOIN read_log rl ON rl.target=s.ref
+         LEFT JOIN fail_log fl ON fl.target=s.ref
+         LEFT JOIN dup_paths dp ON dp.path=s.path
+         LEFT JOIN source_review sr ON sr.source_id=s.id
+         LEFT JOIN user_chunks uc ON uc.source_id=s.id
+         WHERE s.kind='session' ORDER BY s.last_ts DESC"
     );
     let now = now_secs();
     rows(c, &sql, &[&HEADLESS_ENTRY, &HEADLESS_MAX_TURNS])
         .iter()
         .map(|r| {
             let source = s(r, "ref").to_string();
-            let read_at = s(r, "read_at").to_string();
+            let read_at = s(r, "read_at");
             let last_ts = s(r, "last_ts").to_string();
             let flag = |k: &str| r[k].as_i64().unwrap_or(0) != 0;
-            let fails = count(
-                c,
-                &format!("SELECT COUNT(*) FROM log WHERE target=?1 AND action IN {FAILED} AND ts>?2"),
-                &[&source, &read_at],
-            );
-            let new_turns = if read_at.is_empty() {
-                0
-            } else {
-                count(
-                    c,
-                    "SELECT COUNT(*) FROM chunks WHERE source_id=?1 AND role='user' AND ts>?2",
-                    &[&r["id"].as_i64().unwrap_or(0), &read_at],
-                )
-            };
+            let fails = r["fails"].as_i64().unwrap_or(0);
+            let new_turns = r["new_turns"].as_i64().unwrap_or(0);
             let ended = !s(r, "ended_at").is_empty() && s(r, "ended_at") >= last_ts.as_str();
             let idle = now - r["mtime"].as_i64().unwrap_or(0) >= IDLE_SECS;
             let (state, detail) = if r["owner_turns"].as_i64().unwrap_or(0) == 0 {
@@ -93,29 +124,33 @@ pub fn sessions(c: &Connection) -> Vec<Session> {
             } else if flag("headless") {
                 (State::Excluded, "headless claude -p run".to_string())
             } else if flag("internal") {
-                (State::Excluded, "Backtrail's own call or a probe prompt".to_string())
+                (
+                    State::Excluded,
+                    "Backtrail's own call or a probe prompt".to_string(),
+                )
             } else if flag("duplicate") {
-                (State::Excluded, "duplicate of a full session id".to_string())
+                (
+                    State::Excluded,
+                    "duplicate of a full session id".to_string(),
+                )
             } else if flag("skipped") {
                 (State::Excluded, "skipped by hand".to_string())
             } else if !read_at.is_empty() && new_turns == 0 {
                 (State::Complete, String::new())
             } else if fails >= MAX_ATTEMPTS {
-                let err = rows(
-                    c,
-                    &format!("SELECT detail FROM log WHERE target=?1 AND action IN {FAILED} ORDER BY ts DESC LIMIT 1"),
-                    &[&source],
-                );
                 (
                     State::Failed,
-                    format!("{fails} attempts; last: {}", err.first().map_or("", |e| s(e, "detail"))),
+                    format!("{fails} attempts; last: {}", s(r, "last_fail")),
                 )
             } else if !ended && !idle {
                 (State::Running, String::new())
             } else if read_at.is_empty() {
                 (State::Unread, retry(fails))
             } else {
-                (State::Behind, format!("{new_turns} new owner turns{}", retry(fails)))
+                (
+                    State::Behind,
+                    format!("{new_turns} new owner turns{}", retry(fails)),
+                )
             };
             Session {
                 source,
@@ -178,12 +213,10 @@ pub fn tally(list: &[Session]) -> Vec<(State, usize)> {
     out
 }
 
-pub fn one_line(c: &Connection) -> String {
-    let list = sessions(c);
-    let t = tally(&list);
+fn format_one_line(list: &[Session], g: &Graph) -> String {
+    let t = tally(list);
     let n = |st: State| t.iter().find(|(x, _)| *x == st).map_or(0, |x| x.1);
     let open = n(State::Unread) + n(State::Behind);
-    let g = graph(c);
     let mut parts = vec![format!(
         "{} of {} sessions read",
         n(State::Complete),
@@ -209,6 +242,12 @@ pub fn one_line(c: &Connection) -> String {
     )
 }
 
+pub fn one_line(c: &Connection) -> String {
+    let list = sessions(c);
+    let g = graph(c);
+    format_one_line(&list, &g)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Show {
     Open,
@@ -218,7 +257,7 @@ pub enum Show {
 pub fn status(c: &Connection, show: Show) -> bool {
     let list = sessions(c);
     let g = graph(c);
-    println!("{}", one_line(c));
+    println!("{}", format_one_line(&list, &g));
     for (st, n) in tally(&list) {
         println!("  {:<9} {n}", st.label());
     }

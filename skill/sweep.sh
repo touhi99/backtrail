@@ -8,14 +8,25 @@ export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 HOME_DIR="$("$TM" home)" || exit 1
 LOCK="$HOME_DIR/sweep.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
-  if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +180 2>/dev/null)" ]; then
-    rmdir "$LOCK" 2>/dev/null
+  stale=0
+  if [ -f "$LOCK/pid" ]; then
+    pid="$(cat "$LOCK/pid" 2>/dev/null || true)"
+    case "$pid" in
+      ''|*[!0-9]*) [ -n "$(find "$LOCK" -maxdepth 0 -mmin +180 2>/dev/null)" ] && stale=1 ;;
+      *) kill -0 "$pid" 2>/dev/null || stale=1 ;;
+    esac
+  elif [ -n "$(find "$LOCK" -maxdepth 0 -mmin +180 2>/dev/null)" ]; then
+    stale=1
+  fi
+  if [ "$stale" -eq 1 ]; then
+    rm -rf "$LOCK" 2>/dev/null
     mkdir "$LOCK" 2>/dev/null || exit 0
   else
     exit 0
   fi
 fi
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+printf '%s\n' "$$" > "$LOCK/pid"
+trap 'rm -rf "$LOCK" 2>/dev/null' EXIT
 LOG="$HOME_DIR/logs/sweep.log"
 mkdir -p "$HOME_DIR/logs"
 {
@@ -26,9 +37,15 @@ mkdir -p "$HOME_DIR/logs"
   done
   "$TM" ingest >/dev/null 2>&1
   "$TM" embed >/dev/null 2>&1
+  tried="|"
   for _ in 1 2 3; do
     refs=()
-    while IFS= read -r r; do [ -n "$r" ] && refs+=("$r"); done < <("$TM" extract-queue --no-cap --limit 1000)
+    while IFS= read -r r; do
+      [ -z "$r" ] && continue
+      case "$tried" in *"|$r|"*) continue ;; esac
+      refs+=("$r")
+      tried="${tried}${r}|"
+    done < <("$TM" extract-queue --no-cap --limit 1000)
     [ ${#refs[@]} -eq 0 ] && break
     "$DIR/extract.sh" "${refs[@]}"
   done

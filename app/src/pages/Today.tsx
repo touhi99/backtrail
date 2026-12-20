@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { Asks } from '@/components/Guide'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, CircleCheck, CircleHelp, Hourglass } from 'lucide-react'
@@ -138,6 +138,13 @@ function Timeline({ data, since, focus, labels }: { data: HomeData; since: strin
   const bx = LW + Math.max(0, bandX) * cw
   const cell = new Map<string, Change[]>()
   for (const c of data.changes) { const k = `${c.thread}|${c.d}`; cell.set(k, [...(cell.get(k) ?? []), c]) }
+  const showTip = (e: MouseEvent, d: string, rows: Change[]) => {
+    const b = box.current?.getBoundingClientRect()
+    if (!b) return
+    const nx = Math.round(e.clientX - b.left)
+    const ny = Math.round(e.clientY - b.top)
+    setTip((prev) => (prev && prev.d === d && prev.rows === rows && Math.abs(prev.x - nx) < 6 && Math.abs(prev.y - ny) < 6 ? prev : { x: nx, y: ny, d, rows }))
+  }
   return (
     <div ref={box} className="relative" onMouseLeave={() => setTip(null)}>
       <svg width={w} height={H} className="block overflow-visible">
@@ -173,7 +180,7 @@ function Timeline({ data, since, focus, labels }: { data: HomeData; since: strin
                 const cx = x(d), r = Math.min(6.5, 3 + busy * 1.1), late = d >= since
                 const delay = { '--d': `${300 + li * 90 + days.indexOf(d) * 40}ms` } as CSSProperties
                 return (
-                  <g key={d} className="cursor-pointer" onMouseMove={(e) => { const b = box.current!.getBoundingClientRect(); setTip({ x: e.clientX - b.left, y: e.clientY - b.top, d, rows }) }} onClick={() => nav(href(rows.find((q) => q.kind === 'decided' || q.kind === 'finished') ?? rows[0]))}>
+                  <g key={d} className="cursor-pointer" onMouseMove={(e) => showTip(e, d, rows)} onClick={() => nav(href(rows.find((q) => q.kind === 'decided' || q.kind === 'finished') ?? rows[0]))}>
                     <rect x={cx - cw / 2} y={y - RH / 2} width={cw} height={RH} fill="transparent" />
                     {busy > 0 && <g className="bt-pop" style={delay}>
                       {late && <circle cx={cx} cy={y} r={r * 2.4} fill={hue} opacity={0.22} filter="url(#bt-soft)" />}

@@ -88,7 +88,7 @@ fn summary_from_db(product: &Path, id: &str) -> Option<Summary> {
     let conn = Connection::open_with_flags(&db_path, flags).ok()?;
     let _ = conn.busy_timeout(std::time::Duration::from_millis(250));
     conn.query_row(
-        "SELECT title, workspace_uris, parent_conversation_id, nesting_depth
+        "SELECT ifnull(title, ''), ifnull(workspace_uris, '[]'), ifnull(parent_conversation_id, ''), ifnull(nesting_depth, 0)
          FROM conversation_summaries WHERE conversation_id = ?1",
         [id],
         |r| {
@@ -135,7 +135,9 @@ pub fn parse(p: &Path) -> Option<Session> {
     if summary.as_ref().is_some_and(|s| s.is_subagent) {
         return None;
     }
-    let title = summary.as_ref().map_or_else(String::new, |s| s.title.clone());
+    let title = summary
+        .as_ref()
+        .map_or_else(String::new, |s| s.title.clone());
     let mut cwd = summary.map_or_else(String::new, |s| s.cwd);
     if cwd.is_empty()
         && let Some(d) = product
@@ -212,16 +214,11 @@ mod tests {
 
     #[test]
     fn parses_transcript_with_summary_and_skips_subagent() {
-        let tmp = std::env::temp_dir().join(format!(
-            "bt-agy-test-{}",
-            std::process::id()
-        ));
+        let tmp = std::env::temp_dir().join(format!("bt-agy-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let prod = tmp.join("antigravity-cli");
-        let conv = prod
-            .join("brain/11111111-2222-3333-4444-555555555555/.system_generated/logs");
-        let sub = prod
-            .join("brain/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.system_generated/logs");
+        let conv = prod.join("brain/11111111-2222-3333-4444-555555555555/.system_generated/logs");
+        let sub = prod.join("brain/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.system_generated/logs");
         std::fs::create_dir_all(&conv).unwrap();
         std::fs::create_dir_all(&sub).unwrap();
 
@@ -271,8 +268,8 @@ mod tests {
 
         assert!(parse(&sub_log).is_none(), "subagent should be skipped");
 
-        let internal_dir = prod
-            .join("brain/bbbbbbbb-cccc-dddd-eeee-ffffffffffff/.system_generated/logs");
+        let internal_dir =
+            prod.join("brain/bbbbbbbb-cccc-dddd-eeee-ffffffffffff/.system_generated/logs");
         std::fs::create_dir_all(&internal_dir).unwrap();
         let internal_log = internal_dir.join("transcript_full.jsonl");
         std::fs::write(

@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type { Item } from '@/lib/types'
 
-export async function get<T>(url: string): Promise<T> { return (await fetch(url)).json() }
+export async function get<T>(url: string): Promise<T> {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`)
+  return r.json() as Promise<T>
+}
 export async function post<T>(url: string, body: unknown): Promise<T> {
-  return (await fetch(url, { method: 'POST', body: JSON.stringify(body) })).json()
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`)
+  return r.json() as Promise<T>
 }
 
 export function useApi<T>(url: string | null) {
@@ -12,13 +22,19 @@ export function useApi<T>(url: string | null) {
   const last = useRef('')
   useEffect(() => {
     if (!url) return
-    let live = true
-    fetch(url).then((r) => r.text()).then((text) => {
-      if (!live || text === last.current) return
-      last.current = text
-      setData(JSON.parse(text) as T)
-    })
-    return () => { live = false }
+    const ac = new AbortController()
+    fetch(url, { signal: ac.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error(`${r.status}`)
+        return r.text()
+      })
+      .then((text) => {
+        if (ac.signal.aborted || text === last.current) return
+        last.current = text
+        setData(JSON.parse(text) as T)
+      })
+      .catch(() => {})
+    return () => ac.abort()
   }, [url, tick])
   const reload = useCallback(() => setTick((t) => t + 1), [])
   return { data, reload }

@@ -71,8 +71,20 @@ pub(super) fn run() {
     exit_quietly_on_closed_stdout();
     let a = Args(std::env::args().skip(1).collect());
     let cmd = a.0.first().map_or("help", String::as_str);
-    if cmd == "--version" || cmd == "-V" {
+    if cmd == "--version" || cmd == "-V" || cmd == "version" {
         println!("backtrail {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    if cmd == "home" {
+        println!("{}", db::home().display());
+        return;
+    }
+    if cmd == "help" || cmd == "--help" || cmd == "-h" {
+        if a.0.get(1).is_some_and(|x| x == "all") {
+            println!("{USAGE}");
+        } else {
+            println!("{HELP}");
+        }
         return;
     }
     if cmd == "hooks" {
@@ -300,7 +312,7 @@ pub(super) fn run() {
         "recall" => recall::hook(&c, hook_harness(&a)),
         "brief" => {
             if !db::is_demo() {
-                ingest::rescan(&c);
+                ingest::scan(&c);
             }
             let text = views::brief(
                 &c,
@@ -435,7 +447,6 @@ pub(super) fn run() {
             );
             db::logw(&c, "hook", "ended", &r, "");
         }
-        "home" => println!("{}", db::home().display()),
         "skip" => {
             let r = db::resolve_ref(&c, &a.at(1, "session ref"));
             let id = db::source_id(&c, &r).unwrap_or(0);
@@ -480,7 +491,6 @@ pub(super) fn run() {
             let port = a.num("--port", config::cfg().port);
             server::serve(&c, port);
         }
-        "help" if a.0.get(1).is_some_and(|x| x == "all") => println!("{USAGE}"),
         _ => println!("{HELP}"),
     }
 }

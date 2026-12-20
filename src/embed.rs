@@ -32,20 +32,23 @@ fn fill_hashes(c: &Connection) {
     c.execute_batch("COMMIT").ok();
 }
 
+fn make_agent(secs: u64) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(secs)))
+        .build()
+        .into()
+}
+
 #[expect(
     clippy::cast_possible_truncation,
     reason = "embeddings are stored as f32"
 )]
-fn call(texts: &[String], prefix: &str, secs: u64) -> anyhow::Result<Vec<Vec<f32>>> {
+fn call(agent: &ureq::Agent, texts: &[String], prefix: &str) -> anyhow::Result<Vec<Vec<f32>>> {
     let e = &cfg().embeddings;
     let input: Vec<String> = texts
         .iter()
         .map(|t| format!("{prefix}{}", t.chars().take(MAX_CHARS).collect::<String>()))
         .collect();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(secs)))
-        .build()
-        .into();
     let mut resp = agent
         .post(&format!("{}/api/embed", e.url))
         .send_json(json!({"model": e.model, "input": input, "keep_alive": "30m"}))?;
@@ -150,7 +153,7 @@ pub fn coverage(c: &Connection) -> (i64, i64) {
 const CLAIM_TEXT: &str = "title||CASE WHEN ifnull(body,'')='' THEN '' ELSE ' '||body END";
 const GRAPH_TYPES: &str = "(type IN ('decision','state','rationale') OR type LIKE 'relation:%')";
 
-pub fn run_claims(c: &Connection, limit: usize) -> anyhow::Result<usize> {
+fn run_claims(c: &Connection, agent: &ureq::Agent, limit: usize) -> anyhow::Result<usize> {
     let e = &cfg().embeddings;
     c.execute(
         "DELETE FROM claim_vec WHERE model!=?1 OR claim_id NOT IN (SELECT id FROM claims)",
@@ -181,7 +184,7 @@ pub fn run_claims(c: &Connection, limit: usize) -> anyhow::Result<usize> {
         .collect();
     for group in todo.chunks(BATCH) {
         let texts: Vec<String> = group.iter().map(|g| g.1.clone()).collect();
-        let vs = call(&texts, &e.document_prefix, 120)?;
+        let vs = call(agent, &texts, &e.document_prefix)?;
         c.execute_batch("BEGIN IMMEDIATE").ok();
         for ((id, _, h), v) in group.iter().zip(vs) {
             c.execute(
@@ -195,9 +198,8 @@ pub fn run_claims(c: &Connection, limit: usize) -> anyhow::Result<usize> {
     Ok(todo.len())
 }
 
-pub fn run(c: &Connection, limit: usize) -> anyhow::Result<(usize, i64)> {
+fn run_passages(c: &Connection, agent: &ureq::Agent, limit: usize) -> anyhow::Result<(usize, i64)> {
     let e = &cfg().embeddings;
-    run_claims(c, limit)?;
     fill_hashes(c);
     c.execute("DELETE FROM vec WHERE model!=?1", params![e.model])
         .ok();
@@ -216,7 +218,7 @@ pub fn run(c: &Connection, limit: usize) -> anyhow::Result<(usize, i64)> {
     let mut done = 0;
     for group in todo.chunks(BATCH) {
         let texts: Vec<String> = group.iter().map(|g| g.1.clone()).collect();
-        let vs = call(&texts, &e.document_prefix, 120)?;
+        let vs = call(agent, &texts, &e.document_prefix)?;
         c.execute_batch("BEGIN IMMEDIATE").ok();
         for ((h, _), v) in group.iter().zip(vs) {
             c.execute(
@@ -238,9 +240,18 @@ pub fn run(c: &Connection, limit: usize) -> anyhow::Result<(usize, i64)> {
     Ok((done, pending))
 }
 
+pub fn run(c: &Connection, limit: usize) -> anyhow::Result<(usize, i64)> {
+    let agent = make_agent(120);
+    run_claims(c, &agent, limit)?;
+    run_passages(c, &agent, limit)
+}
+
 pub fn run_cli(c: &Connection, limit: usize) {
     let t = Instant::now();
-    match run_claims(c, limit).and_then(|k| run(c, limit).map(|(n, left)| (k, n, left))) {
+    let agent = make_agent(120);
+    match run_claims(c, &agent, limit)
+        .and_then(|k| run_passages(c, &agent, limit).map(|(n, left)| (k, n, left)))
+    {
         Ok((k, n, left)) => {
             println!(
                 "embedded {k} claims and {n} passages in {:.1}s, {left} passages pending",
@@ -264,7 +275,9 @@ pub fn run_cli(c: &Connection, limit: usize) {
 }
 
 pub fn query_vec(q: &str) -> anyhow::Result<Vec<f32>> {
-    call(&[q.to_string()], &cfg().embeddings.query_prefix, 4)?
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    let agent = AGENT.get_or_init(|| make_agent(4));
+    call(agent, &[q.to_string()], &cfg().embeddings.query_prefix)?
         .pop()
         .context("empty reply")
 }
