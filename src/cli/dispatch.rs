@@ -120,8 +120,7 @@ pub(super) fn run() {
             match embed::run(&c, usize::MAX) {
                 Ok((n, left)) => println!("embedded {n} passages, {left} pending"),
                 Err(e) => eprintln!(
-                    "embed skipped: {e}\nKeyword search works without Ollama. For semantic search, start Ollama, \
-                     run `ollama pull {}`, then `backtrail embed`.",
+                    "embed skipped: {e}\nKeyword search works without an embedding server. For semantic search, start your local OpenAI-compatible server with `{}`, then run `backtrail embed`.",
                     config::DEFAULT_EMBED_MODEL
                 ),
             }

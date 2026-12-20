@@ -49,18 +49,39 @@ fn call(agent: &ureq::Agent, texts: &[String], prefix: &str) -> anyhow::Result<V
         .iter()
         .map(|t| format!("{prefix}{}", t.chars().take(MAX_CHARS).collect::<String>()))
         .collect();
+    let endpoint = if e.url.ends_with("/v1") {
+        format!("{}/embeddings", e.url)
+    } else {
+        format!("{}/v1/embeddings", e.url)
+    };
     let mut resp = agent
-        .post(&format!("{}/api/embed", e.url))
-        .send_json(json!({"model": e.model, "input": input, "keep_alive": "30m"}))?;
+        .post(&endpoint)
+        .send_json(json!({"model": e.model, "input": input}))?;
     let v: Value = resp.body_mut().read_json()?;
-    let arr = v["embeddings"]
-        .as_array()
-        .context("no embeddings in reply")?;
-    if arr.len() != texts.len() {
+    let rows: Vec<&Value> = if let Some(data) = v["data"].as_array() {
+        let mut items: Vec<(usize, &Value)> = data
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                let idx = item["index"]
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(i);
+                (idx, &item["embedding"])
+            })
+            .collect();
+        items.sort_by_key(|(idx, _)| *idx);
+        items.into_iter().map(|(_, emb)| emb).collect()
+    } else if let Some(arr) = v["embeddings"].as_array() {
+        arr.iter().collect()
+    } else {
+        anyhow::bail!("no embeddings in reply");
+    };
+    if rows.len() != texts.len() {
         anyhow::bail!("embedding count mismatch");
     }
-    Ok(arr
-        .iter()
+    Ok(rows
+        .into_iter()
         .map(|row| {
             let mut f: Vec<f32> = row
                 .as_array()

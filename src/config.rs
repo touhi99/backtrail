@@ -2,8 +2,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-pub const DEFAULT_EMBED_MODEL: &str = "embeddinggemma-2:270m";
-const DEFAULT_EMBED_URL: &str = "http://127.0.0.1:11434";
+pub const DEFAULT_EMBED_MODEL: &str = "embeddinggemma-2-8bit";
+const DEFAULT_EMBED_URL: &str = "http://127.0.0.1:8010/v1";
 
 pub struct ThreadRule {
     pub name: String,
