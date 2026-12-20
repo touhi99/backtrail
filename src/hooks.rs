@@ -5,17 +5,11 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Harness {
     Claude,
-    Gemini,
     Codex,
     Antigravity,
 }
 
-pub const ALL: [Harness; 4] = [
-    Harness::Claude,
-    Harness::Gemini,
-    Harness::Codex,
-    Harness::Antigravity,
-];
+pub const ALL: [Harness; 3] = [Harness::Claude, Harness::Codex, Harness::Antigravity];
 
 const GROUP: &str = "backtrail";
 
@@ -58,7 +52,6 @@ impl Harness {
     pub fn name(self) -> &'static str {
         match self {
             Self::Claude => "claude",
-            Self::Gemini => "gemini",
             Self::Codex => "codex",
             Self::Antigravity => "antigravity",
         }
@@ -73,7 +66,6 @@ impl Harness {
     fn settings(self) -> PathBuf {
         match self {
             Self::Claude => home().join(".claude/settings.json"),
-            Self::Gemini => Self::gemini_dir().join("settings.json"),
             Self::Codex => env_dir("CODEX_HOME")
                 .unwrap_or_else(|| home().join(".codex"))
                 .join("hooks.json"),
@@ -84,7 +76,7 @@ impl Harness {
     fn skill_link(self) -> PathBuf {
         match self {
             Self::Claude => home().join(".claude/skills/backtrail"),
-            Self::Gemini | Self::Codex => home().join(".agents/skills/backtrail"),
+            Self::Codex => home().join(".agents/skills/backtrail"),
             Self::Antigravity => Self::gemini_dir().join("config/skills/backtrail"),
         }
     }
@@ -117,26 +109,6 @@ impl Harness {
                     "SessionEnd",
                     end.display().to_string(),
                     json!({"timeout": 10}),
-                ),
-            ],
-            Self::Gemini => vec![
-                hook(
-                    Role::Brief,
-                    "SessionStart",
-                    format!("{bt} brief --hook {tag}"),
-                    json!({"name": "backtrail-brief", "timeout": 10000}),
-                ),
-                hook(
-                    Role::Recall,
-                    "BeforeAgent",
-                    format!("{bt} recall --hook {tag}"),
-                    json!({"name": "backtrail-recall", "timeout": 5000}),
-                ),
-                hook(
-                    Role::End,
-                    "SessionEnd",
-                    end.display().to_string(),
-                    json!({"name": "backtrail-end", "timeout": 10000}),
                 ),
             ],
             Self::Codex => vec![
@@ -180,7 +152,7 @@ pub fn emit(harness: Option<Harness>, event: &str, text: &str) {
             print!("{text}");
             return;
         }
-        Some(Harness::Gemini | Harness::Codex) => {
+        Some(Harness::Codex) => {
             json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}})
         }
         Some(Harness::Antigravity) => {
@@ -192,7 +164,6 @@ pub fn emit(harness: Option<Harness>, event: &str, text: &str) {
 
 pub fn prompt_event(harness: Option<Harness>) -> &'static str {
     match harness {
-        Some(Harness::Gemini) => "BeforeAgent",
         Some(Harness::Antigravity) => "PreInvocation",
         _ => "UserPromptSubmit",
     }
@@ -447,7 +418,7 @@ pub fn run(args: &[String]) {
         .map_or("status", String::as_str);
     if !["status", "install", "remove"].contains(&action) {
         eprintln!(
-            "usage: backtrail hooks [status|install|remove] [--harness claude|gemini|codex|antigravity]... [--recall]"
+            "usage: backtrail hooks [status|install|remove] [--harness claude|codex|antigravity]... [--recall]"
         );
         std::process::exit(1);
     }
@@ -457,7 +428,7 @@ pub fn run(args: &[String]) {
             let name = args.get(i + 1).map_or("", String::as_str);
             for n in name.split(',').filter(|n| !n.is_empty()) {
                 let Some(h) = Harness::parse(n) else {
-                    eprintln!("unknown harness '{n}': claude, gemini, codex or antigravity");
+                    eprintln!("unknown harness '{n}': claude, codex or antigravity");
                     std::process::exit(1);
                 };
                 chosen.push(h);

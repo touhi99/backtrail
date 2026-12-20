@@ -63,7 +63,7 @@ indexed. It holds custom thread rules, note folders and repositories:
 | `repos` | Repository folder to thread table: their git history is read, and a pull request belongs to the thread that owns its repo |
 | `aliases` | Alternative names used for mention edges |
 | `compile` | Extraction settings (the key keeps its old name): `daily_cap`, extraction runs a day; unset means no limit |
-| `agent` | The CLI that reads sessions: `cli` is `claude` (default), `gemini`, `codex`, `antigravity` or `command`; `small`, `medium`, `large` name the models for the CLIs other than `claude`; `command` is a shell command that reads the prompt on stdin and prints the answer. `BACKTRAIL_AGENT` overrides `cli`. See [`harnesses.md`](harnesses.md#extraction-model) |
+| `agent` | The CLI that reads sessions: `cli` is `claude` (default), `codex`, `antigravity` or `command`; `small`, `medium`, `large` name the models for the CLIs other than `claude`; `command` is a shell command that reads the prompt on stdin and prints the answer. `BACKTRAIL_AGENT` overrides `cli`. See [`harnesses.md`](harnesses.md#extraction-model) |
 | `port` | Server port (8799) |
 | `embeddings` | On by default with `url` `http://127.0.0.1:11434` and `model` `embeddinggemma-2:270m`. Keys: `url` (an Ollama-compatible server, `http://` only), `model`, and optionally `query_prefix`, `document_prefix` (default to `task: search result | query: ` and `title: none | text: ` for `embeddinggemma` models, `search_query: ` and `search_document: ` for `nomic` models, empty otherwise) and `batch_cap` (chunks per background run, default 2000). Changing `model` discards stored vectors and re-embeds. |
 
@@ -113,7 +113,7 @@ Titles were written by a model from the cited chunk, so the queries are not type
 
 ## Hooks
 
-`bt hooks install` adds the Claude Code hooks to `~/.claude/settings.json`; `--harness gemini,codex,antigravity`
+`bt hooks install` adds the Claude Code hooks to `~/.claude/settings.json`; `--harness codex,antigravity`
 adds the other agents' hooks ([`harnesses.md`](harnesses.md#support-by-tool)); `bt hooks remove` takes them out. By
 hand, for Claude Code:
 

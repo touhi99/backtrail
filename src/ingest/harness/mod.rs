@@ -1,6 +1,5 @@
 mod antigravity;
 mod codex;
-mod gemini;
 mod inbox;
 
 use super::sessions::{add_turns, project_of, worth_keeping};
@@ -30,7 +29,7 @@ struct Reader {
     parse: fn(&Path) -> Option<Session>,
 }
 
-const READERS: [Reader; 4] = [
+const READERS: [Reader; 3] = [
     Reader {
         files: antigravity::files,
         parse: antigravity::parse,
@@ -38,10 +37,6 @@ const READERS: [Reader; 4] = [
     Reader {
         files: codex::files,
         parse: codex::parse,
-    },
-    Reader {
-        files: gemini::files,
-        parse: gemini::parse,
     },
     Reader {
         files: inbox::files,

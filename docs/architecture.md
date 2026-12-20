@@ -15,7 +15,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 - The server listens on `127.0.0.1` and answers `403` to a request whose `Host` or `Origin` header names another
   machine, so a page on another site cannot read or write the database.
 - Claims are produced by agent sessions or `skill/extract.sh` and written back through the binary. Every model call in
-  `skill/` goes through `skill/ask.py`, which runs the extraction model's CLI (`claude`, `gemini`, `codex`, `agy` or a
+  `skill/` goes through `skill/ask.py`, which runs the extraction model's CLI (`claude`, `codex`, `agy` or a
   configured command; `bt agent` sets it) and returns one JSON shape.
 - Entities are named in a dictionary (`bt kg entity add`); each claim links to the entities its text names, and
   relations between threads come from `skill/extract.sh` or `bt relate`.
@@ -59,7 +59,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `server.rs` | Local HTTP server (`tiny_http`, loopback only): routes, request guard and the background scan. Each route calls one function. Four workers answer requests, each with its own database connection. |
 | `ingest/` | Readers for notes, artifact snapshots and git (`notes.rs`, `git.rs`), thread assignment (`threads.rs`), relinking and the daily backup (`mod.rs`). |
 | `ingest/sessions/` | Incremental session store (`mod.rs`), parsing of turns, failed tool calls and PR links (`parse.rs`), PR storage and the one-time backfill (`prs.rs`). |
-| `ingest/harness/` | Readers for other agents' sessions (`codex.rs`, `gemini.rs`) and inbox files (`inbox.rs`); each returns the same turn list, which `mod.rs` stores. |
+| `ingest/harness/` | Readers for other agents' sessions (`antigravity.rs`, `codex.rs`) and inbox files (`inbox.rs`); each returns the same turn list, which `mod.rs` stores. |
 | `hooks.rs` | `bt hooks` for each agent (hooks file, events, skill link) and `emit`, which wraps brief and recall text in the JSON each agent reads. |
 | `resolve/` | Resolution: candidate scoring (`candidates.rs`), forward lifecycle (`lifecycle.rs`), reverse analysis (`reverse.rs`) and batch prompts (`packet.rs`). |
 | `kg/` | Knowledge graph: claim write rule and relations (`claims.rs`), entities (`entities/`), history queries (`query/`), extraction queue and prompt (`extract.rs`), graph pages (`screen.rs`), lint, export and restore. |
@@ -172,7 +172,7 @@ earlier is read again in full. Reading stops at the last complete line, so a lin
 next scan. Notes and artifacts are still read again in full when they change; after a scan, `relink` points each claim
 whose chunk no longer holds its quote at the chunk that does.
 
-Codex and Gemini CLI files are read again in full when their modification time changes (`ingest/harness/`); stored
+Antigravity and Codex CLI files are read again in full when their modification time changes (`ingest/harness/`); stored
 turns are replaced, and a file whose session is already stored at the same time only has its path updated. Each
 file's working directory sets its project through the same mapping as Claude Code's folder names, so one folder is
 one project across agents. Subagent sessions and sessions run from a temporary folder are skipped.

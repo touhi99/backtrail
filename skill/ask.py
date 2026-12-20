@@ -14,7 +14,7 @@ BIN = HERE.parent / "target" / "release" / "backtrail"
 if not BIN.exists():
     BIN = HERE.parent / "backtrail"
 MARK = "BACKTRAIL-CALL\n"
-CLIS = {"claude": "claude", "gemini": "gemini", "codex": "codex", "antigravity": "agy"}
+CLIS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
 
 
 def data_dir():
@@ -56,14 +56,6 @@ def claude(system, packet, model, budget):
                "--output-format", "json", "--setting-sources", "project", "--disable-slash-commands",
                "--strict-mcp-config", "--max-budget-usd", budget, "--system-prompt", system], packet)
     return json.loads(out)
-
-
-def gemini(system, packet, model):
-    cmd = ["gemini", "--output-format", "json", "-p", system] + (["-m", model] if model else [])
-    d = json.loads(run(cmd, MARK + packet, cwd=run_dir()))
-    tokens = next(iter((d.get("stats", {}).get("models") or {}).values()), {}).get("tokens", {})
-    return {"result": d.get("response", ""), "total_cost_usd": 0,
-            "usage": {"input_tokens": tokens.get("prompt", 0), "output_tokens": tokens.get("candidates", 0)}}
 
 
 def codex(system, packet, model):
@@ -119,8 +111,6 @@ def main():
     packet = sys.stdin.read()
     if cli == "claude":
         d = claude(system, packet, a.model, a.budget)
-    elif cli == "gemini":
-        d = gemini(system, packet, model_for(agent, a.tier))
     elif cli == "codex":
         d = codex(system, packet, model_for(agent, a.tier))
     elif cli == "antigravity":
@@ -128,7 +118,7 @@ def main():
     elif cli == "command":
         d = command(agent, system, packet)
     else:
-        raise SystemExit(f"ask.py: unknown agent.cli '{cli}' (claude, gemini, codex, antigravity or command)")
+        raise SystemExit(f"ask.py: unknown agent.cli '{cli}' (claude, codex, antigravity or command)")
     print(d["result"] if a.text else json.dumps(d))
 
 

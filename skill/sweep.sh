@@ -3,7 +3,12 @@ set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
 TM="$DIR/../target/release/backtrail"
 [ -x "$TM" ] || TM="$DIR/../backtrail"
-export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+extra_path="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.volta/bin:$HOME/.asdf/shims:$HOME/.mise/shims:$HOME/.local/share/mise/shims:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin"
+if [ -d "$HOME/.nvm/versions/node" ]; then
+  nvm_bin="$(ls -1d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -n 1)"
+  [ -n "$nvm_bin" ] && extra_path="$extra_path:$nvm_bin"
+fi
+export PATH="$extra_path:$PATH"
 [ "${BACKTRAIL_COMPILE_ON_END:-1}" = "0" ] && exit 0
 HOME_DIR="$("$TM" home)" || exit 1
 LOCK="$HOME_DIR/sweep.lock"

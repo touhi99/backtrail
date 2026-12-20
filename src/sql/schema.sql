@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS sources(
   nturns INTEGER NOT NULL DEFAULT 0,
   prs_read INTEGER NOT NULL DEFAULT 0,
   pushes_read INTEGER NOT NULL DEFAULT 0,
-  -- sessions from a tool other than Claude Code: codex, gemini, or the name in an inbox file
+  -- sessions from a tool other than Claude Code: antigravity, codex, or the name in an inbox file
   harness TEXT,
   -- Claude Code sessions: the entrypoint field, "cli" when typed in a terminal, "sdk-cli" for claude -p
   entry TEXT

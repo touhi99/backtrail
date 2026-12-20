@@ -28,7 +28,10 @@ pub fn open() -> Connection {
     let dir = home();
     std::fs::create_dir_all(&dir).ok();
     let path = dir.join("backtrail.db");
-    let c = Connection::open(&path).expect("open db");
+    let c = Connection::open(&path).unwrap_or_else(|e| {
+        eprintln!("cannot open database {}: {e}", path.display());
+        std::process::exit(1);
+    });
     private(&path, 0o600);
     if std::env::var("BACKTRAIL_HOME").is_err() {
         private(&dir, 0o700);

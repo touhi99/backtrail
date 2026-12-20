@@ -801,7 +801,6 @@ fn agent_start(thread: &str) -> Value {
     let escaped = thread.replace('\'', "'\\''");
     let brief = format!("\"$(backtrail brief --thread '{escaped}')\"");
     let (name, start) = match cfg().agent.as_str() {
-        "gemini" => ("Gemini CLI", format!("gemini -i {brief}")),
         "codex" => ("Codex", format!("codex {brief}")),
         "antigravity" => (
             "Antigravity",

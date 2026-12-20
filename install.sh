@@ -23,8 +23,8 @@ want_web=""
 [ "$frontend" = mac ] || want_web=1
 want_mac=""
 [ "$frontend" = web ] || want_mac=1
-tools="cargo gh"
-[ -n "$want_web" ] && tools="cargo node npm gh"
+tools="cargo"
+[ -n "$want_web" ] && tools="cargo node npm"
 for tool in $tools; do
   command -v "$tool" >/dev/null || { echo "$tool is required but not installed." >&2; exit 1; }
 done
@@ -32,15 +32,16 @@ command -v rustc >/dev/null && [ "$(rustc --version | awk '{print $2}' | awk -F.
   && { echo "Rust 1.89 or newer is required (found $(rustc --version))." >&2; exit 1; }
 [ -n "$want_web" ] && [ "$(node --version | tr -d v | cut -d. -f1)" -lt 22 ] \
   && { echo "Node.js 22 or newer is required (found $(node --version))." >&2; exit 1; }
-gh auth status >/dev/null 2>&1 || { echo "gh is not logged in: run gh auth login, then ./install.sh again." >&2; exit 1; }
-command -v ollama >/dev/null || {
-  echo "Ollama is required for embeddings: install it from https://ollama.com, then run ./install.sh again." >&2
-  exit 1
-}
-ollama list 2>/dev/null | grep -q '^embeddinggemma-2:270m' || ollama pull embeddinggemma-2:270m || {
-  echo "Could not pull embeddinggemma-2:270m. Start Ollama and run ./install.sh again." >&2
-  exit 1
-}
+if ! command -v gh >/dev/null || ! gh auth status >/dev/null 2>&1; then
+  echo "Note: gh is not installed or logged in; GitHub PR checks are skipped until you run \`gh auth login\`."
+fi
+if command -v ollama >/dev/null; then
+  ollama list 2>/dev/null | grep -q '^embeddinggemma-2:270m' \
+    || ollama pull embeddinggemma-2:270m \
+    || echo "Note: could not pull embeddinggemma-2:270m; search will use keyword FTS5 until Ollama is running."
+else
+  echo "Note: Ollama not found; search will use keyword FTS5 (install Ollama + \`ollama pull embeddinggemma-2:270m\` for semantic search)."
+fi
 [ -z "$want_web" ] || (cd app && npm install && npm run build)
 cargo build --release
 bin_dir="${BT_BIN_DIR:-$HOME/.local/bin}"
@@ -52,13 +53,12 @@ harnesses="${BT_HARNESSES:-}"
 if [ -z "$harnesses" ]; then
   found=""
   command -v claude >/dev/null && found="$found,claude"
-  command -v gemini >/dev/null && found="$found,gemini"
   command -v codex >/dev/null && found="$found,codex"
   command -v agy >/dev/null && found="$found,antigravity"
   found="${found#,}"
   harnesses="$found"
   if [ -t 0 ]; then
-    printf 'Coding agents to connect (claude, gemini, codex, antigravity; comma-separated, or none) [%s]: ' "${found:-none}"
+    printf 'Coding agents to connect (claude, codex, antigravity; comma-separated, or none) [%s]: ' "${found:-none}"
     read -r answer
     harnesses="${answer:-$found}"
   fi
@@ -78,9 +78,13 @@ if [ "$(uname)" = Darwin ] && [ -z "$BT_NO_AGENT" ]; then
   label=dev.backtrail.serve
   data="${BACKTRAIL_HOME:-$HOME/Library/Application Support/Backtrail}"
   plist="$HOME/Library/LaunchAgents/$label.plist"
-  env_block=""
-  [ -n "$BACKTRAIL_HOME" ] && env_block="    <key>EnvironmentVariables</key>
-    <dict><key>BACKTRAIL_HOME</key><string>$BACKTRAIL_HOME</string></dict>"
+  env_entries="        <key>PATH</key><string>$bin_dir:$PATH</string>"
+  [ -n "$BACKTRAIL_HOME" ] && env_entries="$env_entries
+        <key>BACKTRAIL_HOME</key><string>$BACKTRAIL_HOME</string>"
+  env_block="    <key>EnvironmentVariables</key>
+    <dict>
+$env_entries
+    </dict>"
   mkdir -p "$data/logs" "$HOME/Library/Logs/dev" "$HOME/Library/LaunchAgents"
   new_plist=$(cat <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

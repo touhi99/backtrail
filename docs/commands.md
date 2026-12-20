@@ -59,8 +59,8 @@ The complete CLI and the scripts that call it. Hooks, `skill/*.sh` and agents ca
 | `kg export --graph <file>` | Entity graph, not a backup: nodes are entities with kind and claims in force; a link joins two entities when a claim in force names both (weight, first and last day, newest claim). `.graphml` writes GraphML, any other name JSON in NetworkX node-link form. Takes `--as-of` |
 | `kg export <file>` / `kg restore <file>` | Backup of entities and all claims as JSONL; each quote is re-located by source on restore |
 | `build` | Ingest all sources, create the configured entities (`config.json` key `entities`) and embed (first run), then print how many sessions wait to be read |
-| `hooks [status\|install\|remove] [--harness claude,gemini,codex,antigravity]` | Show, add or remove each agent's hooks and skill link (default `claude`; `status` shows all); the old hooks file is copied to `<name>.bak-backtrail` first. Paths and events: [`harnesses.md`](harnesses.md) |
-| `agent [claude\|gemini\|codex\|antigravity\|command]` | Print or set the CLI that reads sessions (`config.json` key `agent.cli`) |
+| `hooks [status\|install\|remove] [--harness claude,codex,antigravity]` | Show, add or remove each agent's hooks and skill link (default `claude`; `status` shows all); the old hooks file is copied to `<name>.bak-backtrail` first. Paths and events: [`harnesses.md`](harnesses.md) |
+| `agent [claude\|codex\|antigravity\|command]` | Print or set the CLI that reads sessions (`config.json` key `agent.cli`) |
 
 `relate <A> <B> <kind> --source <ref> --quote "..." [--state proposed]` files a relation between two threads
 (`spun out of`, `forked from`, `built on`, `replaced by`) with a quote from a source. It is stored as a relation claim.

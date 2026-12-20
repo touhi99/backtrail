@@ -103,7 +103,7 @@ fn brief_short(c: &Connection) -> String {
     if !asks.is_empty() {
         say!(
             out,
-            "\nAsked by the owner, waiting on Claude ({}): answer each with `backtrail reply <id> --text ...`",
+            "\nAsked by the owner, waiting on the agent ({}): answer each with `backtrail reply <id> --text ...`",
             asks.len()
         );
         for q in &asks {
@@ -162,7 +162,7 @@ pub fn brief(c: &Connection, only: Option<&str>, detail: Detail) -> String {
         .collect();
     say!(
         out,
-        "\nAsked by the owner, waiting on Claude ({}): answer each with `backtrail reply <id> --text ...`",
+        "\nAsked by the owner, waiting on the agent ({}): answer each with `backtrail reply <id> --text ...`",
         asks.len()
     );
     for q in &asks {

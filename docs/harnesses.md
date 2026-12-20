@@ -1,6 +1,6 @@
 # Coding agents
 
-Backtrail works with Claude Code, Gemini CLI, Codex CLI and Antigravity. One machine usually connects one or two of
+Backtrail works with Claude Code, Antigravity and Codex CLI. One machine usually connects one or two of
 them. Each is connected in up to four ways; only the first two are needed for Backtrail to work.
 
 | Part | Needed | What it does |
@@ -8,7 +8,7 @@ them. Each is connected in up to four ways; only the first two are needed for Ba
 | Session reader | yes | Indexes the tool's transcripts, so its sessions appear in search, projects and the brief |
 | Extraction model | yes | The CLI that reads sessions for decisions and checks them (`bt agent`); one per machine |
 | Hooks | no | Add the brief at session start; read a session as soon as it ends. `--recall` also adds settled decisions to each prompt |
-| Skill | no | `skill/SKILL.md`, the Agent Skills format all four tools load, for filing items by hand |
+| Skill | no | `skill/SKILL.md`, the Agent Skills format all three tools load, for filing items by hand |
 
 Without a session-end hook, the sweep, which runs every 5 minutes, reads a session once its file has not changed for
 30 minutes, and the agent gets no
@@ -16,18 +16,18 @@ Backtrail context unless it runs `bt brief` itself.
 
 ## Support by tool
 
-| | Claude Code | Gemini CLI | Codex CLI | Antigravity |
-| --- | --- | --- | --- | --- |
-| Session reader | built in | built in | built in | built in |
-| Extraction model | `claude -p` | `gemini -p` | `codex exec --ephemeral` | `agy -p` |
-| Hooks file | `~/.claude/settings.json` | `~/.gemini/settings.json` | `~/.codex/hooks.json` | `~/.gemini/config/hooks.json` |
-| Session start | `SessionStart` | `SessionStart` | `SessionStart` | `SessionStart` |
-| Each prompt, with `--recall` | `UserPromptSubmit` | `BeforeAgent` | `UserPromptSubmit` | `PreInvocation` |
-| Session end | `SessionEnd` | `SessionEnd` | sweep | sweep |
-| Skill link | `~/.claude/skills/backtrail` | `~/.agents/skills/backtrail` | `~/.agents/skills/backtrail` | `~/.gemini/config/skills/backtrail` |
-| Tested | yes | no | no | yes |
+| | Claude Code | Antigravity | Codex CLI |
+| --- | --- | --- | --- |
+| Session reader | built in | built in | built in |
+| Extraction model | `claude -p` | `agy -p` | `codex exec --ephemeral` |
+| Hooks file | `~/.claude/settings.json` | `~/.gemini/config/hooks.json` | `~/.codex/hooks.json` |
+| Session start | `SessionStart` | `SessionStart` | `SessionStart` |
+| Each prompt, with `--recall` | `UserPromptSubmit` | `PreInvocation` | `UserPromptSubmit` |
+| Session end | `SessionEnd` | sweep | sweep |
+| Skill link | `~/.claude/skills/backtrail` | `~/.gemini/config/skills/backtrail` | `~/.agents/skills/backtrail` |
+| Tested | yes | yes | no |
 
-`CODEX_HOME` and `GEMINI_CLI_HOME` move the Codex and Gemini paths. Codex runs a new hook only after it is trusted
+`CODEX_HOME` and `GEMINI_CLI_HOME` move the Codex and Antigravity (`~/.gemini`) paths. Codex runs a new hook only after it is trusted
 in `/hooks`. Codex and Antigravity have no session-end event (`Stop` fires every turn), so the sweep reads those
 sessions.
 
@@ -35,19 +35,19 @@ sessions.
 
 `./install.sh` asks which tools to connect, offering the ones found on `PATH`, installs hooks and the skill for
 those only, and asks which one reads sessions when more than one is chosen. Without a terminal it takes
-`BT_HARNESSES=gemini,codex` and `BT_AGENT=gemini`; `BT_HOOKS=0` skips hooks and skills.
+`BT_HARNESSES=antigravity,codex` and `BT_AGENT=antigravity`; `BT_HOOKS=0` skips hooks and skills.
 
 Later changes:
 
 ```
 bt hooks status                                  # every tool
-bt hooks install --harness gemini,codex          # hooks and skill link
+bt hooks install --harness antigravity,codex     # hooks and skill link
 bt hooks remove --harness codex                  # Backtrail's entries only; the old file is kept as *.bak-backtrail
-bt agent gemini                                  # the reading agent
+bt agent antigravity                             # the reading agent
 ```
 
 Hook commands are `bt brief --hook <tool>` and `bt recall --hook <tool>`: the same text as for Claude Code,
-wrapped in the JSON each tool reads (`hookSpecificOutput.additionalContext` for Gemini CLI and Codex, `injectSteps`
+wrapped in the JSON each tool reads (`hookSpecificOutput.additionalContext` for Codex, `injectSteps`
 for Antigravity).
 
 ## Extraction model
@@ -56,13 +56,13 @@ Reading sessions, checking steps and writing how-to pages are prompts sent throu
 `config.json`:
 
 ```json
-{"agent": {"cli": "gemini", "small": "gemini-3-flash", "large": "gemini-3-pro"}}
+{"agent": {"cli": "codex", "small": "gpt-5-mini", "large": "gpt-5"}}
 ```
 
 | `cli` | Models |
 | --- | --- |
 | `claude` (default) | One model per job, below |
-| `gemini`, `codex`, `antigravity` | The `small`, `medium` and `large` keys; an unset tier falls back to another set tier, and with none set the CLI's default model runs every job |
+| `codex`, `antigravity` | The `small`, `medium` and `large` keys; an unset tier falls back to another set tier, and with none set the CLI's default model runs every job |
 | `command` | the shell command in `command` reads the prompt on stdin and prints the answer |
 
 For `small`, pick a fast, low-cost model: it reads every session. For `large`, pick the strongest model the CLI
@@ -85,7 +85,6 @@ is missing.
 | --- | --- | --- |
 | Claude Code | `~/.claude/projects/<dir>/<id>.jsonl` | the folder name |
 | Codex CLI | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and `archived_sessions/` | `cwd` in `session_meta` |
-| Gemini CLI | `~/.gemini/tmp/<project>/chats/session-*.jsonl` or `.json` | `.project_root` next to `chats/` |
 | Antigravity | `~/.gemini/antigravity{,-cli,-ide}/brain/<id>/.system_generated/logs/transcript_full.jsonl` (or `transcript.jsonl`) | `workspace_uris` in `conversation_summaries.db` (fallback `history.jsonl`) |
 | Any other tool | `<data dir>/inbox/**/*.jsonl` in the format below | `cwd` in the header |
 
@@ -96,8 +95,6 @@ skipped.
 - Codex: user turns come from `user_message` events (text after `## My request for Codex:` when present),
   assistant turns from `agent_message` events, and the title from `session_index.jsonl`. Files without those events
   fall back to `response_item` messages, minus injected context blocks. Subagent threads are skipped.
-- Gemini CLI: `user` and `gemini` records become turns, thought parts are dropped, `$rewindTo` and
-  `$patch.removeIds` are applied, and `summary` is the title. Subagent chats are skipped.
 - Antigravity: `USER_INPUT` (unwrapped from `<USER_REQUEST>`) and `PLANNER_RESPONSE` text records become turns;
   `thinking`, `tool_calls`, `GENERIC` tool outputs, and `SYSTEM_MESSAGE` records are dropped. Title and workspace
   come from `conversation_summaries.db` (with `history.jsonl` as workspace fallback). Subagent conversations are
@@ -143,7 +140,7 @@ Steps for an agent working in this repository:
      `<data dir>/converters/` as an executable; the sweep runs each one every 5 minutes before ingest, with the
      inbox path as its only argument.
    - **Built-in reader**: add `src/ingest/harness/<tool>.rs` with `files()` and `parse()` returning a `Session`,
-     and add it to `READERS` in `src/ingest/harness/mod.rs`. Codex and Gemini CLI are the examples.
+     and add it to `READERS` in `src/ingest/harness/mod.rs`. Antigravity and Codex CLI are the examples.
 3. For hooks, add the tool to `Harness` in `src/hooks.rs`: its hooks file, events, skill folder, and the JSON its
    hooks read in `emit`.
 4. Check with a scratch database, so the real one stays untouched:
@@ -159,8 +156,8 @@ Steps for an agent working in this repository:
 
 ## Limits
 
-- Gemini CLI and Codex CLI support follows each tool's source and docs as of November 2026 and has not
-  run against the real tools. Codex hook output fields come from its docs summary.
+- Codex CLI support follows its source and docs as of November 2026 and has not
+  run against the real tool. Codex hook output fields come from its docs summary.
 - Codex compressed rollouts and the `history_mode: paginated` layout are not read.
 - Small local models read through `command` file little: a 3B model through Ollama completed the run and filed
   nothing.

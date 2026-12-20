@@ -13,7 +13,7 @@ set-thread NAME [--state S] [--summary X] | done <step> [--by B] [--proof P] | b
 flag <id> --as live|in_effect|superseded|done --reason R | reply <q> --text TEXT | retire <id> [--by ID] --reason R | \
 assign <ref> <thread> | suggest-threads | extract-input <ref> | finish <step> --source REF --quote Q [--verified] [--dry] | finish-input <step> | finish-evidence <step> --source REF --quote Q | finish-queue | extract-queue [--limit N] [--session ID] [--entity NAME] | \
 extract-log <ref> [--failed 1] [--detail D] | kg [state|export|restore|lint|suggest|merge|entity|page|trace|why|neighbors|path|passage|find] | \
-brief [--thread T | --all] [--hook H] | recall [--text PROMPT [--thread T]] [--hook H] | backup | serve [--port N] | mcp | hooks [status|install|remove] [--harness H] | agent [claude|gemini|codex|antigravity|command]";
+brief [--thread T | --all] [--hook H] | recall [--text PROMPT [--thread T]] [--hook H] | backup | serve [--port N] | mcp | hooks [status|install|remove] [--harness H] | agent [claude|codex|antigravity|command]";
 
 const HELP: &str =
     "Backtrail: decisions, steps and questions from coding-agent sessions, each with its source.
@@ -23,7 +23,7 @@ const HELP: &str =
   bt search <words>           search with cited sources
   bt serve [--port N]         web app on port 8799
   bt mcp                      read-only MCP server on stdin and stdout, for agents
-  bt hooks [status|install|remove] [--harness claude|gemini|codex|antigravity]
+  bt hooks [status|install|remove] [--harness claude|codex|antigravity]
   bt status [--all]           which sessions are read into the trail, and why not
   bt check                    lost quotes, orphan threads, stale work, claims GitHub contradicts
   bt stale [--all]            notes and artifacts marked stale, with the item that outdates each
@@ -120,8 +120,8 @@ pub(super) fn run() {
             match embed::run(&c, usize::MAX) {
                 Ok((n, left)) => println!("embedded {n} passages, {left} pending"),
                 Err(e) => eprintln!(
-                    "embed failed: {e}\nOllama is required. Start it, run `ollama pull {}` if the model is missing, \
-                     then `backtrail embed`.",
+                    "embed skipped: {e}\nKeyword search works without Ollama. For semantic search, start Ollama, \
+                     run `ollama pull {}`, then `backtrail embed`.",
                     config::DEFAULT_EMBED_MODEL
                 ),
             }

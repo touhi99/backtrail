@@ -2,93 +2,129 @@
 
 ![Backtrail banner](docs/banner.svg)
 
-Backtrail records the decisions made in Claude Code, Codex, Gemini CLI and Antigravity sessions, each with the line it
-came from. A new session starts with the project's next step and settled decisions, and the agent looks up a decision
-with `bt search` before changing what it settled.
+Backtrail is a local, shared memory layer for coding agents (Claude Code, Antigravity, Codex CLI, and any MCP client). It reads session transcripts and notes, records facts, decisions, open steps, and questions (each tied to the verbatim line it came from), and loads them into the next session across harnesses.
 
 ![Backtrail demo](docs/demo/demo.gif)
 
-Walkthrough of how it works: [Backtrail intro](https://claude.ai/artifact/TarXiyewr2Uys2R2uPaU8a).
+Walkthrough: [Backtrail intro](https://claude.ai/artifact/TarXiyewr2Uys2R2uPaU8a).
 
-## Problem
+## Why
 
-Coding agents make it easy to work on many projects in parallel, and faster.
+- Each coding agent keeps its own transcripts; switching tools or returning to a project weeks later loses what was already settled.
+- Plain search returns raw matches without distinguishing active decisions from ones you later reversed.
+- Hand-maintained notes (`CLAUDE.md`, `MEMORY.md`, project docs) drift from what actually happened in sessions.
 
-- Each agent keeps its own transcripts. Notes live in other files.
-- A project left alone for a couple of weeks takes time to pick up again.
-- Search returns matches, not what was decided, why, or what it replaced. Reading notes or session history instead is
-  more than one person can follow across many long-running projects.
-- A new session does not know what earlier sessions settled, so the agent asks again or undoes it.
+## Example
+
+At session start, connected harnesses receive the active project brief:
+
+```text
+Backtrail · 2026-12-20
+Projects in motion (detail for one: `bt brief --thread "<name>"`, everything: `bt brief --all`):
+  - api-server: 1 open, 14 done · next: move session tokens off localStorage
+  - mobile-app: 0 open, 9 done
+Before changing something a project already decided, run `bt search <words>` for the decision and the line it came from.
+```
+
+Looking up a settled decision with `bt search`:
+
+```text
+$ bt search "token storage"
+mode: hybrid
+ITEM [api-server] decision settled: Store refresh tokens in HttpOnly cookies, not localStorage
+ITEM [api-server] decision superseded: Keep JWT in localStorage for faster prototype
+session:a91f0c | turn 14 | api-server | cited by settled decision
+    Let's move refresh tokens to HttpOnly cookies so XSS can't read them...
+```
 
 ## How it works
 
-1. When a session ends, Backtrail indexes it and a model reads it. The model proposes decisions,
-   steps and questions, each with the line it came from; a claim whose line is not in the session is refused.
-2. A model links each new claim to earlier ones: repeats, answers to open questions, and decisions it reverses. A
-   second model call must confirm each reversal.
-3. The user settles decisions. Claims nobody confirms are parked after 14 days.
-4. A step is marked done when a model finds it finished in a session and a second model call confirms it. The proof
-   names that session's pull requests and pushes to `main`, with their state on GitHub.
-5. The next session starts with the open steps of the projects in motion. The agent runs `bt search` before changing
-   something a project already decided.
+1. **Ingest:** Backtrail indexes local session transcripts, configured Markdown notes, and git repos into a local SQLite database (FTS5 + local embeddings). Secrets are redacted before storage.
+2. **Extract:** After a session ends, your configured agent CLI (`claude`, `agy`, or `codex`) extracts decisions, facts, steps, and questions. Each claim must quote a verbatim line from the indexed source; claims without a matching quote are rejected.
+3. **Link and track state:** A second model pass links repeats, answers to open questions, reversals, and completed steps. Reversals require a confirmation call; finished steps are checked against PRs and pushes to `main` via `gh`.
+4. **Auto-keep and review:** Decisions and facts stated directly by the user are kept automatically unless they overlap an existing claim. Agent-proposed items stay open for review in the web or Mac UI and are parked after 14 days if untouched.
+5. **Recall:** New sessions start with `bt brief`. Agents and users query `bt search <words>`, which ranks settled items above proposed or superseded ones.
 
 ![Components](docs/architecture.svg)
 
-Detail: [`docs/architecture.md`](docs/architecture.md). Per-agent setup: [`docs/harnesses.md`](docs/harnesses.md).
+Details: [`docs/architecture.md`](docs/architecture.md).
+
+## Harnesses
+
+| Harness | Session reader | Integration | Extraction CLI | Status |
+| --- | --- | --- | --- | --- |
+| Claude Code | Incremental + PR/push/tool signals + memory notes | `SessionStart`, `SessionEnd`, optional recall, plugin | `claude` | Tested |
+| Antigravity (`agy`) | `transcript_full.jsonl` / `transcript.jsonl` | `SessionStart`, optional recall | `agy` | Tested |
+| Codex CLI | `rollout-*.jsonl` | `SessionStart`, optional recall | `codex` | Untested on real sessions |
+| Other / MCP clients | Custom converters via `inbox/` | Read-only stdio MCP (`backtrail mcp`) | Custom `command` | Available |
+
+Per-agent setup: [`docs/harnesses.md`](docs/harnesses.md).
 
 ## Requirements
 
-- A coding agent CLI for the model that reads sessions: `claude`, `gemini`, `codex` or `agy`
-- Ollama with `embeddinggemma-2:270m`, embeddings for semantic search
-- gh
+- Required: a coding agent CLI for session extraction (`claude`, `agy`, or `codex`; uses your existing CLI auth, no separate API key)
+- Optional: [Ollama](https://ollama.com) with `embeddinggemma-2:270m` for semantic search (`bt search` works out of the box with SQLite FTS5)
+- Optional: [`gh`](https://cli.github.com) for verifying finished steps against PRs and pushes to `main`
 
 ## Install
 
-```
+Homebrew (macOS and Linux):
+
+```bash
 brew tap touhi99/backtrail https://github.com/touhi99/backtrail
 brew install touhi99/backtrail/backtrail
-ollama pull embeddinggemma-2:270m
 bt hooks install --harness claude
 brew services start backtrail
 bt build
 ```
 
-From source, with Rust 1.89+, plus Node.js 22+ for the web app or Swift for the Mac app:
+For semantic search, pull the local embedding model whenever you want:
 
+```bash
+ollama pull embeddinggemma-2:270m
+bt embed
 ```
+
+From source (Rust 1.89+, plus Node.js 22+ for the web UI or Swift for the Mac app):
+
+```bash
 ./install.sh
 bt build
 ```
 
-`install.sh` asks which frontend to build (web, mac or both; `BT_FRONTEND` answers it ahead of time) and which agents
-to connect, adds Backtrail's hooks and skill to each, and on macOS installs a LaunchAgent that runs the server. More:
-[`docs/reference.md`](docs/reference.md).
+`install.sh` asks which frontend to build (`web`, `mac`, or `both`; set `BT_FRONTEND` to pre-select) and which agents to connect, installs hooks and skills, and on macOS registers a LaunchAgent for `backtrail serve`. See [`docs/reference.md`](docs/reference.md).
 
-Claude Code can use the plugin in place of `bt hooks install`:
+Claude Code can install the plugin instead of running `bt hooks install`:
 
-```
+```text
 /plugin install backtrail --marketplace touhi99/backtrail
+```
+
+Any MCP client can connect read-only via stdio:
+
+```json
+{"mcpServers": {"backtrail": {"command": "backtrail", "args": ["mcp"]}}}
 ```
 
 ## Usage
 
-- Web app at `http://127.0.0.1:8799`. A source build with the Mac frontend has a Mac app at `mac/Backtrail.app`.
-- `bt build` indexes all sessions and notes. The server then has the model read them in the background, one small-model
-  call per session plus one for each item that may reverse or finish an earlier one, and the brief fills as it does.
-- `bt search <words>` searches with sources. `bt brief` prints what was decided and what is next.
-- `bt hooks install --harness <agent>` connects another agent. `bt agent <agent>` changes which CLI reads sessions.
+- Web UI at `http://127.0.0.1:8799` (and `mac/Backtrail.app` on macOS source builds with the Mac frontend).
+- `bt build` indexes all sessions and notes; the background server extracts them using one small-model call per session plus confirmation calls for reversals or completed steps. Set `compile.daily_cap` in `config.json` to cap daily extraction runs.
+- `bt search <words>` searches claims and transcripts with cited sources.
+- `bt brief [--thread <name> | --all]` prints active threads, settled decisions, and open steps.
+- `bt status` shows indexed, read, running, and failed sessions.
+- `bt hooks install --harness <agent>` connects another agent (`claude`, `antigravity`, `codex`). `bt agent <agent>` switches the extraction CLI.
 
 ## Data
 
-- Reads the session folders of Claude Code, Codex CLI, Gemini CLI and Antigravity, an inbox folder for other tools, and the notes
-  folders and git repos listed in `config.json`.
-- Writes the data directory (database, backups, logs), the hooks and skill of each connected agent, and on macOS a
-  LaunchAgent.
+- Reads local session folders for Claude Code, Antigravity, and Codex CLI, an optional `inbox/` folder for custom converters, and note folders / git repos configured in `config.json`.
+- Writes to the local data directory (SQLite DB `0600` inside `0700` dir, daily backups, logs), hooks/skills for connected agents, and a LaunchAgent on macOS.
 
 ## Limits
 
-- Gemini CLI and Codex CLI support follows their documentation and has not been run on real sessions.
-- The quote check confirms the quoted line exists, not that the claim's title reads it correctly.
+- Codex CLI support follows its documentation and has not been run on real sessions.
+- Antigravity and Codex CLI do not have a `SessionEnd` hook; sessions are read by the background sweep after 30 minutes of inactivity.
+- Quote verification checks that the quoted line exists verbatim in the source, not that the extracted title interprets it accurately.
 
 ## License
 

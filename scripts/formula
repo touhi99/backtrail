@@ -28,7 +28,6 @@ $(block x86_64-apple-darwin on_intel)
 $(block x86_64-unknown-linux-gnu on_intel)
   end
 
-  depends_on "gh"
   uses_from_macos "python"
 
   def install
@@ -46,12 +45,14 @@ $(block x86_64-unknown-linux-gnu on_intel)
 
   def caveats
     <<~EOS
-      Backtrail needs Ollama (the formula or the Ollama app) for embeddings.
-      Pull the embedding model, connect a coding agent and start the server:
-        ollama pull embeddinggemma-2:270m
+      Connect a coding agent, start the server, and build the index:
         bt hooks install --harness claude
         brew services start backtrail
         bt build
+
+      Optional:
+        ollama pull embeddinggemma-2:270m   # semantic search (keyword FTS5 works without it)
+        brew install gh && gh auth login    # verify finished steps against GitHub PRs
     EOS
   end
 

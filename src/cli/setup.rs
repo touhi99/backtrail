@@ -58,8 +58,8 @@ pub(super) fn agent(set: Option<&str>) {
         println!("{}", v["agent"]["cli"].as_str().unwrap_or("claude"));
         return;
     };
-    if !["claude", "gemini", "codex", "antigravity", "command"].contains(&cli) {
-        fail("agent CLI must be claude, gemini, codex, antigravity or command");
+    if !["claude", "codex", "antigravity", "command"].contains(&cli) {
+        fail("agent CLI must be claude, codex, antigravity or command");
     }
     if !v["agent"].is_object() {
         v["agent"] = serde_json::json!({});
