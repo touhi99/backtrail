@@ -50,10 +50,15 @@ function Network({ tabs }: { tabs: React.ReactNode }) {
   const [sp] = useSearchParams()
   const [sel, setSel] = useState('')
   const [q, setQ] = useState('')
+  const [debouncedQ, setDebouncedQ] = useState('')
   const [status, setStatus] = useState('')
   const [speaker, setSpeaker] = useState('')
   const [open, setOpen] = useState(false)
-  const { data: det } = useApi<KgClaims>(`/api/kg/claims?entity=${encodeURIComponent(sel)}&q=${encodeURIComponent(q)}&status=${status}&speaker=${speaker}`)
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQ(q), 200)
+    return () => window.clearTimeout(t)
+  }, [q])
+  const { data: det } = useApi<KgClaims>(open ? `/api/kg/claims?entity=${encodeURIComponent(sel)}&q=${encodeURIComponent(debouncedQ)}&status=${status}&speaker=${speaker}` : null)
 
   const nodes = useMemo(() => (g?.nodes ?? []).filter((n) => n.claims > 0), [g])
   useEffect(() => { const e = sp.get('e'); if (e && nodes.length) { const n = nodes.find((x) => x.name.toLowerCase() === e.toLowerCase()); if (n) setSel(n.id) } }, [sp, nodes])

@@ -25,15 +25,27 @@ if [ ${#REFS[@]} -eq 0 ]; then
   [ -n "$NOCAP" ] && args+=(--no-cap)
   while IFS= read -r r; do [ -n "$r" ] && REFS+=("$r"); done < <("$TM" "${args[@]}")
 fi
-cd "$(mktemp -d)" || exit 1
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+cd "$TMP" || exit 1
+errfile="$TMP/ask.err"
 for ref in "${REFS[@]+"${REFS[@]}"}"; do
   packet="$("$TM" extract-input "$ref" ${FULL:+--full})" || { echo "$ref: no packet"; continue; }
-  raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier small --model "$MODEL" --budget 0.25 --system "$DIR/extract-prompt.md")"
-  REF="$ref" TM="$TM" RAW="$raw" DIR="$DIR" python3 - <<'PY'
+  rc=0
+  raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier small --model "$MODEL" --budget 0.25 --system "$DIR/extract-prompt.md" 2>"$errfile")" || rc=$?
+  err="$(cat "$errfile")"
+  [ -n "$err" ] && printf '%s\n' "$err" >&2
+  REF="$ref" TM="$TM" RAW="$raw" RC="$rc" ERR="$err" DIR="$DIR" python3 - <<'PY'
 import json, os, re, subprocess, sys
 ref, tm, raw = os.environ["REF"], os.environ["TM"], os.environ["RAW"]
+rc = int(os.environ.get("RC", "0"))
+err = " ".join(os.environ.get("ERR", "").split())[-300:]
 def log(ok, detail):
     subprocess.run([tm, "extract-log", ref, "--detail", detail] + ([] if ok else ["--failed", "1"]), capture_output=True)
+if rc != 0:
+    detail = err or f"ask.py exited {rc}"
+    log(False, detail)
+    print(f"{ref}: failed ({detail})"); sys.exit(0)
 try:
     d = json.loads(raw)
     u = d.get("usage", {})
@@ -42,8 +54,9 @@ try:
     items = json.loads(text)
     assert isinstance(items, list)
 except Exception as e:
-    log(False, f"unreadable answer: {type(e).__name__}")
-    print(f"{ref}: failed ({type(e).__name__})"); sys.exit(0)
+    detail = f"unreadable answer: {type(e).__name__}" + (f" ({err})" if err else "")
+    log(False, detail)
+    print(f"{ref}: failed ({detail})"); sys.exit(0)
 out, closed = [], []
 for i in items:
     if not isinstance(i, dict): continue

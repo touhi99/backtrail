@@ -17,7 +17,9 @@ done
 if [ ${#THREADS[@]} -eq 0 ]; then
   while IFS= read -r t; do [ -n "$t" ] && THREADS+=("$t"); done < <("$TM" recap-queue --limit "$LIMIT")
 fi
-cd "$(mktemp -d)" || exit 1
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+cd "$TMP" || exit 1
 for t in "${THREADS[@]+"${THREADS[@]}"}"; do
   packet="$("$TM" recap-packet "$t")" || { echo "$t: no packet"; continue; }
   raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier medium --model "$MODEL" --budget 0.40 --system "$DIR/recap-prompt.md")"

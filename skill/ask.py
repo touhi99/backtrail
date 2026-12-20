@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import errno
 import json
 import os
 import shutil
@@ -75,8 +76,16 @@ def codex(system, packet, model):
 
 
 def antigravity(system, packet, model):
-    cmd = ["agy", "-p", f"{MARK}{system}\n\n{packet}", "--output-format", "json"] + (["--model", model] if model else [])
-    d = json.loads(run(cmd, "", cwd=run_dir()))
+    prompt = f"{MARK}{system}\n\n{packet}"
+    base = ["agy", "--output-format", "json"] + (["--model", model] if model else [])
+    try:
+        out = run(base + [f"--print={prompt}"], "", cwd=run_dir())
+    except OSError as e:
+        if e.errno != errno.E2BIG:
+            raise
+        trimmed = f"{MARK}{system}\n\n{packet[:100_000]}\n[truncated to fit argv]"
+        out = run(base + [f"--print={trimmed}"], "", cwd=run_dir())
+    d = json.loads(out)
     if d.get("error"):
         raise RuntimeError(f"agy: {d['error']}")
     return {"result": d.get("response", ""), "total_cost_usd": 0, "usage": d.get("usage") or {}}

@@ -80,14 +80,14 @@ Claude Code can use the plugin in place of `bt hooks install`:
 
 ## Data
 
-- Reads the session folders of Claude Code, Codex CLI and Gemini CLI, an inbox folder for other tools, and the notes
+- Reads the session folders of Claude Code, Codex CLI, Gemini CLI and Antigravity, an inbox folder for other tools, and the notes
   folders and git repos listed in `config.json`.
 - Writes the data directory (database, backups, logs), the hooks and skill of each connected agent, and on macOS a
   LaunchAgent.
 
 ## Limits
 
-- Gemini CLI, Codex CLI and Antigravity support follows their documentation and has not been run on real sessions. Antigravity sessions need a converter ([`docs/harnesses.md`](docs/harnesses.md#adding-a-tool)).
+- Gemini CLI and Codex CLI support follows their documentation and has not been run on real sessions.
 - The quote check confirms the quoted line exists, not that the claim's title reads it correctly.
 
 ## License

@@ -82,6 +82,8 @@ CREATE TABLE IF NOT EXISTS pr_repos(
 
 CREATE INDEX IF NOT EXISTS sources_thread ON sources(thread, last_ts);
 
+CREATE INDEX IF NOT EXISTS idx_sources_path ON sources(path);
+
 -- Sessions the owner or Claude read and decided hold nothing to file. They leave the pending list.
 CREATE TABLE IF NOT EXISTS source_review(
   source_id INTEGER PRIMARY KEY,
@@ -102,6 +104,10 @@ CREATE TABLE IF NOT EXISTS chunks(
 );
 
 CREATE INDEX IF NOT EXISTS chunks_src ON chunks(source_id, seq);
+
+CREATE INDEX IF NOT EXISTS chunks_hash ON chunks(hash);
+
+CREATE INDEX IF NOT EXISTS idx_chunks_source_role_ts ON chunks(source_id, role, ts);
 
 -- One embedding per distinct passage text.
 CREATE TABLE IF NOT EXISTS vec(
@@ -218,6 +224,8 @@ CREATE TABLE IF NOT EXISTS log(
 );
 
 CREATE INDEX IF NOT EXISTS log_target ON log(target);
+
+CREATE INDEX IF NOT EXISTS idx_log_target_action ON log(target, action, ts);
 
 -- What a claim is about. Entities have aliases; a relation has a subject and an object.
 CREATE TABLE IF NOT EXISTS entities(

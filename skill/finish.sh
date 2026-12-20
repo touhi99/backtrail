@@ -16,7 +16,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#IDS[@]} -eq 0 ] && while IFS= read -r id; do [ -n "$id" ] && IDS+=("$id"); done < <("$TM" finish-queue | head -n "$LIMIT")
-cd "$(mktemp -d)" || exit 1
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+cd "$TMP" || exit 1
 for id in "${IDS[@]+"${IDS[@]}"}"; do
   packet="$("$TM" finish-input "$id")" || continue
   raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier medium --model "$MODEL" --budget 0.10 --system "$DIR/finish-prompt.md")"

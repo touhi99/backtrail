@@ -28,4 +28,6 @@ cat > $APP/Contents/Info.plist <<P
 </dict></plist>
 P
 codesign --force --sign - $APP 2>/dev/null || true
-echo "built $APP"
+mkdir -p "$HOME/Applications"
+ln -sfn "$PWD/$APP" "$HOME/Applications/$APP"
+echo "built $APP (linked in ~/Applications/$APP)"

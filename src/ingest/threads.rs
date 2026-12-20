@@ -1,8 +1,9 @@
 use crate::clock::now;
 use crate::config::cfg;
-use crate::db::{logw, resolve_ref, thread_exists};
+use crate::db::{fxhash, logw, norm, resolve_ref, strings, thread_exists};
 use regex::Regex;
 use rusqlite::{Connection, params};
+use std::collections::{HashMap, HashSet};
 
 pub const UNSORTED: &str = "Unsorted";
 
@@ -28,8 +29,66 @@ fn case_insensitive(pattern: &str) -> Regex {
         .clone()
 }
 
-pub fn seed(c: &Connection) {
+pub fn seed(c: &Connection) -> bool {
+    let existing: HashMap<String, (String, String, String)> = c
+        .prepare("SELECT name, ifnull(area,''), ifnull(kind,''), ifnull(parent,'') FROM threads")
+        .expect("prepare query")
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                (
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ),
+            ))
+        })
+        .expect("run query")
+        .map(|row| row.expect("decode query row"))
+        .collect();
+    let entity_ids: HashSet<String> = strings(c, "SELECT id FROM entities", &[])
+        .into_iter()
+        .collect();
+    let entity_aliases: HashSet<String> = strings(c, "SELECT alias FROM entity_aliases", &[])
+        .into_iter()
+        .collect();
+    let desired_parent: HashMap<&str, &str> = cfg()
+        .threads
+        .iter()
+        .filter(|t| !t.parent.is_empty())
+        .map(|t| (t.name.as_str(), t.parent.as_str()))
+        .collect();
+
+    let mut parent_changes: Vec<(String, Option<&str>)> = vec![];
+    for (name, (_, _, cur_parent)) in &existing {
+        let want = desired_parent.get(name.as_str()).copied().unwrap_or("");
+        if cur_parent != want {
+            parent_changes.push((name.clone(), (!want.is_empty()).then_some(want)));
+        }
+    }
+    let mut needs_write =
+        !parent_changes.is_empty() || existing.get(UNSORTED).is_none_or(|(a, _, _)| a != "Other");
+    for t in &cfg().threads {
+        let key = norm(&t.name);
+        let eid = format!("e-{:x}", fxhash(&key));
+        let row = existing.get(&t.name);
+        if row.is_none_or(|(a, k, _)| a != &t.area || (!t.kind.is_empty() && k.is_empty()))
+            || !entity_ids.contains(&eid)
+            || !entity_aliases.contains(&key)
+        {
+            needs_write = true;
+        }
+        if row.is_none() && !t.parent.is_empty() {
+            parent_changes.push((t.name.clone(), Some(t.parent.as_str())));
+        }
+    }
+    if !needs_write {
+        return false;
+    }
+
     let ts = now();
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
     for t in &cfg().threads {
         c.execute(
             UPSERT_THREAD,
@@ -50,15 +109,10 @@ pub fn seed(c: &Connection) {
         };
         crate::kg::entities::ensure(c, &t.name, kind, &ts);
     }
-    c.execute(
-        "UPDATE threads SET parent=NULL WHERE parent IS NOT NULL",
-        [],
-    )
-    .expect("write to database");
-    for t in cfg().threads.iter().filter(|t| !t.parent.is_empty()) {
+    for (name, parent) in parent_changes {
         c.execute(
             "UPDATE threads SET parent=?2 WHERE name=?1",
-            params![t.name, t.parent],
+            params![name, parent],
         )
         .expect("write to database");
     }
@@ -73,6 +127,8 @@ pub fn seed(c: &Connection) {
         ],
     )
     .expect("write to database");
+    c.execute_batch("COMMIT").expect("write to database");
+    true
 }
 
 pub struct SessionRules(Vec<(&'static str, Regex)>);
@@ -117,17 +173,31 @@ impl SessionRules {
     }
 }
 
-pub fn assign_sessions(c: &Connection) {
+pub fn assign_sessions(c: &Connection) -> bool {
     let rules = SessionRules::load();
     let sessions = crate::db::rows(
         c,
-        "SELECT s.id, s.project, ifnull(s.title,'') AS title, s.nchunks, o.thread AS pinned
+        "SELECT s.id, s.project, ifnull(s.title,'') AS title, s.nchunks, ifnull(s.thread,'') AS cur_thread, o.thread AS pinned
          FROM sources s LEFT JOIN overrides o ON o.ref=s.ref WHERE s.kind='session'",
         &[],
     );
-    let ts = now();
-    c.execute_batch("BEGIN IMMEDIATE")
-        .expect("write to database");
+    let auto_mode = cfg().threads.is_empty();
+    let existing_threads: HashSet<String> = if auto_mode {
+        strings(c, "SELECT name FROM threads", &[])
+            .into_iter()
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    let existing_entities: HashSet<String> = if auto_mode {
+        strings(c, "SELECT id FROM entities", &[])
+            .into_iter()
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    let mut new_threads: HashSet<String> = HashSet::new();
+    let mut updates: Vec<(i64, String)> = vec![];
     for s in sessions {
         let project = s["project"].as_str().unwrap_or("");
         let thread = match s["pinned"].as_str() {
@@ -138,27 +208,51 @@ pub fn assign_sessions(c: &Connection) {
                 s["nchunks"].as_i64().unwrap_or(0),
             ),
         };
-        if cfg().threads.is_empty() && thread == project {
-            c.execute(
-                UPSERT_THREAD,
-                params![
-                    thread,
-                    "open",
-                    "Other",
-                    "Sessions from this project folder.",
-                    ts
-                ],
-            )
-            .expect("write to database");
-            crate::kg::entities::ensure(c, &thread, "project", &ts);
+        if auto_mode && thread == project {
+            let eid = format!("e-{:x}", fxhash(&norm(&thread)));
+            if !existing_threads.contains(&thread) || !existing_entities.contains(&eid) {
+                new_threads.insert(thread.clone());
+            }
         }
+        if s["cur_thread"].as_str().unwrap_or("") != thread {
+            updates.push((s["id"].as_i64().unwrap_or(0), thread));
+        }
+    }
+    let promote = auto_mode
+        && crate::db::count(
+            c,
+            "SELECT COUNT(*) FROM threads WHERE origin='seed' AND state='open' AND name IN
+             (SELECT thread FROM sources WHERE kind='session' AND last_ts >= date('now','-14 days'))",
+            &[],
+        ) > 0;
+    if new_threads.is_empty() && updates.is_empty() && !promote {
+        return false;
+    }
+    let ts = now();
+    c.execute_batch("BEGIN IMMEDIATE")
+        .expect("write to database");
+    for thread in &new_threads {
+        c.execute(
+            UPSERT_THREAD,
+            params![
+                thread,
+                "open",
+                "Other",
+                "Sessions from this project folder.",
+                ts
+            ],
+        )
+        .expect("write to database");
+        crate::kg::entities::ensure(c, thread, "project", &ts);
+    }
+    for (id, thread) in &updates {
         c.execute(
             "UPDATE sources SET thread=?2 WHERE id=?1",
-            params![s["id"].as_i64(), thread],
+            params![id, thread],
         )
         .expect("write to database");
     }
-    if cfg().threads.is_empty() {
+    if auto_mode {
         c.execute(
             "UPDATE threads SET state='moving' WHERE origin='seed' AND state='open' AND name IN
              (SELECT thread FROM sources WHERE kind='session' AND last_ts >= date('now','-14 days'))",
@@ -167,6 +261,7 @@ pub fn assign_sessions(c: &Connection) {
         .expect("write to database");
     }
     c.execute_batch("COMMIT").expect("write to database");
+    true
 }
 
 pub fn thread_for_document(kind: &str, key: &str) -> String {

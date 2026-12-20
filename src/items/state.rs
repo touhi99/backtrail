@@ -10,7 +10,9 @@ pub fn tick(c: &Connection, id: &str) -> bool {
          WHERE id=?1 AND type='step'",
         &[&id, &now()],
     );
-    logw(c, "owner", "tick", id, "");
+    if ok {
+        logw(c, "owner", "tick", id, "");
+    }
     ok
 }
 
@@ -60,7 +62,9 @@ pub fn answer(c: &Connection, id: &str, text: &str) -> anyhow::Result<bool> {
         "UPDATE claims SET state='answered', answer=?2, updated=?3 WHERE id=?1 AND type='question'",
         &[&id, &text, &now()],
     );
-    logw(c, "owner", "answer", id, text);
+    if ok {
+        logw(c, "owner", "answer", id, text);
+    }
     Ok(ok)
 }
 
@@ -169,7 +173,9 @@ pub fn done(c: &Connection, id: &str, by: &str, proof: &str) -> anyhow::Result<b
         "UPDATE claims SET state='done', done_by=?2, answer=?3, updated=?4 WHERE id=?1 AND type='step'",
         &[&id, &by, &proof, &now()],
     );
-    logw(c, by, "done", id, proof);
+    if ok {
+        logw(c, by, "done", id, proof);
+    }
     Ok(ok)
 }
 

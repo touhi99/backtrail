@@ -11,7 +11,9 @@ case "$first" in
   rejected*|*"not open"*) echo "$first"; exit 0 ;;
   *)
     packet="$("$TM" finish-evidence "$id" --source "$src" --quote "$quote" 2>/dev/null)"
-    answer="$(cd "$(mktemp -d)" && printf '%s' "$packet" | "$DIR/ask.py" --text --tier large --model "$VMODEL" --budget 0.10 --system "$DIR/confirm-finished-prompt.md" 2>/dev/null | tr -d '[:space:][:punct:]' | tr '[:upper:]' '[:lower:]')"
+    TMP="$(mktemp -d)" || exit 1
+    trap 'rm -rf "$TMP"' EXIT
+    answer="$(cd "$TMP" && printf '%s' "$packet" | "$DIR/ask.py" --text --tier large --model "$VMODEL" --budget 0.10 --system "$DIR/confirm-finished-prompt.md" 2>/dev/null | tr -d '[:space:][:punct:]' | tr '[:upper:]' '[:lower:]')"
     [ "$answer" = "yes" ] && verified=(--verified) ;;
 esac
 if [ "$dry" = "--dry" ]; then

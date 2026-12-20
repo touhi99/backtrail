@@ -11,6 +11,7 @@ pub(super) fn ingest_command(c: &Connection) {
         std::process::exit(1);
     }
     let r = ingest::scan(c);
+    ingest::backup(c);
     println!("git repos {} ({} unchanged)", r.repos.0, r.repos.1);
     println!(
         "items relinked {}, quote no longer found {}",

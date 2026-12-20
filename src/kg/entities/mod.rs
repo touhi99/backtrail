@@ -3,7 +3,7 @@ mod suggest;
 mod topics;
 
 pub use link::{link_claim, move_claim, relink_all};
-pub use suggest::{ignore_suggestion, suggest, suggest_data, unignore_suggestion};
+pub use suggest::{ignore_suggestion, suggest, unignore_suggestion};
 
 use super::has_word;
 use crate::clock::now;
@@ -107,17 +107,26 @@ pub fn add(c: &Connection, name: &str, kind: &str, aliases: &[String]) -> String
 }
 
 pub fn add_alias(c: &Connection, entity: &str, alias: &str) -> bool {
-    link_alias(c, entity, alias, "owner")
+    if insert_alias(c, entity, alias, "owner") {
+        relink_all(c);
+        true
+    } else {
+        false
+    }
 }
 
 pub fn apply_aliases(c: &Connection) -> usize {
-    let (hits, _) = suggest_data(c);
-    hits.iter()
-        .filter(|(alias, entity, _)| link_alias(c, entity, alias, "auto"))
-        .count()
+    let added = suggest::alias_hits(c)
+        .iter()
+        .filter(|(alias, entity, _)| insert_alias(c, entity, alias, "auto"))
+        .count();
+    if added > 0 {
+        relink_all(c);
+    }
+    added
 }
 
-fn link_alias(c: &Connection, entity: &str, alias: &str, actor: &str) -> bool {
+fn insert_alias(c: &Connection, entity: &str, alias: &str, actor: &str) -> bool {
     let Some((id, name)) = find(c, entity) else {
         return false;
     };
@@ -126,7 +135,6 @@ fn link_alias(c: &Connection, entity: &str, alias: &str, actor: &str) -> bool {
         params![norm(alias), id],
     )
     .expect("write to database");
-    relink_all(c);
     logw(c, actor, "kg-alias", &name, alias);
     true
 }

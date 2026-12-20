@@ -1,3 +1,4 @@
+mod antigravity;
 mod codex;
 mod gemini;
 mod inbox;
@@ -29,7 +30,11 @@ struct Reader {
     parse: fn(&Path) -> Option<Session>,
 }
 
-const READERS: [Reader; 3] = [
+const READERS: [Reader; 4] = [
+    Reader {
+        files: antigravity::files,
+        parse: antigravity::parse,
+    },
     Reader {
         files: codex::files,
         parse: codex::parse,

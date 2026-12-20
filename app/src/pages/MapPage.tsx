@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeChange, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { ArrowLeft, Bug, CircleHelp, ExternalLink, FileText, ListTodo, Plus, Scale, Sparkles, X } from 'lucide-react'
@@ -131,10 +131,10 @@ function Panel({ f, sel, close, reload, pick }: { f: Focus; sel: Sel; close: () 
         <div className="overflow-auto px-4 pb-4">
           <p className="text-body leading-5 text-soft">{n.gist}</p>
           {n.outline.length > 0 && <><div className="mb-1 mt-4 text-fine font-medium text-mut">What is inside</div>
-            <div className="flex flex-col">{n.outline.map((o) => <a key={o.chunk_id} href={`/source/${n.id}?c=${o.chunk_id}`} className="row-hover -mx-2 flex items-center gap-2 rounded-lg px-2 py-1.5 text-body"><span className="truncate">{o.heading.replace(/^[#§]+/, '').slice(0, 60)}</span><ExternalLink size={12} className="ml-auto shrink-0 text-mut" /></a>)}</div></>}
+            <div className="flex flex-col">{n.outline.map((o) => <Link key={o.chunk_id} to={`/source/${n.id}?c=${o.chunk_id}`} className="row-hover -mx-2 flex items-center gap-2 rounded-lg px-2 py-1.5 text-body"><span className="truncate">{o.heading.replace(/^[#§]+/, '').slice(0, 60)}</span><ExternalLink size={12} className="ml-auto shrink-0 text-mut" /></Link>)}</div></>}
           {cites.length > 0 && <><div className="mb-1 mt-4 text-fine font-medium text-mut">Items filed from it</div>{cites.map((i) => <button key={i.id} className="row-hover -mx-2 block w-full rounded-lg px-2 py-1.5 text-left text-body" onClick={() => pick({ kind: 'item', id: i.id })}>{i.title}</button>)}</>}
           {linkedU.length > 0 && <><div className="mb-1 mt-4 text-fine font-medium text-mut">Linked notes</div>{linkedU.map((x) => <button key={x.id} className="row-hover -mx-2 block w-full rounded-lg px-2 py-1.5 text-left text-body" onClick={() => pick({ kind: 'note', id: x.id })}>{x.title}</button>)}</>}
-          <a className="btn mt-4 w-full justify-center" href={`/source/${n.id}`}>Read the whole {n.kind}</a>
+          <Link className="btn mt-4 w-full justify-center" to={`/source/${n.id}`}>Read the whole {n.kind}</Link>
         </div>
       </aside>
     )
@@ -149,7 +149,7 @@ function Panel({ f, sel, close, reload, pick }: { f: Focus; sel: Sel; close: () 
       {it.answer && <p className="mt-2 text-body text-accent">{it.answer}</p>}
       {it.quote && it.quote !== it.title && <blockquote className="mt-3 border-l-2 border-line2 pl-3 text-fine leading-5 text-mut">{it.quote}</blockquote>}
       {src && <button className="row-hover -mx-2 mt-3 flex w-[calc(100%+16px)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-body" onClick={() => pick({ kind: 'note', id: src.id })}><FileText size={14} className="text-mut" /><span className="truncate">From {src.title}</span></button>}
-      {it.source_id && <a className="mt-1 block text-fine text-mut hover:text-ink" href={`/source/${it.source_id}${it.chunk_id ? `?c=${it.chunk_id}` : ''}`}>Open the cited passage</a>}
+      {it.source_id && <Link className="mt-1 block text-fine text-mut hover:text-ink" to={`/source/${it.source_id}${it.chunk_id ? `?c=${it.chunk_id}` : ''}`}>Open the cited passage</Link>}
       <div className="mt-4 flex flex-wrap gap-2">
         {it.type === 'step' && it.state !== 'done' && <button className="btn sm primary" onClick={async () => { await post('/api/tick', { id: it.id }); reload() }}>Mark done</button>}
         {it.type === 'step' && (it.state === 'open' || it.state === 'doing') && <button className="btn sm" onClick={async () => { await post('/api/doing', { id: it.id }); reload() }}>{it.state === 'doing' ? 'Stop' : 'Start'}</button>}

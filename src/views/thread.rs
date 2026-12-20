@@ -259,22 +259,29 @@ impl<'a> Project<'a> {
     }
 
     fn prs(&self) -> Vec<Value> {
-        let owned: HashSet<String> = crate::prs::homes(self.c)
+        let owned: Vec<String> = crate::prs::homes(self.c)
             .into_iter()
             .filter(|h| self.family.contains(&h.thread))
             .map(|h| h.repo)
             .collect();
+        if owned.is_empty() {
+            return Vec::new();
+        }
+        let marks = vec!["?"; owned.len()].join(",");
+        let args: Vec<&dyn ToSql> = owned.iter().map(|r| r as &dyn ToSql).collect();
         let mut seen = HashSet::new();
         rows(
             self.c,
-            "SELECT repo, number, url, ts, source, ifnull(state,'') AS state, ifnull(merged_on,'') AS merged_on,
-                    ifnull(title,'') AS title, opened_here
-             FROM session_pr
-             ORDER BY ts DESC",
-            &[],
+            &format!(
+                "SELECT repo, number, url, ts, source, ifnull(state,'') AS state, ifnull(merged_on,'') AS merged_on,
+                        ifnull(title,'') AS title, opened_here
+                 FROM session_pr
+                 WHERE repo IN ({marks})
+                 ORDER BY ts DESC"
+            ),
+            &args,
         )
         .into_iter()
-        .filter(|p| owned.contains(s(p, "repo")))
         .filter(|p| seen.insert(s(p, "url").to_string()))
         .take(20)
         .collect()
@@ -791,20 +798,18 @@ pub fn list(c: &Connection, name: &str, list: &str, offset: usize, limit: usize)
 }
 
 fn agent_start(thread: &str) -> Value {
-    let brief = format!(
-        "\"$(backtrail brief --thread '{}')\"",
-        thread.replace('\'', "'\\''")
-    );
+    let escaped = thread.replace('\'', "'\\''");
+    let brief = format!("\"$(backtrail brief --thread '{escaped}')\"");
     let (name, start) = match cfg().agent.as_str() {
         "gemini" => ("Gemini CLI", format!("gemini -i {brief}")),
         "codex" => ("Codex", format!("codex {brief}")),
         "antigravity" => (
             "Antigravity",
-            format!("backtrail brief --thread '{thread}'"),
+            format!("backtrail brief --thread '{escaped}'"),
         ),
         "command" => (
             "the coding agent",
-            format!("backtrail brief --thread '{thread}'"),
+            format!("backtrail brief --thread '{escaped}'"),
         ),
         _ => ("Claude Code", format!("claude {brief}")),
     };

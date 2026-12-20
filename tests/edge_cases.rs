@@ -525,3 +525,146 @@ fn hooks_unknown_action_is_rejected_and_changes_nothing() {
         r#"{"theme":"dark"}"#
     );
 }
+
+#[test]
+fn home_and_help_do_not_open_db() {
+    let s = Sandbox::new();
+    let data = s.root.join("no-db-data");
+    for args in [
+        &["home"][..],
+        &["help"][..],
+        &["help", "all"][..],
+        &["--version"][..],
+    ] {
+        let o = s.run(Some(&data), args);
+        assert!(o.status.success(), "{args:?}: {}", out(&o));
+        assert!(!data.join("backtrail.db").exists(), "{args:?} created db");
+    }
+}
+
+#[test]
+fn brief_skips_daily_backup_while_ingest_creates_it() {
+    let s = Sandbox::new();
+    let data = s.root.join("data");
+    let o = s.run(Some(&data), &["brief"]);
+    assert!(o.status.success(), "{}", out(&o));
+    assert!(!data.join("backups").exists());
+    let o = s.run(Some(&data), &["ingest"]);
+    assert!(o.status.success(), "{}", out(&o));
+    assert!(data.join("backups").exists());
+}
+
+#[test]
+fn schema_v4_indexes_and_coverage_states() {
+    let s = Sandbox::new();
+    let data = s.root.join("data");
+    s.session("-p-alpha", "1111aaaa", "Alpha complete");
+    s.session("-p-alpha", "2222bbbb", "Alpha failed");
+    s.session("-p-alpha", "3333cccc", "Alpha behind");
+    let o = s.run(Some(&data), &["ingest"]);
+    assert!(o.status.success(), "{}", out(&o));
+
+    let c = rusqlite::Connection::open(data.join("backtrail.db")).expect("open test store");
+    let ver: i64 = c
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .expect("user_version");
+    assert_eq!(ver, 4);
+    for idx in [
+        "idx_sources_path",
+        "idx_log_target_action",
+        "idx_chunks_source_role_ts",
+    ] {
+        let found: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?1",
+                [idx],
+                |r| r.get(0),
+            )
+            .expect("index query");
+        assert_eq!(found, 1, "missing index {idx}");
+    }
+
+    c.execute("UPDATE sources SET mtime=1000 WHERE kind='session'", [])
+        .expect("age sessions");
+    c.execute(
+        "INSERT INTO log(ts,actor,action,target,detail) VALUES('2026-11-13T02:00:00Z','extract','extract','session:1111aaaa','ok')",
+        [],
+    )
+    .expect("log complete");
+    c.execute(
+        "INSERT INTO log(ts,actor,action,target,detail) VALUES('2026-11-13T01:21:00Z','extract','extract','session:3333cccc','ok')",
+        [],
+    )
+    .expect("log behind");
+    for i in 1..=5 {
+        c.execute(
+            "INSERT INTO log(ts,actor,action,target,detail) VALUES(?1,'extract','extract-failed','session:2222bbbb',?2)",
+            rusqlite::params![format!("2026-11-13T02:0{i}:00Z"), format!("err-{i}")],
+        )
+        .expect("log fail");
+    }
+    drop(c);
+
+    let o = s.run(Some(&data), &["status", "--all"]);
+    assert!(!o.status.success(), "failed session must exit 1");
+    let text = out(&o);
+    assert!(text.contains("1 of 3 sessions read"), "{text}");
+    assert!(text.contains("1 queued for the sweep"), "{text}");
+    assert!(text.contains("1 FAILED"), "{text}");
+    assert!(text.contains("5 attempts; last: err-5"), "{text}");
+    assert!(text.contains("2 new owner turns"), "{text}");
+}
+
+#[test]
+fn mcp_search_returns_items_read_only() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let s = Sandbox::new();
+    let data = s.root.join("data");
+    s.session("-p-alpha", "aaaa1111", "Alpha work");
+    assert!(s.run(Some(&data), &["ingest"]).status.success());
+    let thread = session_thread(&s, &data, "aaaa1111");
+    let o = s.run(
+        Some(&data),
+        &[
+            "add",
+            "decision",
+            "--thread",
+            &thread,
+            "--title",
+            "Use SQLite WAL mode",
+            "--source",
+            "session:aaaa1111",
+            "--quote",
+            "turn number 0",
+            "--entities",
+            &thread,
+        ],
+    );
+    assert!(o.status.success(), "{}", out(&o));
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_backtrail"))
+        .arg("mcp")
+        .env_clear()
+        .env("HOME", s.home())
+        .env("PATH", "/usr/bin:/bin")
+        .env("BACKTRAIL_HOME", &data)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn mcp");
+    {
+        let mut stdin = child.stdin.take().expect("mcp stdin");
+        writeln!(
+            stdin,
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"search","arguments":{{"query":"SQLite WAL"}}}}}}"#
+        )
+        .expect("write mcp request");
+    }
+    let out_mcp = child.wait_with_output().expect("mcp output");
+    assert!(out_mcp.status.success(), "{}", out(&out_mcp));
+    let body = String::from_utf8_lossy(&out_mcp.stdout);
+    assert!(body.contains("Use SQLite WAL mode"), "{body}");
+}

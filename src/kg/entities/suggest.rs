@@ -25,23 +25,15 @@ pub fn unignore_suggestion(c: &Connection, term: &str) -> bool {
 
 type AliasHit = (String, String, usize);
 type NameCandidate = (String, usize, usize);
+type TermFreq = std::collections::HashMap<String, (usize, std::collections::HashSet<i64>, usize)>;
 
-pub fn suggest_data(c: &Connection) -> (Vec<AliasHit>, Vec<NameCandidate>) {
-    let words: std::collections::HashSet<String> = std::fs::read_to_string("/usr/share/dict/words")
-        .unwrap_or_default()
-        .lines()
-        .map(|w| w.trim().to_lowercase())
-        .collect();
-    let known: std::collections::HashSet<String> = c
-        .prepare("SELECT alias FROM entity_aliases")
-        .expect("prepare query")
-        .query_map([], |r| r.get::<_, String>(0))
-        .expect("run query")
-        .map(|row| row.expect("decode query row"))
-        .collect();
+fn squash(s: &str) -> String {
+    s.replace(['-', '_', ' ', '.'], "")
+}
+
+fn user_term_df(c: &Connection) -> TermFreq {
     let mut st = c.prepare("SELECT c.text, c.source_id FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.kind='session' AND c.role='user' AND length(c.text)<3000 AND c.text NOT LIKE '%task-notification%' AND c.text NOT LIKE 'This session is being continued%' AND c.text NOT LIKE '<bash-%'").expect("prepare query");
-    let mut df: std::collections::HashMap<String, (usize, std::collections::HashSet<i64>, usize)> =
-        std::collections::HashMap::default();
+    let mut df: TermFreq = std::collections::HashMap::default();
     for (t, sid) in st
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
         .expect("run query")
@@ -79,16 +71,77 @@ pub fn suggest_data(c: &Connection) -> (Vec<AliasHit>, Vec<NameCandidate>) {
             }
         }
     }
-    let squash = |s: &str| s.replace(['-', '_', ' ', '.'], "");
-    let known_sq: std::collections::HashMap<String, String> =
-        known.iter().map(|k| (squash(k), k.clone())).collect();
-    let ignored: std::collections::HashSet<String> = c
+    df
+}
+
+fn known_and_ignored(
+    c: &Connection,
+) -> (
+    std::collections::HashSet<String>,
+    std::collections::HashSet<String>,
+) {
+    let known = c
+        .prepare("SELECT alias FROM entity_aliases")
+        .expect("prepare query")
+        .query_map([], |r| r.get::<_, String>(0))
+        .expect("run query")
+        .map(|row| row.expect("decode query row"))
+        .collect();
+    let ignored = c
         .prepare("SELECT target FROM kg_overrides WHERE field='entity_ignore'")
         .expect("prepare query")
         .query_map([], |r| r.get::<_, String>(0))
         .expect("run query")
         .map(|row| row.expect("decode query row"))
         .collect();
+    (known, ignored)
+}
+
+fn match_alias(w: &str, known_sq: &std::collections::HashMap<String, String>) -> Option<String> {
+    let base = [
+        ".md", ".json", ".toml", ".yaml", ".yml", ".lock", ".rs", ".ts", ".tsx", ".js", ".py",
+        ".sh", ".html", ".css", ".svg", ".txt", ".db",
+    ]
+    .iter()
+    .find_map(|e| w.strip_suffix(e))
+    .unwrap_or(w);
+    let sq = squash(base);
+    let trimmed = sq.trim_end_matches('s').to_string();
+    known_sq
+        .get(&sq)
+        .or_else(|| known_sq.get(&trimmed))
+        .cloned()
+}
+
+pub fn alias_hits(c: &Connection) -> Vec<AliasHit> {
+    let (known, ignored) = known_and_ignored(c);
+    let known_sq: std::collections::HashMap<String, String> =
+        known.iter().map(|k| (squash(k), k.clone())).collect();
+    let df = user_term_df(c);
+    let mut hits = vec![];
+    for (w, (n, ss, _)) in &df {
+        if *n < 5 || ss.len() < 3 || known.contains(w) || ignored.contains(w) {
+            continue;
+        }
+        if let Some(k) = match_alias(w, &known_sq) {
+            hits.push((w.clone(), k, *n));
+        }
+    }
+    hits.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
+    hits.truncate(15);
+    hits
+}
+
+pub fn suggest_data(c: &Connection) -> (Vec<AliasHit>, Vec<NameCandidate>) {
+    let words: std::collections::HashSet<String> = std::fs::read_to_string("/usr/share/dict/words")
+        .unwrap_or_default()
+        .lines()
+        .map(|w| w.trim().to_lowercase())
+        .collect();
+    let (known, ignored) = known_and_ignored(c);
+    let known_sq: std::collections::HashMap<String, String> =
+        known.iter().map(|k| (squash(k), k.clone())).collect();
+    let df = user_term_df(c);
     let in_dict = |w: &str| -> bool {
         let stems = [
             w.to_string(),
@@ -109,17 +162,8 @@ pub fn suggest_data(c: &Connection) -> (Vec<AliasHit>, Vec<NameCandidate>) {
         if *n < 5 || ss.len() < 3 || known.contains(w) || ignored.contains(w) {
             continue;
         }
-        let base = [
-            ".md", ".json", ".toml", ".yaml", ".yml", ".lock", ".rs", ".ts", ".tsx", ".js", ".py",
-            ".sh", ".html", ".css", ".svg", ".txt", ".db",
-        ]
-        .iter()
-        .find_map(|e| w.strip_suffix(e))
-        .unwrap_or(w);
-        let sq = squash(base);
-        let trimmed = sq.trim_end_matches('s').to_string();
-        if let Some(k) = known_sq.get(&sq).or_else(|| known_sq.get(&trimmed)) {
-            alias_hits.push((w.clone(), k.clone(), *n));
+        if let Some(k) = match_alias(w, &known_sq) {
+            alias_hits.push((w.clone(), k, *n));
             continue;
         }
         if !in_dict(w) || *caps * 2 >= *n {
