@@ -184,7 +184,7 @@ pub fn search(c: &Connection, q: &str, f: &Filters, mode: Mode) -> Value {
         match crate::embed::nearest(c, q, CANDIDATES) {
             Err(e) => {
                 res["note"] = json!(format!(
-                    "keyword search only: the embedding server did not answer ({e}). Start Ollama and run `ollama pull embeddinggemma-2:270m` once."
+                    "keyword search only: the embedding server did not answer ({e}). Check your configured OpenAI-compatible embedding server."
                 ));
             }
             Ok(nearest) => {
