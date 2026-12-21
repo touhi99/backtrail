@@ -42,6 +42,8 @@ rc = int(os.environ.get("RC", "0"))
 err = " ".join(os.environ.get("ERR", "").split())[-300:]
 def log(ok, detail):
     subprocess.run([tm, "extract-log", ref, "--detail", detail] + ([] if ok else ["--failed", "1"]), capture_output=True)
+if rc == 75:
+    print(f"{ref}: quota reached, left queued"); sys.exit(75)
 if rc != 0:
     detail = err or f"ask.py exited {rc}"
     log(False, detail)
@@ -75,4 +77,5 @@ print(f"{ref}: {cost} · {r.stdout.strip()}")
 for line in closed: print(f"  {line}")
 sys.stderr.write(r.stderr)
 PY
+  [ $? -eq 75 ] && exit 75
 done

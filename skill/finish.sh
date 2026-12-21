@@ -21,7 +21,7 @@ trap 'rm -rf "$TMP"' EXIT
 cd "$TMP" || exit 1
 for id in "${IDS[@]+"${IDS[@]}"}"; do
   packet="$("$TM" finish-input "$id")" || continue
-  raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier medium --model "$MODEL" --budget 0.10 --system "$DIR/finish-prompt.md")"
+  raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier medium --model "$MODEL" --budget 0.10 --system "$DIR/finish-prompt.md")" || { [ $? -eq 75 ] && exit 75; }
   ID="$id" TM="$TM" RAW="$raw" DRY="$DRY" DIR="$DIR" python3 - <<'PY'
 import json, os, re, subprocess
 i, tm, raw, dry = os.environ["ID"], os.environ["TM"], os.environ["RAW"], os.environ["DRY"]

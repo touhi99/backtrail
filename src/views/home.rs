@@ -1,85 +1,132 @@
-use crate::clock::{iso, now};
-use crate::db::{rows, s};
+use crate::clock::now;
+use crate::db::{rows, s, strings};
+use crate::recap::{clip, family, in_family};
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
-const DEFAULT_DAYS: i64 = 3;
-const MAX_DAYS: i64 = 14;
+const CARDS: usize = 6;
+const CHAPTERS: usize = 4;
+const NOW_LEN: usize = 90;
+const NEXT_LEN: usize = 70;
+const LABEL_LEN: usize = 26;
 
-fn valid_day(d: &str) -> bool {
-    d.len() == 10
-        && d.bytes().enumerate().all(|(i, b)| {
-            if i == 4 || i == 7 {
-                b == b'-'
-            } else {
-                b.is_ascii_digit()
-            }
-        })
+fn latest_work(c: &Connection, fam: &str) -> String {
+    rows(
+        c,
+        &format!(
+            "SELECT MAX(d) AS d FROM (
+               SELECT MAX(last_ts) AS d FROM sources WHERE thread IN ({fam}) AND kind IN ('session','owner')
+               UNION ALL SELECT MAX(asserted_at) FROM claims WHERE thread IN ({fam}) AND state!='rejected')"
+        ),
+        &[],
+    )
+    .first()
+    .map(|r| s(r, "d").to_string())
+    .unwrap_or_default()
 }
 
-fn day_before(days: i64) -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    iso(secs - days * 86_400)[..10].to_string()
+fn open_step(c: &Connection, id: &str) -> Option<String> {
+    strings(
+        c,
+        "SELECT title FROM claims WHERE id=?1 AND type='step' AND state IN ('open','doing','looks_done','proposed')",
+        &[&id],
+    )
+    .into_iter()
+    .next()
 }
 
-pub fn home(c: &Connection, since: &str) -> Value {
-    let floor = day_before(MAX_DAYS);
-    let since = if valid_day(since) {
-        since.max(floor.as_str()).to_string()
-    } else {
-        day_before(DEFAULT_DAYS)
+fn next_line(c: &Connection, recap: &Value) -> String {
+    let todo = recap["todo"].as_str().unwrap_or("");
+    let ids: Vec<&str> = recap["next"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let Some(first) = ids.first() else {
+        return clip(todo, NEXT_LEN);
     };
-    let mut changes = rows(
-        c,
-        "SELECT id, thread, title, source_id, chunk_id, substr(coalesce(updated, created),1,10) AS d,
-                CASE WHEN type='decision' THEN 'decided' WHEN type='question' THEN 'answered' ELSE 'finished' END AS kind
-         FROM item
-         WHERE substr(coalesce(updated, created),1,10) >= ?1 AND thread IS NOT NULL AND thread!='Unsorted'
-           AND ((type='step' AND state IN ('done','looks_done'))
-             OR (type='decision' AND state='settled' AND IFNULL(stale,'') NOT LIKE 'superseded%' AND IFNULL(superseded_by,'')='')
-             OR (type='question' AND state IN ('answered','done')))",
-        &[&since],
-    );
-    changes.extend(rows(
-        c,
-        "SELECT '' AS id, thread, title, id AS source_id, NULL AS chunk_id, substr(last_ts,1,10) AS d, 'session' AS kind
-         FROM sources
-         WHERE kind='session' AND thread IS NOT NULL AND thread!='Unsorted' AND title NOT LIKE 'Untitled%'
-           AND substr(last_ts,1,10) >= ?1",
-        &[&since],
-    ));
-    for mut commit in rows(
-        c,
-        "SELECT '' AS id, s.thread, k.text AS title, s.id AS source_id, k.id AS chunk_id, substr(k.ts,1,10) AS d, 'commit' AS kind
-         FROM chunks k JOIN sources s ON s.id=k.source_id
-         WHERE s.kind='commit' AND k.role='git' AND s.thread IS NOT NULL AND s.thread!='Unsorted'
-           AND k.ts!='' AND substr(k.ts,1,10) >= ?1",
-        &[&since],
-    ) {
-        let text = s(&commit, "title").splitn(3, ' ').nth(2).unwrap_or("").to_string();
-        commit["title"] = json!(text);
-        changes.push(commit);
+    if !todo.is_empty() && open_step(c, first).is_some() {
+        return clip(todo, NEXT_LEN);
     }
-    changes.sort_by(|a, b| s(b, "d").cmp(s(a, "d")));
-    let weeks = rows(
+    ids.iter()
+        .find_map(|id| open_step(c, id))
+        .map(|title| clip(&title, NEXT_LEN))
+        .unwrap_or_default()
+}
+
+fn first_step(c: &Connection, thread: &str) -> String {
+    strings(
         c,
-        "SELECT date(u.ts, 'weekday 0', '-6 days') AS week, COUNT(*) AS turns, SUM(t.correction) AS corrections
-         FROM turn_tags t JOIN chunks u ON u.id=t.chunk_id
-         GROUP BY week ORDER BY week DESC LIMIT 8",
+        "SELECT title FROM claims WHERE thread=?1 AND type='step' AND state IN ('doing','open') ORDER BY asserted_at DESC LIMIT 1",
+        &[&thread],
+    )
+    .first()
+    .map(|title| clip(title, NEXT_LEN))
+    .unwrap_or_default()
+}
+
+fn now_line(recap: &Value) -> String {
+    let short = recap["now"].as_str().filter(|x| !x.is_empty());
+    let stands = recap["stands"].as_str().unwrap_or("");
+    let text = short.unwrap_or_else(|| stands.split(". ").next().unwrap_or(""));
+    clip(text, NOW_LEN)
+}
+
+fn trail(recap: &Value) -> Vec<Value> {
+    let all = recap["chapters"].as_array().cloned().unwrap_or_default();
+    all.iter()
+        .skip(all.len().saturating_sub(CHAPTERS))
+        .map(|ch| {
+            let label = ch["label"].as_str().filter(|x| !x.is_empty());
+            let title = label.or_else(|| ch["title"].as_str()).unwrap_or("");
+            json!({"from": ch["from"], "label": clip(title, LABEL_LEN)})
+        })
+        .collect()
+}
+
+fn cards(c: &Connection) -> Vec<Value> {
+    let threads = rows(
+        c,
+        "SELECT t.name, IFNULL(NULLIF(t.parent,''), t.name) AS family, r.recap
+         FROM threads t LEFT JOIN thread_recap r ON r.thread=t.name
+         WHERE t.name!='Unsorted' AND IFNULL(t.kind,'') NOT IN ('discussion','idea')
+           AND IFNULL(t.state,'') NOT IN ('parked','dropped')
+           AND NOT EXISTS (SELECT 1 FROM threads k JOIN thread_recap kr ON kr.thread=k.name WHERE k.parent=t.name)",
         &[],
     );
-    let top = weeks.first().map_or(String::new(), |w| {
-        rows(
-            c,
-            "SELECT t.kind FROM turn_tags t JOIN chunks u ON u.id=t.chunk_id
-             WHERE t.correction=1 AND t.kind IS NOT NULL AND date(u.ts, 'weekday 0', '-6 days')=?1
-             GROUP BY t.kind ORDER BY COUNT(*) DESC LIMIT 1",
-            &[&s(w, "week").to_string()],
-        )
-        .first()
-        .map_or(String::new(), |k| s(k, "kind").to_string())
-    });
-    json!({"since": since, "today": &now()[..10], "changes": changes, "weeks": weeks, "top_kind": top})
+    let mut list: Vec<((bool, String), String, Value)> = threads
+        .iter()
+        .filter_map(|row| {
+            let name = s(row, "name");
+            let recap: Value = serde_json::from_str(s(row, "recap")).unwrap_or_else(|_| json!({}));
+            if recap["status"] == "dropped" {
+                return None;
+            }
+            let latest = latest_work(c, &in_family(&family(c, name)));
+            if latest.is_empty() {
+                return None;
+            }
+            let next = if recap.get("status").is_some() {
+                next_line(c, &recap)
+            } else {
+                first_step(c, name)
+            };
+            let card = json!({"thread": name, "last": latest.get(..10).unwrap_or(""),
+                              "now": now_line(&recap), "next": next,
+                              "chapters": trail(&recap)});
+            let written = recap.get("status").is_some();
+            Some(((written, latest), s(row, "family").to_string(), card))
+        })
+        .collect();
+    list.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut shown = HashSet::new();
+    list.into_iter()
+        .filter(|(_, family, _)| shown.insert(family.clone()))
+        .take(CARDS)
+        .map(|x| x.2)
+        .collect()
+}
+
+pub fn home(c: &Connection) -> Value {
+    json!({"today": &now()[..10], "cards": cards(c)})
 }

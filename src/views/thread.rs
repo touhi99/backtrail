@@ -515,6 +515,9 @@ fn climb(
         .iter()
         .filter_map(|p| {
             let t = s(p, "title");
+            if t.to_ascii_lowercase().contains("bump ") && t.contains(" from ") {
+                return None;
+            }
             release
                 .captures(t)
                 .map(|m| json!({"day": day(s(p, "merged_on")), "tag": format!("v{}", &m[1]), "title": t}))

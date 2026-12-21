@@ -69,7 +69,8 @@ pub fn sessions(c: &Connection) -> Vec<Session> {
                           ORDER BY l2.ts DESC LIMIT 1), '') AS last_fail
            FROM log l
            LEFT JOIN read_log r ON r.target=l.target
-           WHERE l.action IN {FAILED}
+           WHERE l.action IN {FAILED} AND ifnull(l.detail, '') NOT LIKE '%RESOURCE_EXHAUSTED%'
+             AND ifnull(l.detail, '') NOT LIKE '%hit your%limit%'
            GROUP BY l.target
          ),
          dup_paths AS (
@@ -265,6 +266,9 @@ pub fn status(c: &Connection, show: Show) -> bool {
         "  graph: {} items without an entity, {} proposed items not checked, {} passages not embedded",
         g.unlinked, g.unresolved, g.unembedded
     );
+    if let Err(error) = crate::embed::query_vec("status") {
+        println!("  semantic search is off: {error}");
+    }
     for x in list
         .iter()
         .filter(|x| show == Show::All || !matches!(x.state, State::Complete | State::Excluded))

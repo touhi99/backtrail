@@ -56,6 +56,14 @@ fn fts_query(q: &str) -> String {
         .join(" AND ")
 }
 
+fn any_word_query(q: &str) -> String {
+    q.split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| word.chars().count() >= 3)
+        .map(|word| format!("\"{word}\"*"))
+        .collect::<Vec<_>>()
+        .join(" OR ")
+}
+
 fn refresh_item_index(c: &Connection) {
     let version: String = c
         .query_row(
@@ -158,12 +166,7 @@ pub fn search(c: &Connection, q: &str, f: &Filters, mode: Mode) -> Value {
     );
     let mut by_keyword = rows(c, &keyword_sql, &filters(&fts, f));
     if by_keyword.is_empty() && fts.contains(' ') {
-        let any_word = q
-            .split(|ch: char| !ch.is_alphanumeric())
-            .filter(|word| word.chars().count() >= 3)
-            .map(|word| format!("\"{word}\"*"))
-            .collect::<Vec<_>>()
-            .join(" OR ");
+        let any_word = any_word_query(q);
         if !any_word.is_empty() {
             by_keyword = rows(c, &keyword_sql, &filters(&any_word, f));
         }
@@ -295,8 +298,9 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
     }
     refresh_item_index(c);
     let lim = crate::db::sql_int(limit);
-    let args: [&dyn ToSql; 7] = [&fts, &f.thread, &f.kind, &f.from, &f.to, &f.state, &lim];
-    rows(
+    let matching = |fts: &str| {
+        let args: [&dyn ToSql; 7] = [&fts, &f.thread, &f.kind, &f.from, &f.to, &f.state, &lim];
+        rows(
         c,
         "SELECT n.id, n.type, n.title, n.thread, n.state, IFNULL(n.stale,'') AS stale, n.review
          FROM temp.item_fts f JOIN claims n ON n.rowid=f.rowid LEFT JOIN sources s ON s.id=n.source_id
@@ -308,7 +312,14 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
                          AND IFNULL(n.stale,'') NOT LIKE 'superseded%' THEN 0 ELSE 1 END),
                   bm25(item_fts, 3.0, 1.0) LIMIT ?7",
         &args,
-    )
+        )
+    };
+    let every_word = matching(&fts);
+    let any_word = any_word_query(q);
+    if every_word.is_empty() && fts.contains(' ') && !any_word.is_empty() {
+        return matching(&any_word);
+    }
+    every_word
 }
 
 pub fn print(c: &Connection, q: &str, f: &Filters, mode: Mode) {

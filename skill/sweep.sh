@@ -33,6 +33,14 @@ fi
 printf '%s\n' "$$" > "$LOCK/pid"
 trap 'rm -rf "$LOCK" 2>/dev/null' EXIT
 LOG="$HOME_DIR/logs/sweep.log"
+model_step() {
+  local rc=0
+  "$@" || rc=$?
+  [ "$rc" -ne 75 ] && return "$rc"
+  echo "model quota reached, stopping the sweep"
+  "$TM" status | head -1
+  exit 0
+}
 mkdir -p "$HOME_DIR/logs"
 {
   echo "== sweep $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -41,7 +49,7 @@ mkdir -p "$HOME_DIR/logs"
     "$conv" "$HOME_DIR/inbox" || echo "converter failed: $conv"
   done
   "$TM" ingest >/dev/null 2>&1
-  "$TM" embed >/dev/null 2>&1
+  "$TM" embed 2>&1
   tried="|"
   for _ in 1 2 3; do
     refs=()
@@ -52,21 +60,25 @@ mkdir -p "$HOME_DIR/logs"
       tried="${tried}${r}|"
     done < <("$TM" extract-queue --no-cap --limit 1000)
     [ ${#refs[@]} -eq 0 ] && break
-    "$DIR/extract.sh" "${refs[@]}"
+    model_step "$DIR/extract.sh" "${refs[@]}"
   done
   for _ in 1 2 3; do
     [ -z "$("$TM" resolve-queue --limit 1)" ] && break
-    "$DIR/resolve.sh" --limit 1000
+    model_step "$DIR/resolve.sh" --limit 1000
   done
   for _ in 1 2 3; do
     [ -z "$("$TM" resolve-queue --reverses --limit 1)" ] && break
-    "$DIR/resolve.sh" --reverses --limit 1000
+    model_step "$DIR/resolve.sh" --reverses --limit 1000
   done
   "$TM" prs >/dev/null 2>&1
-  "$DIR/finish.sh" --limit 15
-  "$DIR/howto.sh" --limit 15
-  "$DIR/recap.sh" --limit 5
-  "$DIR/corrections.sh" --batches 3
+  model_step "$DIR/finish.sh" --limit 15
+  model_step "$DIR/howto.sh" --limit 15
+  model_step "$DIR/recap.sh" --limit 5
+  model_step "$DIR/corrections.sh" --batches 3
+  today="$(date +%F)"
+  if [ "$(cat "$HOME_DIR/stale.day" 2>/dev/null)" != "$today" ]; then
+    model_step "$DIR/stale.sh" --limit 15 && printf '%s\n' "$today" > "$HOME_DIR/stale.day"
+  fi
   "$TM" ingest >/dev/null 2>&1
   "$TM" status | head -1
 } >> "$LOG" 2>&1

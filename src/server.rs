@@ -159,7 +159,7 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
         "/api/source_raw" => views::source_file(c, q.id("id")),
         "/api/source_id" => json!({"id": db::source_id(c, &q.get("ref")).unwrap_or(0)}),
         "/api/trail" => views::trail(c, &q.get("since")),
-        "/api/home" => views::home(c, &q.get("since")),
+        "/api/home" => views::home(c),
         "/api/log" => json!(db::rows(
             c,
             "SELECT ts, actor, action, target, detail FROM log ORDER BY id DESC LIMIT 80",
@@ -306,7 +306,14 @@ fn handle(c: &Connection, rq: &mut Request) -> Reply {
     let path = url.split('?').next().unwrap_or("/");
     let reply = match rq.method() {
         Method::Get if !path.starts_with("/api/") => {
-            return asset(path).unwrap_or_else(|| error_reply(404, "not found"));
+            return asset(path).unwrap_or_else(|| {
+                let message = if Assets::get("index.html").is_none() {
+                    "the web app is not installed in this build; run install.sh with the web frontend"
+                } else {
+                    "not found"
+                };
+                error_reply(404, message)
+            });
         }
         Method::Get => get(c, path, &Query::parse(&url)),
         Method::Post => {

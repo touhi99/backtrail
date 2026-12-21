@@ -20,8 +20,8 @@ struct ThreadView: View {
     @State private var chapter: Int?
     @State private var showRejected = false
 
-    enum View_: String { case parts, rules, history, filed }
-    enum Shelf: String, CaseIterable { case steps = "Steps", suggestions = "Suggestions", decisions = "Decisions", artifacts = "Artifacts", sources = "Sources", agent = "Coding agent" }
+    enum View_: String { case parts, history, filed }
+    enum Shelf: String, CaseIterable { case steps = "Steps", suggestions = "Suggestions", decisions = "Decisions", artifacts = "Artifacts", sources = "Sources" }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -45,7 +45,6 @@ struct ThreadView: View {
         let c = store.moving.contains { $0["name"].str == th["name"].str } ? hue : (STATE_COLOR[th["state"].str] ?? .mut)
         let asks = [
             GuideAsk(id: "parts", label: "What is each part for?", active: view == .parts) { view = .parts },
-            GuideAsk(id: "rules", label: "Which rules hold?", active: view == .rules) { view = .rules },
             GuideAsk(id: "history", label: "How did it get here?", active: view == .history) { view = .history },
             GuideAsk(id: "filed", label: "Everything filed", active: view == .filed) { view = .filed },
         ]
@@ -91,11 +90,14 @@ struct ThreadView: View {
             switch view {
             case .parts:
                 PartsView(d: d, color: c)
-            case .rules:
-                RulesView(d: d, color: c)
             case .history:
                 ChapterList(d: d, color: c, focus: chapter)
                 MadeView(d: d)
+                Button { store.go(.decisions(name)) } label: {
+                    Label("Every decision, with what replaced what", systemImage: "arrow.right").labelStyle(TrailingIcon())
+                        .font(.system(size: 13.5)).foregroundStyle(Color.soft)
+                }
+                .buttonStyle(.plain)
                 Button { store.go(.map(name)) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(c)
@@ -118,7 +120,7 @@ struct ThreadView: View {
         let counts = d["counts"]
         let suggested = counts["proposed"].int
         HStack(spacing: 2) {
-            ForEach(Shelf.allCases, id: \.self) { t in
+            ForEach(Shelf.allCases.filter { $0 != .suggestions || shelf == .suggestions }, id: \.self) { t in
                 Button { withAnimation(.easeOut(duration: 0.15)) { shelf = t } } label: {
                     HStack(spacing: 5) {
                         Text(t.rawValue)
@@ -190,8 +192,6 @@ struct ThreadView: View {
             ArtifactsView(thread: name, total: counts["artifacts"].int)
         case .sources:
             SourcesView(thread: name, total: counts["sources"].int)
-        case .agent:
-            agentView(d["agent"])
         }
     }
 
@@ -253,31 +253,6 @@ struct ThreadView: View {
             }
             .panel(radius: 18)
         }
-    }
-
-    private func agentView(_ agent: J) -> some View {
-        let cmd = agent["start"].str
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Work on it in \(agent["name"].str)").font(.system(size: 15, weight: .semibold))
-            HStack(spacing: 8) {
-                Text(cmd).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.soft).lineLimit(1).truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                    .background(Color(hex: 0x0c0c0e), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
-                Button { copy(cmd) } label: { Label("Copy", systemImage: "doc.on.doc") }.buttonStyle(BtnStyle())
-                ForEach(["Review", "Extend", "Explore"], id: \.self) { v in
-                    Button(v) { copy("\(v) the Backtrail thread \"\(name)\". Use backtrail brief, search and show; file proposed items with a source and a verbatim quote (skill/SKILL.md).") }
-                        .buttonStyle(BtnStyle())
-                }
-            }
-        }
-        .padding(20).panel(radius: 18)
-    }
-
-    private func copy(_ t: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(t, forType: .string)
     }
 }
 

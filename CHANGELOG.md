@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
+- Home is one card per project: its chapters, where it stands and the next step, with search and Jot above and a
+  Needs you panel only when something waits.
+- The project page drops the Rules view and the Coding agent shelf, and shows Suggestions only when a link leads there.
+- Search falls back to any-word matching when no item holds every word, and reports why semantic search is off.
+- Model scripts stop on a quota or usage limit and leave the sessions queued; the sweep checks for stale notes once
+  a day.
+- The default embedding server is any OpenAI-compatible one on `127.0.0.1:8010`; `install.sh` no longer pulls a
+  model.
 - Corrections is back in the web and Mac apps, with a daily rate against the usual range and flags on days the agent
   setup changed, each with the rate before and after.
 - `install.sh` asks which frontend to build, web, mac or both (`BT_FRONTEND`). Node.js is needed only for web and

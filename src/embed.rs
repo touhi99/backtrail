@@ -35,6 +35,7 @@ fn fill_hashes(c: &Connection) {
 fn make_agent(secs: u64) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(secs)))
+        .http_status_as_error(false)
         .build()
         .into()
 }
@@ -57,6 +58,12 @@ fn call(agent: &ureq::Agent, texts: &[String], prefix: &str) -> anyhow::Result<V
     let mut resp = agent
         .post(&endpoint)
         .send_json(json!({"model": e.model, "input": input}))?;
+    let status = resp.status();
+    if !status.is_success() {
+        let body: Value = resp.body_mut().read_json().unwrap_or_default();
+        let message = body["error"]["message"].as_str().unwrap_or("no message");
+        anyhow::bail!("the embedding server answered {status}: {message}");
+    }
     let v: Value = resp.body_mut().read_json()?;
     let rows: Vec<&Value> = if let Some(data) = v["data"].as_array() {
         let mut items: Vec<(usize, &Value)> = data
