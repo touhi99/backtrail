@@ -4,8 +4,6 @@
 
 Backtrail is a local, shared memory layer for coding agents (Claude Code, Antigravity, Codex CLI, and any MCP client). It reads session transcripts and notes, records facts, decisions, open steps, and questions (each tied to the verbatim line it came from), and loads them into the next session across harnesses.
 
-![Backtrail demo](docs/demo/demo.gif)
-
 ![Backtrail home: one card per project with its chapters, state and next step](docs/demo/home.png)
 
 Walkthrough: [Backtrail intro](https://claude.ai/artifact/TarXiyewr2Uys2R2uPaU8a).
@@ -44,7 +42,7 @@ session:a91f0c | turn 14 | api-server | cited by settled decision
 1. **Ingest:** Backtrail indexes local session transcripts, configured Markdown notes, and git repos into a local SQLite database (FTS5 plus optional embeddings). Secrets are redacted before storage.
 2. **Extract:** After a session ends, the configured agent CLI (`claude`, `agy`, or `codex`) extracts decisions, facts, steps, and questions. Each claim must quote a verbatim line from the indexed source; claims without a matching quote are rejected.
 3. **Link and track state:** A second model pass links repeats, answers to open questions, reversals, and completed steps. Reversals require a confirmation call; finished steps are checked against PRs and pushes to `main` via `gh`.
-4. **Auto-keep and review:** Decisions and facts stated directly by the user are kept automatically unless they overlap an existing claim. Proposed decisions, steps and questions stay open for review in the web or Mac UI and are parked after 14 days if untouched.
+4. **Auto-keep and review:** Decisions and facts stated directly by the user are kept automatically unless they overlap an existing claim. A proposed next step has Keep and Skip buttons on its project page; other proposed items open from search. Untouched ones are parked after 14 days.
 5. **Recall:** New sessions start with `bt brief`. Agents and users query `bt search <words>`, which ranks settled items above proposed or superseded ones.
 
 ![Components](docs/architecture.svg)
