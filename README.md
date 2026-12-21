@@ -6,12 +6,14 @@ Backtrail is a local, shared memory layer for coding agents (Claude Code, Antigr
 
 ![Backtrail demo](docs/demo/demo.gif)
 
+![Backtrail home: one card per project with its chapters, state and next step](docs/demo/home.png)
+
 Walkthrough: [Backtrail intro](https://claude.ai/artifact/TarXiyewr2Uys2R2uPaU8a).
 
 ## Why
 
 - Each coding agent keeps its own transcripts; switching tools or returning to a project weeks later loses what was already settled.
-- Plain search returns raw matches without distinguishing active decisions from ones you later reversed.
+- Plain search returns raw matches without distinguishing active decisions from ones later reversed.
 - Hand-maintained notes (`CLAUDE.md`, `MEMORY.md`, project docs) drift from what actually happened in sessions.
 
 ## Example
@@ -39,13 +41,15 @@ session:a91f0c | turn 14 | api-server | cited by settled decision
 
 ## How it works
 
-1. **Ingest:** Backtrail indexes local session transcripts, configured Markdown notes, and git repos into a local SQLite database (FTS5 + local embeddings). Secrets are redacted before storage.
-2. **Extract:** After a session ends, your configured agent CLI (`claude`, `agy`, or `codex`) extracts decisions, facts, steps, and questions. Each claim must quote a verbatim line from the indexed source; claims without a matching quote are rejected.
+1. **Ingest:** Backtrail indexes local session transcripts, configured Markdown notes, and git repos into a local SQLite database (FTS5 plus optional embeddings). Secrets are redacted before storage.
+2. **Extract:** After a session ends, the configured agent CLI (`claude`, `agy`, or `codex`) extracts decisions, facts, steps, and questions. Each claim must quote a verbatim line from the indexed source; claims without a matching quote are rejected.
 3. **Link and track state:** A second model pass links repeats, answers to open questions, reversals, and completed steps. Reversals require a confirmation call; finished steps are checked against PRs and pushes to `main` via `gh`.
-4. **Auto-keep and review:** Decisions and facts stated directly by the user are kept automatically unless they overlap an existing claim. Agent-proposed items stay open for review in the web or Mac UI and are parked after 14 days if untouched.
+4. **Auto-keep and review:** Decisions and facts stated directly by the user are kept automatically unless they overlap an existing claim. Proposed decisions, steps and questions stay open for review in the web or Mac UI and are parked after 14 days if untouched.
 5. **Recall:** New sessions start with `bt brief`. Agents and users query `bt search <words>`, which ranks settled items above proposed or superseded ones.
 
 ![Components](docs/architecture.svg)
+
+Once a day, notes and artifacts are checked against newer decisions and marked stale (`bt stale`).
 
 Details: [`docs/architecture.md`](docs/architecture.md).
 
@@ -62,8 +66,8 @@ Per-agent setup: [`docs/harnesses.md`](docs/harnesses.md).
 
 ## Requirements
 
-- Required: a coding agent CLI for session extraction (`claude`, `agy`, or `codex`; uses your existing CLI auth, no separate API key)
-- Optional: [Ollama](https://ollama.com) with `embeddinggemma-2:270m` for semantic search (`bt search` works out of the box with SQLite FTS5)
+- Required: a coding agent CLI for session extraction (`claude`, `agy`, or `codex`; uses the CLI's existing login)
+- Optional: an OpenAI-compatible embedding server for semantic search; without one `bt search` matches keywords ([setup](docs/reference.md#embeddings))
 - Optional: [`gh`](https://cli.github.com) for verifying finished steps against PRs and pushes to `main`
 
 ## Install
@@ -78,12 +82,7 @@ brew services start backtrail
 bt build
 ```
 
-For semantic search, pull the local embedding model whenever you want:
-
-```bash
-ollama pull embeddinggemma-2:270m
-bt embed
-```
+For semantic search, [set up an embedding server](docs/reference.md#embeddings), then run `bt embed`.
 
 From source (Rust 1.89+, plus Node.js 22+ for the web UI or Swift for the Mac app):
 

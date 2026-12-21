@@ -10,7 +10,7 @@ use crate::views;
 
 const LEGACY_VERSIONS: [&str; 3] = ["2025-03-26", "2025-06-18", "2025-11-25"];
 const MODERN_VERSION: &str = "2026-07-28";
-const SEARCH_LIMIT: usize = 20;
+const SEARCH_LIMIT: i64 = 20;
 const RECENT_LIMIT: i64 = 20;
 
 pub fn serve() {
@@ -199,7 +199,11 @@ fn call(c: &Connection, id: &Value, params: &Value) -> Value {
     };
     let text = match params["name"].as_str().unwrap_or("") {
         "brief" => brief(c, &arg("project")),
-        "search" => find(c, &arg("query"), num("limit", SEARCH_LIMIT as i64, 30) as usize),
+        "search" => find(
+            c,
+            &arg("query"),
+            usize::try_from(num("limit", SEARCH_LIMIT, 30)).unwrap_or(1),
+        ),
         "item" => item(c, &arg("id")),
         "recent" => recent(
             c,
@@ -448,9 +452,7 @@ fn status(c: &Connection) -> String {
         .map(|(st, n)| format!("{}: {n}", st.label()))
         .collect::<Vec<_>>()
         .join(", ");
-    let count = |sql: &str| -> i64 {
-        c.query_row(sql, [], |r| r.get(0)).unwrap_or(0)
-    };
+    let count = |sql: &str| -> i64 { c.query_row(sql, [], |r| r.get(0)).unwrap_or(0) };
     let n_threads = count("SELECT COUNT(*) FROM threads");
     let n_prs = count("SELECT COUNT(*) FROM pr_state");
     let n_open_prs = count("SELECT COUNT(*) FROM pr_state WHERE UPPER(state) = 'OPEN'");

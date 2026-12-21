@@ -22,7 +22,9 @@ trap 'rm -rf "$TMP"' EXIT
 cd "$TMP" || exit 1
 for id in "${IDS[@]+"${IDS[@]}"}"; do
   packet="$("$TM" stale-packet "$id")" || { echo "$id: no packet"; continue; }
-  raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier small --model "$MODEL" --budget 0.10 --system "$DIR/stale-prompt.md")"
+  rc=0
+  raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier small --model "$MODEL" --budget 0.10 --system "$DIR/stale-prompt.md")" || rc=$?
+  [ "$rc" -eq 75 ] && { echo "quota reached, stopping"; exit 75; }
   DRY="$DRY" ID="$id" TM="$TM" RAW="$raw" python3 - <<'PY'
 import json, os, re, subprocess, sys
 id_, tm, raw = os.environ["ID"], os.environ["TM"], os.environ["RAW"]

@@ -65,7 +65,7 @@ indexed. It holds custom thread rules, note folders and repositories:
 | `compile` | Extraction settings (the key keeps its old name): `daily_cap`, extraction runs a day; unset means no limit |
 | `agent` | The CLI that reads sessions: `cli` is `claude` (default), `codex`, `antigravity` or `command`; `small`, `medium`, `large` name the models for the CLIs other than `claude`; `command` is a shell command that reads the prompt on stdin and prints the answer. `BACKTRAIL_AGENT` overrides `cli`. See [`harnesses.md`](harnesses.md#extraction-model) |
 | `port` | Server port (8799) |
-| `embeddings` | On by default with `url` `http://127.0.0.1:11434` and `model` `embeddinggemma-2:270m`. Keys: `url` (an Ollama-compatible server, `http://` only), `model`, and optionally `query_prefix`, `document_prefix` (default to `task: search result | query: ` and `title: none | text: ` for `embeddinggemma` models, `search_query: ` and `search_document: ` for `nomic` models, empty otherwise) and `batch_cap` (chunks per background run, default 2000). Changing `model` discards stored vectors and re-embeds. |
+| `embeddings` | On by default with `url` `http://127.0.0.1:8010/v1` and `model` `embeddinggemma-2-8bit`. Keys: `url` (an OpenAI-compatible server, `http://` only), `model`, and optionally `query_prefix`, `document_prefix` (default to `task: search result | query: ` and `title: none | text: ` for `embeddinggemma` models, `search_query: ` and `search_document: ` for `nomic` models, empty otherwise) and `batch_cap` (chunks per background run, default 2000). Changing `model` discards stored vectors and re-embeds. |
 
 ## Search ranking
 
@@ -77,7 +77,7 @@ kept states first (settled, done, open, answered, looks done, doing), then propo
 text relevance. `kg find` orders claims the same way: active, then proposed, then superseded.
 
 `bt embed` stores one vector per distinct chunk text, keyed by a hash of the text, so a session that grows
-embeds only its new chunks. Vectors come from a local Ollama-compatible server and stay in the same SQLite file.
+embeds only its new chunks. Vectors come from the configured embedding server and stay in the same SQLite file.
 
 `kg find` takes up to 10 word matches and the 40 claims nearest the question, merged with k = 60. Similarities are
 cosine. A word match below 0.68 is dropped. A vector match needs 0.74. The passage fallback answers only when its best
@@ -96,9 +96,16 @@ Found means the decision is among the printed claims.
 
 ## Embeddings
 
-`install.sh` requires Ollama and pulls `embeddinggemma-2:270m` (378 MB); `bt build` then embeds every chunk. No
-config key is needed for the default server. A first run over 11,964 chunks took 954 s on one Apple Silicon
-Mac; later runs embed only new chunks.
+The default server is `http://127.0.0.1:8010/v1` with the model `embeddinggemma-2-8bit`, served by
+[oMLX](https://github.com/jundot/omlx). Any server with an OpenAI-compatible `/v1/embeddings` endpoint works. For
+[Ollama](https://ollama.com), run `ollama pull embeddinggemma-2:270m` and add to `<data dir>/config.json`:
+
+```json
+{"embeddings": {"url": "http://127.0.0.1:11434/v1", "model": "embeddinggemma-2:270m"}}
+```
+
+`bt build` embeds every chunk; later runs embed only new chunks. `bt status` shows the server's error while semantic
+search is off.
 
 Model comparison, 2026-11-13, on one database of 12,282 chunks. Queries are the titles of 519 filed items; the target is
 the chunk each item cites. Vector ranking only. "Low overlap" is the 152 queries that share under 30% of their words
@@ -124,7 +131,7 @@ hand, for Claude Code:
   the background. The sweep reads every queued session with `skill/extract.sh`, judges every unjudged proposed item
   with `skill/resolve.sh`, links settled decisions to older ones and to their reasons with `resolve.sh --reverses`, and
   runs `finish.sh --limit 15`. All of these make model calls. Extraction also names open steps the session finished;
-  `skill/close-step.sh` closes each one (see `finish`). `BACKTRAIL_COMPILE_ON_END=0` in the hook's environment skips
+  `skill/close-step.sh` closes each one (see `finish`). The first sweep of each day also runs `stale.sh --limit 15`. `BACKTRAIL_COMPILE_ON_END=0` in the hook's environment skips
   the sweep. The server starts the same sweep every 5 minutes while work is queued.
 
 ## First run on a machine with existing sessions
@@ -135,7 +142,7 @@ bt build
 ```
 
 - `bt build` indexes every session and note, then embeds. On one Mac, 457 sessions and 136 notes were indexed in 4 s and
-  11,728 chunks embed in about 15 minutes. When Ollama does not answer, it prints how to start it.
+  11,728 chunks embed in about 15 minutes. When the embedding server does not answer, it prints the error.
 - The brief and the graph are empty at first: decisions come from a model reading a session. The sweep reads every unread
   session, including earlier history, once the server runs; `bt skip <ref>` excludes a session from reading. A
   session takes one small-model call to read plus one check call per item filed: about 6 calls per session in

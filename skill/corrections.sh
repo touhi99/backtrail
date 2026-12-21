@@ -26,7 +26,7 @@ pass() {
   for _ in $(seq "$BATCHES"); do
     packet="$("$TM" corrections-packet --limit "$size" --model "$LABEL" $mode)"
     [ -z "$packet" ] && { echo "${mode:-tags}: nothing left"; return; }
-    raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier small --model "$MODEL" --budget 0.10 --system "$DIR/$prompt")" || { echo "model call failed"; return; }
+    raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier small --model "$MODEL" --budget 0.10 --system "$DIR/$prompt")" || { [ $? -eq 75 ] && exit 75; echo "model call failed"; return; }
     out="$(DRY="$DRY" TM="$TM" RAW="$raw" PACKET="$packet" LABEL="$LABEL" MODE="$mode" python3 - <<'PY'
 import json, os, re, subprocess, sys
 raw, packet = os.environ["RAW"], os.environ["PACKET"]

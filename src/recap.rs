@@ -15,7 +15,7 @@ fn ids_out(text: &str) -> String {
     re.replace_all(&text.replace('`', ""), "").to_string()
 }
 
-fn clip(text: &str, max: usize) -> String {
+pub(crate) fn clip(text: &str, max: usize) -> String {
     let clean = ids_out(text);
     let t = clean.trim();
     if t.chars().count() <= max {
@@ -28,7 +28,7 @@ fn clip(text: &str, max: usize) -> String {
     }
 }
 
-fn family(c: &Connection, thread: &str) -> Vec<String> {
+pub(crate) fn family(c: &Connection, thread: &str) -> Vec<String> {
     std::iter::once(thread.to_string())
         .chain(strings(
             c,
@@ -38,7 +38,7 @@ fn family(c: &Connection, thread: &str) -> Vec<String> {
         .collect()
 }
 
-fn in_family(fam: &[String]) -> String {
+pub(crate) fn in_family(fam: &[String]) -> String {
     fam.iter()
         .map(|t| format!("'{}'", t.replace('\'', "''")))
         .collect::<Vec<_>>()
@@ -119,6 +119,7 @@ fn chapters(v: &Value, first: &str, last: &str, is_turn: &dyn Fn(&str) -> bool) 
                         from.clone(),
                         to.clone(),
                         json!({"from": from, "to": to, "title": title,
+                               "label": clip(ch["label"].as_str().unwrap_or(""), 26),
                                "result": clip(ch["result"].as_str().unwrap_or(""), 90), "turn": turn,
                                "added": things("added", 5), "removed": things("removed", 3)}),
                     ))
@@ -156,7 +157,7 @@ pub fn fingerprint(c: &Connection, thread: &str) -> String {
         &[],
     );
     let r = r.first().cloned().unwrap_or(Value::Null);
-    format!("{}|{}|{}", r["n"], r["k"], last_active(c, thread))
+    format!("v2|{}|{}|{}", r["n"], r["k"], last_active(c, thread))
 }
 
 pub fn queue(c: &Connection, limit: usize) {
@@ -240,6 +241,15 @@ pub fn packet(c: &Connection, thread: &str) {
              ORDER BY first_ts LIMIT 200"
         ),
         &["d", "title"],
+    );
+    section(
+        &mut out,
+        "RECENT COMMITS, latest first (date | subject); work named here is finished",
+        &format!(
+            "SELECT substr(k.ts,1,10) AS d, substr(k.text, 1, 120) AS subject FROM chunks k JOIN sources s ON s.id=k.source_id
+             WHERE s.thread IN ({f}) AND s.kind='commit' AND k.role='git' ORDER BY k.ts DESC LIMIT 40"
+        ),
+        &["d", "subject"],
     );
     section(
         &mut out,
@@ -444,6 +454,7 @@ pub fn apply(c: &Connection, thread: &str, v: &Value) -> anyhow::Result<String> 
         })
         .unwrap_or_default();
     let recap = json!({
+        "now": clip(v["now"].as_str().unwrap_or(""), 90), "todo": clip(v["todo"].as_str().unwrap_or(""), 70),
         "headline": headline,
         "status": status,
         "what": clip(v["what"].as_str().unwrap_or(""), 240),

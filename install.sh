@@ -35,13 +35,7 @@ command -v rustc >/dev/null && [ "$(rustc --version | awk '{print $2}' | awk -F.
 if ! command -v gh >/dev/null || ! gh auth status >/dev/null 2>&1; then
   echo "Note: gh is not installed or logged in; GitHub PR checks are skipped until you run \`gh auth login\`."
 fi
-if command -v ollama >/dev/null; then
-  ollama list 2>/dev/null | grep -q '^embeddinggemma-2:270m' \
-    || ollama pull embeddinggemma-2:270m \
-    || echo "Note: could not pull embeddinggemma-2:270m; search will use keyword FTS5 until Ollama is running."
-else
-  echo "Note: Ollama not found; search will use keyword FTS5 (install Ollama + \`ollama pull embeddinggemma-2:270m\` for semantic search)."
-fi
+echo "Note: semantic search needs an OpenAI-compatible embedding server; without one search is keyword only. See docs/reference.md#embeddings."
 [ -z "$want_web" ] || (cd app && npm install && npm run build)
 cargo build --release
 bin_dir="${BT_BIN_DIR:-$HOME/.local/bin}"

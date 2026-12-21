@@ -3,6 +3,7 @@ import argparse
 import errno
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,8 @@ if not BIN.exists():
     BIN = HERE.parent / "backtrail"
 MARK = "BACKTRAIL-CALL\n"
 CLIS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
+QUOTA = re.compile(r"RESOURCE_EXHAUSTED|\b429\b|rate.?limit|hit your [\w-]+ limit|usage limit", re.I)
+QUOTA_EXIT = 75
 
 
 def data_dir():
@@ -47,15 +50,27 @@ def model_for(agent, tier):
 def run(cmd, prompt, timeout=600, shell=False, cwd=None):
     p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, shell=shell, cwd=cwd)
     if p.returncode != 0:
-        raise RuntimeError(f"{cmd if shell else cmd[0]} exited {p.returncode}: {p.stderr.strip()[-300:]}")
+        detail = p.stderr.strip() or reply_error(p.stdout)
+        raise RuntimeError(f"{cmd if shell else cmd[0]} exited {p.returncode}: {detail[-300:]}")
     return p.stdout
+
+
+def reply_error(out):
+    try:
+        d = json.loads(out)
+        return str(d.get("result") or d.get("error") or d.get("subtype") or "")
+    except (ValueError, AttributeError):
+        return out.strip()
 
 
 def claude(system, packet, model, budget):
     out = run(["claude", "-p", "--model", model, "--tools", "", "--no-session-persistence",
                "--output-format", "json", "--setting-sources", "project", "--disable-slash-commands",
                "--strict-mcp-config", "--max-budget-usd", budget, "--system-prompt", system], packet)
-    return json.loads(out)
+    d = json.loads(out)
+    if d.get("is_error"):
+        raise RuntimeError(f"claude: {reply_error(out)}")
+    return d
 
 
 def codex(system, packet, model):
@@ -127,4 +142,4 @@ if __name__ == "__main__":
         main()
     except (RuntimeError, subprocess.TimeoutExpired, ValueError, OSError) as e:
         print(f"ask.py: {e}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(QUOTA_EXIT if QUOTA.search(str(e)) else 1)

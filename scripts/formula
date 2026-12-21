@@ -51,7 +51,7 @@ $(block x86_64-unknown-linux-gnu on_intel)
         bt build
 
       Optional:
-        ollama pull embeddinggemma-2:270m   # semantic search (keyword FTS5 works without it)
+        an OpenAI-compatible embedding server on 127.0.0.1:8010   # semantic search
         brew install gh && gh auth login    # verify finished steps against GitHub PRs
     EOS
   end

@@ -21,10 +21,11 @@ pub fn queue(c: &Connection, limit: usize, again: Again) {
         "SELECT d.ref FROM sources d LEFT JOIN doc_stale k ON k.source_id=d.id
          WHERE d.kind IN ('note','artifact') AND IFNULL(d.thread,'') NOT IN ('','Unsorted')
            AND (?2 OR k.source_id IS NULL OR IFNULL(k.mtime,0)!=IFNULL(d.mtime,0)
-                OR EXISTS (SELECT 1 FROM claims x WHERE x.thread=d.thread AND x.updated>k.checked)
-                OR EXISTS (SELECT 1 FROM sources n WHERE n.thread=d.thread AND n.kind IN ('note','artifact')
-                             AND n.id!=d.id AND datetime(n.mtime,'unixepoch')>k.checked))
-         ORDER BY d.mtime DESC LIMIT ?1",
+                OR (k.checked<strftime('%Y-%m-%dT%H:%M:%SZ','now','-7 days')
+                    AND (EXISTS (SELECT 1 FROM claims x WHERE x.thread=d.thread AND x.updated>k.checked)
+                         OR EXISTS (SELECT 1 FROM sources n WHERE n.thread=d.thread AND n.kind IN ('note','artifact')
+                                      AND n.id!=d.id AND datetime(n.mtime,'unixepoch')>k.checked))))
+         ORDER BY k.source_id IS NOT NULL, IFNULL(k.mtime,0)=IFNULL(d.mtime,0), k.checked, d.mtime DESC LIMIT ?1",
         &[&crate::db::sql_int(limit), &(again == Again::Include)],
     ) {
         println!("{r}");

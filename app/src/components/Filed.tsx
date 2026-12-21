@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Bug, CheckCheck, CircleHelp, Copy, FileText, Sparkles } from 'lucide-react'
+import { Bug, CheckCheck, CircleHelp, FileText, Sparkles } from 'lucide-react'
 import { dayFmt, post, STALE_LABEL, staleOf } from '@/lib/api'
 import { Settled, Thumb } from '@/components/Story'
 import ItemActions, { Who } from '@/components/ItemActions'
@@ -9,8 +9,8 @@ import Fold from '@/components/Fold'
 import { STEP_STATUS } from '@/lib/next'
 import type { ArtifactLink, FileFocus, Item, SourceStat, ThreadDetail } from '@/lib/types'
 
-export type Shelf = 'steps' | 'suggestions' | 'decisions' | 'artifacts' | 'sources' | 'agent'
-export const SHELVES: [Shelf, string][] = [['steps', 'Steps'], ['suggestions', 'Suggestions'], ['decisions', 'Decisions'], ['artifacts', 'Artifacts'], ['sources', 'Sources'], ['agent', 'Coding agent']]
+export type Shelf = 'steps' | 'suggestions' | 'decisions' | 'artifacts' | 'sources'
+export const SHELVES: [Shelf, string][] = [['steps', 'Steps'], ['suggestions', 'Suggestions'], ['decisions', 'Decisions'], ['artifacts', 'Artifacts'], ['sources', 'Sources']]
 
 const SRC_COLOR: Record<string, string> = { session: '#60a5fa', note: '#8b8b95', artifact: '#c084fc', commit: '#34d399', owner: '#f4f4f5' }
 
@@ -34,7 +34,6 @@ export default function Filed({ d, shelf, setShelf, focus, color, done }: { d: T
   const at = (list: FileFocus['list']) => (focus?.list === list ? focus.at : 0)
   const hl = (id: string) => (id === focus?.id ? { boxShadow: 'inset 0 0 0 1.5px #34d399', background: 'rgba(52,211,153,.07)' } : {})
   const tick = async (url: string, body: Record<string, unknown>) => { await post(url, body); done() }
-  const copy = (t: string) => navigator.clipboard?.writeText(t)
 
   const stepRow = (s: Item) => (
     <div key={s.id} id={`item-${s.id}`} className="nx-row" style={{ gridTemplateColumns: '24px minmax(0,1fr) auto', alignItems: 'start', cursor: 'default', ...hl(s.id) }}>
@@ -73,7 +72,7 @@ export default function Filed({ d, shelf, setShelf, focus, color, done }: { d: T
   return (
     <div className="flex flex-col gap-4">
       <nav className="flex flex-wrap gap-1 rounded-xl border border-line bg-white/[.02] p-1 self-start max-sm:self-stretch" role="tablist">
-        {SHELVES.map(([k, l]) => <button key={k} role="tab" aria-selected={shelf === k} onClick={() => setShelf(k)} className={`rounded-lg px-3 py-1.5 text-fine font-medium transition ${shelf === k ? 'bg-white/[.09] text-ink' : 'text-mut hover:text-ink'}`}>{l}{k === 'suggestions' && counts.proposed > 0 && <span className="ml-1.5 tabular-nums text-accent">{counts.proposed}</span>}</button>)}
+        {SHELVES.filter(([k]) => k !== 'suggestions' || shelf === 'suggestions').map(([k, l]) => <button key={k} role="tab" aria-selected={shelf === k} onClick={() => setShelf(k)} className={`rounded-lg px-3 py-1.5 text-fine font-medium transition ${shelf === k ? 'bg-white/[.09] text-ink' : 'text-mut hover:text-ink'}`}>{l}{k === 'suggestions' && counts.proposed > 0 && <span className="ml-1.5 tabular-nums text-accent">{counts.proposed}</span>}</button>)}
       </nav>
       {shelf === 'steps' && <>
         {counts.asks > 0 && <ListPaged<Item> name={name} list="asks" size={20} stamp={d} start={at('asks')}>{(rows) => rows.map((i) => (
@@ -112,15 +111,6 @@ export default function Filed({ d, shelf, setShelf, focus, color, done }: { d: T
       {shelf === 'sources' && (
         <Panel title="Sources" count={counts.sources}>
           <ListPaged<SourceRow> name={name} list="sources" size={12} stamp={d}>{(rows) => rows.map((s) => <Link key={s.id} to={`/source/${s.id}`} className="nx-row" style={{ gridTemplateColumns: '10px minmax(0,1fr) auto', padding: '10px 18px' }}><span className="size-2 rounded-full" style={{ background: SRC_COLOR[s.kind] }} /><span className="truncate text-body">{s.title}</span><span className="text-fine text-mut">{dayFmt(s.last_ts)}</span></Link>)}</ListPaged>
-        </Panel>
-      )}
-      {shelf === 'agent' && (
-        <Panel title={`Work on it in ${d.agent.name}`}>
-          <div className="flex flex-wrap items-center gap-2 px-5 pb-4">
-            <code className="min-w-0 flex-1 truncate rounded-xl border border-line bg-[#0c0c0e] px-3.5 py-2.5 text-fine text-soft">{d.agent.start}</code>
-            <button className="btn" onClick={() => copy(d.agent.start)}><Copy size={13} />Copy</button>
-            {['Review', 'Extend', 'Explore'].map((v) => <button key={v} className="btn" onClick={() => copy(`${v} the Backtrail thread "${name}". Use backtrail brief, search and show; file proposed items with a source and a verbatim quote (skill/SKILL.md).`)}>{v}</button>)}
-          </div>
         </Panel>
       )}
     </div>

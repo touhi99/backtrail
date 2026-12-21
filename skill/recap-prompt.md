@@ -8,8 +8,10 @@ You read one project (a "thread") from a work store and write the recap shown at
   "grew": "<=130 chars: what it started as and what it is now, as one plain sentence",
   "stopped": "<=180 chars: what work was on when activity last stopped, or why it stopped; empty when active",
   "restart": "<=150 chars: the first concrete thing to do to pick it up again",
+  "now": "<=80 chars: one short plain sentence on what works today and what is half done",
+  "todo": "<=60 chars: the first id in next, said as a short instruction",
   "next": ["<up to 3 step ids from OPEN STEPS, most useful first>"],
-  "chapters": [{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "title": "<=36 chars, starts with a verb", "result": "<=80 chars: what came of it", "turn": "<decision id that set this chapter's direction, or empty>", "added": [{"name": "<=24 chars", "part": "<a name from parts>"}], "removed": [{"name": "<=24 chars", "part": "<a name from parts>"}]}],
+  "chapters": [{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "title": "<=36 chars, starts with a verb", "label": "2 to 4 words, <=22 chars, naming the chapter on a small timeline", "result": "<=80 chars: what came of it", "turn": "<decision id that set this chapter's direction, or empty>", "added": [{"name": "<=24 chars", "part": "<a name from parts>"}], "removed": [{"name": "<=24 chars", "part": "<a name from parts>"}]}],
   "parts": [{"name": "<=24 chars", "goal": "<=120 chars: what this part is for", "steps": ["<step ids>"], "decisions": ["<decision ids>"]}],
   "rules": [{"id": "<decision id from DECISIONS IN FORCE>", "why": "<=140 chars: what it rules out or forces next time"}],
   "elsewhere": [{"id": "<item id>", "to": "<name from OTHER THREADS>"}]
@@ -26,6 +28,7 @@ Rules:
 - status: dropped or paused when a decision says so (for example "not the next build", "stopped", "parked"); done when the packet says it shipped and nothing is open; otherwise active.
 - what: the purpose and the shape (app, CLI, site, research). Plain words, no jargon the summary does not use.
 - parts: 3 to 6 parts that together make up the project (features, components or phases), each with a goal that says what it is for. Put every FINISHED and OPEN step in the part it serves; put decisions in the part they shape. A step or decision that fits no part is left out.
+- now and todo are read at a glance on a small card: everyday words, no version numbers, ids or lists. todo never names work that RECENT COMMITS, FINISHED STEPS or a merged PULL REQUEST shows as done; leave todo and next empty when nothing is open.
 - next: prefer open steps; a proposed step is fine when it plainly continues the latest work. Leave out proposed steps that look stale or already done in FINISHED STEPS.
 - rules: up to 5 decisions in force that would change what someone builds next. Skip settled trivia and one-off choices.
 - elsewhere: items whose subject is clearly a different project in OTHER THREADS (for example photo sync filed under a Mac app thread). When unsure, leave the item out.

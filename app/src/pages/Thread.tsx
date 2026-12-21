@@ -8,13 +8,12 @@ import { ChapterList } from '@/components/Chapters'
 import { Asks } from '@/components/Guide'
 import Recap from '@/components/Recap'
 import Parts from '@/components/Parts'
-import Rules from '@/components/Rules'
 import Filed, { type Shelf } from '@/components/Filed'
 import { STATE_HEX } from '@/lib/next'
 import type { ThreadDetail } from '@/lib/types'
 import '@/next.css'
 
-type View = 'parts' | 'rules' | 'history' | 'filed'
+type View = 'parts' | 'history' | 'filed'
 
 export default function Thread() {
   const { name = '' } = useParams()
@@ -48,7 +47,6 @@ export default function Thread() {
   const color = hue === '#71717a' ? STATE_HEX[th.state] ?? '#8b8b95' : hue
   const asks = [
     { key: 'parts', label: 'What is each part for?', active: view === 'parts', on: () => setView('parts') },
-    { key: 'rules', label: 'Which rules hold?', active: view === 'rules', on: () => setView('rules') },
     { key: 'history', label: 'How did it get here?', active: view === 'history', on: () => setView('history') },
     { key: 'filed', label: 'Everything filed', active: view === 'filed', on: () => setView('filed') },
   ]
@@ -78,11 +76,11 @@ export default function Thread() {
         <div className="nx-in flex flex-col gap-4" id="filed" style={{ '--d': '80ms' } as React.CSSProperties}>
           <Asks asks={asks} />
           {view === 'parts' && <Parts d={d} color={color} />}
-          {view === 'rules' && <Rules d={d} color={color} />}
           {view === 'history' && (
             <div className="flex flex-col gap-4">
               <ChapterList d={d} color={color} focus={chapter} />
               <Made d={d} />
+              <Link to={`/thread/${encodeURIComponent(th.name)}/decisions`} className="flex items-center gap-2 self-start text-body text-soft hover:text-ink">Every decision, with what replaced what<ArrowRight size={13} /></Link>
               <Link to={`/thread/${encodeURIComponent(th.name)}/map`} className="flex items-center gap-2 self-start text-body text-soft hover:text-ink"><Network size={15} style={{ color }} />Map of how its notes, items and other projects connect<ArrowRight size={13} /></Link>
             </div>
           )}
