@@ -45,8 +45,8 @@ class Backtrail < Formula
         bt build
 
       Optional:
-        an OpenAI-compatible embedding server on 127.0.0.1:8010   # semantic search
-        brew install gh && gh auth login    # verify finished steps against GitHub PRs
+        an OpenAI-compatible embedding server on 127.0.0.1:8010, for semantic search
+        brew install gh && gh auth login, to verify finished steps against GitHub PRs
     EOS
   end
 
