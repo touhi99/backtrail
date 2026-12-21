@@ -104,7 +104,7 @@ struct SearchView: View {
                     .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
                 ForEach(items) { i in
                     Divider().overlay(Color.line)
-                    RowButton { store.go(.thread(i["thread"].str)) } label: {
+                    RowButton { store.focusItem = i["id"].str; store.go(.thread(i["thread"].str)) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 8) {
                                 Chip(text: i["type"].str, color: .soft)

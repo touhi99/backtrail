@@ -50,8 +50,8 @@ def model_for(agent, tier):
 def run(cmd, prompt, timeout=600, shell=False, cwd=None):
     p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, shell=shell, cwd=cwd)
     if p.returncode != 0:
-        detail = p.stderr.strip() or reply_error(p.stdout)
-        raise RuntimeError(f"{cmd if shell else cmd[0]} exited {p.returncode}: {detail[-300:]}")
+        detail = "\n".join(x for x in (p.stderr.strip()[-200:], reply_error(p.stdout)[-300:]) if x)
+        raise RuntimeError(f"{cmd if shell else cmd[0]} exited {p.returncode}: {detail}")
     return p.stdout
 
 

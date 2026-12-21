@@ -30,6 +30,7 @@ struct ThreadView: View {
             }
         }
         .background(PageGlow())
+        .task(id: store.focusItem) { await open(store.focusItem) }
         .task(id: store.tick) {
             if let fresh = try? await API.fresh(threadPage(name)) {
                 d = fresh
@@ -37,6 +38,17 @@ struct ThreadView: View {
                 d = API.cached(threadPage(name))
             }
         }
+    }
+
+    private func open(_ item: String?) async {
+        guard let item, let page = try? await API.fresh(threadPage(name) + "&item=" + API.q(item)) else { return }
+        store.focusItem = nil
+        let focus = page["focus"]
+        guard let target = Shelf.allCases.first(where: { "\($0)" == focus["tab"].str }) else { return }
+        view = .filed
+        shelf = target
+        showRejected = focus["list"].str == "rejected"
+        showDone = focus["list"].str == "done"
     }
 
     private func content(_ d: J, _ proxy: ScrollViewProxy) -> some View {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- A search hit on a filed item opens it on the project page in the Mac app, including suggestions.
+- A Claude usage-limit message is caught even when the CLI also writes warnings.
+
 ## 0.3.0
 
 - Home is one card per project: its chapters, where it stands and the next step, with search and Jot above and a

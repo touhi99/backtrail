@@ -119,6 +119,7 @@ final class Store: ObservableObject {
         if let p = back.popLast() { page = p }
     }
     @Published var capture: String?? = nil
+    @Published var focusItem = Snapshot.env["BACKTRAIL_ITEM"]
     @Published var tick = 0
 
     func reload() async {
