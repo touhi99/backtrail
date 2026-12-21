@@ -74,6 +74,7 @@ Homebrew (macOS and Linux):
 
 ```bash
 brew tap touhi99/backtrail https://github.com/touhi99/backtrail
+brew trust --formula touhi99/backtrail/backtrail
 brew install touhi99/backtrail/backtrail
 bt hooks install --harness claude
 brew services start backtrail
