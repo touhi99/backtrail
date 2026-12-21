@@ -1,24 +1,24 @@
 class Backtrail < Formula
   desc "Decisions, steps and questions from coding-agent sessions, each with its source"
   homepage "https://github.com/touhi99/backtrail"
-  version "0.3.0"
+  version "0.3.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/touhi99/backtrail/releases/download/v0.3.0/backtrail-aarch64-apple-darwin.tar.gz"
-      sha256 "044658ec2f5f524b95fcab5d9564d53459c6be979d323cb4db381a5ab243ad78"
+      url "https://github.com/touhi99/backtrail/releases/download/v0.3.1/backtrail-aarch64-apple-darwin.tar.gz"
+      sha256 "3df6ba549da9d0bc289d74232f8fd1f5544937d0e9c2bbfff2a898fd5490011c"
     end
     on_intel do
-      url "https://github.com/touhi99/backtrail/releases/download/v0.3.0/backtrail-x86_64-apple-darwin.tar.gz"
-      sha256 "4537a229cd81f33efb474f2be92abaaa3c06d4603ea2ce7aa9ef892c0b81e30b"
+      url "https://github.com/touhi99/backtrail/releases/download/v0.3.1/backtrail-x86_64-apple-darwin.tar.gz"
+      sha256 "c77d6412c20f74a605ebffea1c5f0c307ef9d335cae9bb74efd3f5774b5156c8"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/touhi99/backtrail/releases/download/v0.3.0/backtrail-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "c0434905757fe02063e8ce5de8d1d62269a48a7d0b2d385c3ceeb57ec6b1e0a3"
+      url "https://github.com/touhi99/backtrail/releases/download/v0.3.1/backtrail-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "cc7b007ccbe3f4e320ca5cdc91c1052470feff69d4e0d6df796412a198e62b76"
     end
   end
 
