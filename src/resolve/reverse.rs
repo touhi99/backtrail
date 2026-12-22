@@ -8,6 +8,27 @@ use super::candidates::candidates;
 use super::clip;
 use super::lifecycle::link;
 use super::when;
+use crate::items::{HELD, settle_held};
+
+const RECHECK: usize = 8;
+
+fn settle_and_recheck(c: &Connection, id: &str) {
+    if !settle_held(c, id) {
+        return;
+    }
+    let said = when(c, id);
+    let newer = candidates(c, id, 60)
+        .into_iter()
+        .filter(|k| k.kind == "decision" && k.state == "settled" && when(c, &k.id) > said)
+        .take(RECHECK);
+    for k in newer {
+        c.execute(
+            "DELETE FROM log WHERE target=?1 AND action='reverse-checked'",
+            [&k.id],
+        )
+        .expect("write to database");
+    }
+}
 
 pub fn reverse_candidates(c: &Connection, id: &str, limit: usize) -> Vec<Value> {
     let said = when(c, id);
@@ -59,12 +80,14 @@ pub fn reverse_candidates(c: &Connection, id: &str, limit: usize) -> Vec<Value> 
 pub fn reverse_packet(c: &Connection, id: &str) {
     let me = rows(
         c,
-        "SELECT ifnull(thread,'') AS thread, title, ifnull(body,'') AS body, ifnull(quote,'') AS quote
-         FROM claims WHERE id=?1 AND type='decision' AND state='settled'",
+        &format!(
+            "SELECT ifnull(thread,'') AS thread, title, ifnull(body,'') AS body, ifnull(quote,'') AS quote
+             FROM claims WHERE id=?1 AND type='decision' AND (state='settled' OR ({HELD}))"
+        ),
         &[&id],
     );
     let Some(me) = me.first() else {
-        eprintln!("not a settled decision");
+        eprintln!("not a settled or held decision");
         std::process::exit(1)
     };
     println!("BACKTRAIL-REVERSE\nITEM {id}\nTODAY {}", &now()[..10]);
@@ -105,18 +128,35 @@ pub fn reverse_packet(c: &Connection, id: &str) {
 
 pub fn reverse_queue(c: &Connection, limit: usize) {
     let mut listed = 0;
-    for id in strings(
+    let held = strings(
+        c,
+        &format!(
+            "SELECT id FROM claims WHERE type='decision' AND {HELD}
+               AND EXISTS (SELECT 1 FROM log l WHERE l.target=claims.id AND l.action='resolve-checked')
+             ORDER BY COALESCE(NULLIF(asserted_at,''), created), id"
+        ),
+        &[],
+    );
+    let settled = strings(
         c,
         "SELECT id FROM claims WHERE type='decision' AND state='settled'
            AND NOT EXISTS (SELECT 1 FROM log l WHERE l.target=claims.id AND l.action='reverse-checked')
          ORDER BY COALESCE(NULLIF(asserted_at,''), created) DESC, id",
         &[],
-    ) {
+    );
+    for id in held.into_iter().chain(settled) {
         if listed >= limit {
             break;
         }
         if reverse_candidates(c, &id, 1).is_empty() {
-            logw(c, "resolver", "reverse-checked", &id, "nothing older to compare");
+            settle_and_recheck(c, &id);
+            logw(
+                c,
+                "resolver",
+                "reverse-checked",
+                &id,
+                "nothing older to compare",
+            );
         } else {
             println!("{id}");
             listed += 1;
@@ -127,6 +167,7 @@ pub fn reverse_queue(c: &Connection, limit: usize) {
 pub(super) fn apply_reverse(c: &Connection, v: &Value) -> anyhow::Result<String> {
     let id = v["id"].as_str().context("no id")?;
     let reason = clip(v["reason"].as_str().unwrap_or("").trim(), 320);
+    settle_and_recheck(c, id);
     let settled = count(
         c,
         "SELECT COUNT(*) FROM claims WHERE id=?1 AND type='decision' AND state IN ('settled','superseded')",

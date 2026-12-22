@@ -237,12 +237,14 @@ fn brief(c: &Connection, project: &str) -> String {
 
 fn line(row: &Value) -> String {
     format!(
-        "{} [{}] {} {}: {}",
+        "{} [{}] {} {} {}: {}{}",
         s(row, "id"),
         s(row, "thread"),
         s(row, "type"),
         s(row, "state"),
-        s(row, "title")
+        s(row, "day"),
+        s(row, "title"),
+        search::newer_note(row)
     )
 }
 
@@ -281,7 +283,9 @@ fn without_home(text: &str) -> String {
 fn recent(c: &Connection, project: &str, kind: &str, state: &str, limit: i64) -> String {
     let rows = db::rows(
         c,
-        "SELECT id, type, thread, title, state FROM item
+        "SELECT id, type, thread, title, state,
+                (SELECT substr(COALESCE(NULLIF(c.asserted_at,''), c.created, ''),1,10) FROM claims c WHERE c.id=item.id) AS day
+         FROM item
          WHERE superseded_by IS NULL AND type != 'turn'
            AND (?1 = '' OR thread = ?1 OR thread IN (SELECT name FROM threads WHERE parent = ?1))
            AND (?2 = '' OR type = ?2)

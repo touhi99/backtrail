@@ -33,7 +33,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | graph claim | A `state` (how something is), `rationale` (why a decision was made) or `relation` (between two threads) claim |
 | entity | A project, tool, model or topic that claims are about |
 | proposed, settled | A model files claims as proposed; the user settles a decision by stating it, accepting it in an app or writing it in a note |
-| keep rule | Settles a proposed decision, state or rationale claim automatically when the user typed it in a session, unless it cites the same quote as an earlier claim of the same type in the same thread, or its title shares three or more words with one; then it is held for review |
+| keep rule | Settles a proposed decision, state or rationale claim automatically when the user typed it in a session, unless it cites the same quote as an earlier claim of the same type in the same thread, or its title shares three or more words with one; then it is held: the resolver looks for a repeat, and the reverse check settles a held decision and marks the older ones it replaces |
 | extraction | A model reading a session and proposing claims |
 | resolve | A model linking a new claim to earlier ones: a repeat, an answer to an open question, or a decision it reverses |
 | sweep | The background job that runs extraction, resolve, the GitHub check and step closing |
