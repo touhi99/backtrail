@@ -16,14 +16,8 @@ const GROUP: &str = "backtrail";
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Role {
     Brief,
-    Recall,
+    RetiredRecall,
     End,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum PerPrompt {
-    On,
-    Off,
 }
 
 struct Hook {
@@ -99,7 +93,7 @@ impl Harness {
                     json!({"timeout": 10, "statusMessage": "Backtrail brief"}),
                 ),
                 hook(
-                    Role::Recall,
+                    Role::RetiredRecall,
                     "UserPromptSubmit",
                     format!("{bt} recall"),
                     json!({"timeout": 5}),
@@ -119,7 +113,7 @@ impl Harness {
                     json!({"timeout": 10}),
                 ),
                 hook(
-                    Role::Recall,
+                    Role::RetiredRecall,
                     "UserPromptSubmit",
                     format!("{bt} recall --hook {tag}"),
                     json!({"timeout": 5}),
@@ -133,7 +127,7 @@ impl Harness {
                     json!({}),
                 ),
                 hook(
-                    Role::Recall,
+                    Role::RetiredRecall,
                     "PreInvocation",
                     format!("{bt} recall --hook {tag}"),
                     json!({}),
@@ -160,13 +154,6 @@ pub fn emit(harness: Option<Harness>, event: &str, text: &str) {
         }
     };
     println!("{out}");
-}
-
-pub fn prompt_event(harness: Option<Harness>) -> &'static str {
-    match harness {
-        Some(Harness::Antigravity) => "PreInvocation",
-        _ => "UserPromptSubmit",
-    }
 }
 
 fn ours(cmd: &str, want: &str) -> bool {
@@ -327,7 +314,7 @@ fn paths() -> anyhow::Result<(PathBuf, PathBuf, PathBuf)> {
     Ok((exe, skill.join("session-end.sh"), skill))
 }
 
-fn one(h: Harness, action: &str, per_prompt: PerPrompt) -> anyhow::Result<()> {
+fn one(h: Harness, action: &str) -> anyhow::Result<()> {
     let (exe, end, skill) = paths()?;
     let path = h.settings();
     let raw = std::fs::read_to_string(&path).ok();
@@ -341,8 +328,9 @@ fn one(h: Harness, action: &str, per_prompt: PerPrompt) -> anyhow::Result<()> {
     if action == "status" {
         for hook in &hooks {
             let state = match (has(&v, h, hook), hook.role) {
+                (true, Role::RetiredRecall) => "no longer used; `bt hooks install` removes it",
+                (false, Role::RetiredRecall) => continue,
                 (true, _) => "installed",
-                (false, Role::Recall) => "off (agents run `bt search` when they need a decision)",
                 (false, Role::Brief | Role::End) => "not installed",
             };
             println!("  {}: {state}", hook.event);
@@ -356,18 +344,10 @@ fn one(h: Harness, action: &str, per_prompt: PerPrompt) -> anyhow::Result<()> {
     }
     let mut changed = false;
     for hook in &hooks {
-        if action == "install" && hook.role == Role::Recall && per_prompt == PerPrompt::Off {
+        if hook.role == Role::RetiredRecall {
             if drop_hook(&mut v, h, hook) {
                 changed = true;
-                println!(
-                    "  {}: removed; pass --recall to keep decisions on each prompt",
-                    hook.event
-                );
-            } else {
-                println!(
-                    "  {}: off; pass --recall to add decisions to each prompt",
-                    hook.event
-                );
+                println!("  {}: removed; no longer used", hook.event);
             }
             continue;
         }
@@ -418,7 +398,7 @@ pub fn run(args: &[String]) {
         .map_or("status", String::as_str);
     if !["status", "install", "remove"].contains(&action) {
         eprintln!(
-            "usage: backtrail hooks [status|install|remove] [--harness claude|codex|antigravity]... [--recall]"
+            "usage: backtrail hooks [status|install|remove] [--harness claude|codex|antigravity]..."
         );
         std::process::exit(1);
     }
@@ -442,13 +422,8 @@ pub fn run(args: &[String]) {
             vec![Harness::Claude]
         };
     }
-    let per_prompt = if args.iter().any(|a| a == "--recall") {
-        PerPrompt::On
-    } else {
-        PerPrompt::Off
-    };
     for h in chosen {
-        if let Err(e) = one(h, action, per_prompt) {
+        if let Err(e) = one(h, action) {
             eprintln!("{}: {e}", h.name());
             std::process::exit(1);
         }

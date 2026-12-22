@@ -82,7 +82,7 @@ fn brief_short(c: &Connection) -> String {
     }
     say!(
         out,
-        "Before changing something a project already decided, run `bt search <words>` for the decision and the line it came from."
+        "Before changing something a project already decided, and when asked what was decided or why, run `bt search <words>` for the decision and the line it came from."
     );
     let mut elsewhere: BTreeMap<String, usize> = BTreeMap::new();
     for q in waiting

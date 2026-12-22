@@ -125,9 +125,8 @@ Titles were written by a model from the cited chunk, so the queries are not type
 adds the other agents' hooks ([`harnesses.md`](harnesses.md#support-by-tool)); `bt hooks remove` takes them out. By
 hand, for Claude Code:
 
-- `SessionStart`: `bt brief` prints one line per thread in motion. Claude runs `bt brief --thread <name>` for the project at hand.
-- `UserPromptSubmit`, only with `bt hooks install --recall`: `bt recall` adds up to two settled decisions that match
-  the prompt. Without it, the brief tells the agent to run `bt search` before changing a decision.
+- `SessionStart`: `bt brief` prints one line per thread in motion. Claude runs `bt brief --thread <name>` for the project at hand, and
+  `bt search` before changing a decision and when asked what was decided or why.
 - `SessionEnd`: `<path>/skill/session-end.sh` runs `ingest`, marks the session ended and starts `skill/sweep.sh` in
   the background. The sweep reads every queued session with `skill/extract.sh`, judges every unjudged proposed item
   with `skill/resolve.sh`, links settled decisions to older ones and to their reasons with `resolve.sh --reverses`, and

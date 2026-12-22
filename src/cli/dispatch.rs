@@ -1,6 +1,6 @@
 use crate::{
     check, clock, config, corrections, coverage, db, docstale, embed, finish, hooks, howto, ingest,
-    items, kg, recall, recap, resolve, search, server, views,
+    items, kg, recap, resolve, search, server, views,
 };
 
 use super::{Args, fail, setup};
@@ -13,7 +13,7 @@ set-thread NAME [--state S] [--summary X] | done <step> [--by B] [--proof P] | b
 flag <id> --as live|in_effect|superseded|done --reason R | reply <q> --text TEXT | retire <id> [--by ID] --reason R | \
 assign <ref> <thread> | suggest-threads | extract-input <ref> | finish <step> --source REF --quote Q [--verified] [--dry] | finish-input <step> | finish-evidence <step> --source REF --quote Q | finish-queue | extract-queue [--limit N] [--session ID] [--entity NAME] | \
 extract-log <ref> [--failed 1] [--detail D] | kg [state|export|restore|lint|suggest|merge|entity|page|trace|why|neighbors|path|passage|find] | \
-brief [--thread T | --all] [--hook H] | recall [--text PROMPT [--thread T]] [--hook H] | backup | serve [--port N] | mcp | hooks [status|install|remove] [--harness H] | agent [claude|codex|antigravity|command]";
+brief [--thread T | --all] [--hook H] | backup | serve [--port N] | mcp | hooks [status|install|remove] [--harness H] | agent [claude|codex|antigravity|command]";
 
 const HELP: &str =
     "Backtrail: decisions, steps and questions from coding-agent sessions, each with its source.
@@ -96,8 +96,10 @@ pub(super) fn run() {
     if cmd == "agent" {
         return setup::agent(a.0.get(1).map(String::as_str));
     }
-    let quiet = cmd == "brief" || cmd == "recall" && !a.has("--text");
-    if quiet && std::env::var("BACKTRAIL_COMPILE").is_ok() {
+    if cmd == "recall" {
+        return;
+    }
+    if cmd == "brief" && std::env::var("BACKTRAIL_COMPILE").is_ok() {
         return;
     }
     let c = db::open();
@@ -303,12 +305,6 @@ pub(super) fn run() {
             );
             println!("ok");
         }
-        "recall" if a.has("--text") => {
-            for h in recall::matches(&c, &a.text("--text"), a.opt("--thread").as_deref()) {
-                println!("{:5.1}  {}  {}  ({})", h.score, h.day, h.title, h.id);
-            }
-        }
-        "recall" => recall::hook(&c, hook_harness(&a)),
         "brief" => {
             if !db::is_demo() {
                 ingest::scan(&c);
