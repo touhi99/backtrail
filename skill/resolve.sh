@@ -53,8 +53,8 @@ if os.environ.get("REV"):
             cost += f" verify={usd:.4f}"
             if verdict.get("holds_no_longer") is True:
                 kept.append(old)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"{id_}: second check failed ({type(e).__name__}), left for the next run"); sys.exit(0)
     v["_proposed"] = proposed
     v["replaces"] = kept
     if os.environ.get("DRY"):

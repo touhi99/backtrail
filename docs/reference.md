@@ -74,7 +74,8 @@ are merged by reciprocal rank fusion. Each chunk's score is then adjusted by its
 lowers it) and by whether a kept, suggested or rejected item cites the chunk or its source. The result lists these
 reasons. Filed items are searched in a separate index over title and body and listed
 kept states first (settled, done, open, answered, looks done, doing), then proposed and superseded ones, each group by
-text relevance. `kg find` orders claims the same way: active, then proposed, then superseded.
+text relevance. Each item shows the day it was said; a settled decision that a newer held one may change shows that one
+below it as `may be changed by`, and a superseded item shows its replacement as `replaced by`. `kg find` orders claims the same way: active, then proposed, then superseded.
 
 `bt embed` stores one vector per distinct chunk text, keyed by a hash of the text, so a session that grows
 embeds only its new chunks. Vectors come from the configured embedding server and stay in the same SQLite file.

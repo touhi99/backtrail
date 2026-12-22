@@ -202,7 +202,7 @@ pub(super) fn run() {
             items::reply(&c, &a.at(1, "id"), &a.text("--text")),
             "no such open question from the owner",
         ),
-        "retire" => report(
+        "retire" => report_or_fail(
             items::retire(
                 &c,
                 &a.at(1, "id"),

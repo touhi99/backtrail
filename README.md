@@ -31,8 +31,8 @@ Looking up a settled decision with `bt search`:
 ```text
 $ bt search "token storage"
 mode: hybrid
-ITEM [api-server] decision settled: Store refresh tokens in HttpOnly cookies, not localStorage
-ITEM [api-server] decision superseded: Keep JWT in localStorage for faster prototype
+ITEM [api-server] decision settled 2026-11-12: Store refresh tokens in HttpOnly cookies, not localStorage
+ITEM [api-server] decision superseded 2026-10-28: Keep JWT in localStorage for faster prototype
 session:a91f0c | turn 14 | api-server | cited by settled decision
     Let's move refresh tokens to HttpOnly cookies so XSS can't read them...
 ```

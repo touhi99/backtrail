@@ -16,7 +16,7 @@ pub fn keep(c: &Connection, id: &str) -> bool {
     let fact = rows(
         c,
         "SELECT c.type, ifnull(c.thread,'') AS thread, c.title, c.speaker, c.stated, ifnull(c.asserted_at,'') AS said,
-                c.stale, ifnull(c.quote,'') AS quote, k.role, k.text
+                ifnull(c.quote,'') AS quote, k.role, k.text
          FROM claims c LEFT JOIN chunks k ON k.id=c.chunk_id
          WHERE c.id=?1 AND c.state='proposed'",
         &[&id],
@@ -59,14 +59,34 @@ pub fn keep(c: &Connection, id: &str) -> bool {
         .ok();
         return false;
     }
-    let stale = Some(get("stale")).filter(|s| s.starts_with("superseded"));
+    settle(c, id)
+}
+
+pub const HELD: &str =
+    "state='proposed' AND review LIKE 'held|%' AND ifnull(stale,'') NOT LIKE 'superseded%'";
+
+pub fn settle_held(c: &Connection, id: &str) -> bool {
+    crate::db::count(
+        c,
+        &format!("SELECT COUNT(*) FROM claims WHERE id=?1 AND type='decision' AND {HELD}"),
+        &[&id],
+    ) > 0
+        && settle(c, id)
+}
+
+fn settle(c: &Connection, id: &str) -> bool {
     let kept = update(
         c,
-        "UPDATE claims SET state='settled', review='auto', stale=?2, updated=?3 WHERE id=?1 AND state='proposed'",
-        &[&id, &stale, &now()],
+        "UPDATE claims SET state='settled', review='auto', updated=?2,
+                stale=CASE WHEN stale LIKE 'superseded%' OR stale LIKE 'done|%' THEN stale END
+         WHERE id=?1 AND state='proposed'",
+        &[&id, &now()],
     );
     if kept {
-        logw(c, "auto", "keep", id, get("title"));
+        let title: String = c
+            .query_row("SELECT title FROM claims WHERE id=?1", [id], |r| r.get(0))
+            .unwrap_or_default();
+        logw(c, "auto", "keep", id, &title);
     }
     kept
 }

@@ -2,7 +2,7 @@ mod curate;
 mod review;
 mod state;
 
-pub use curate::{keep, keep_all, skip_session};
+pub use curate::{HELD, keep, keep_all, settle_held, skip_session};
 pub use review::{RelationVerdict, Verdict, flag, review, review_relation};
 pub use state::{
     answer, built, done, move_to, not_yet, rehome, reply, retire, still_wanted, supersede, tick,

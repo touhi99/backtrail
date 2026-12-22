@@ -302,7 +302,15 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
         let args: [&dyn ToSql; 7] = [&fts, &f.thread, &f.kind, &f.from, &f.to, &f.state, &lim];
         rows(
         c,
-        "SELECT n.id, n.type, n.title, n.thread, n.state, IFNULL(n.stale,'') AS stale, n.review
+        "SELECT n.id, n.type, n.title, n.thread, n.state, IFNULL(n.stale,'') AS stale, n.review,
+                substr(COALESCE(NULLIF(n.asserted_at,''), s.first_ts, n.created, ''),1,10) AS day,
+                CASE n.state
+                  WHEN 'settled' THEN (SELECT 'may be changed by '||substr(COALESCE(NULLIF(h.asserted_at,''), h.created, ''),1,10)||': '||h.title
+                    FROM claims h WHERE h.type='decision' AND h.state='proposed' AND h.review LIKE 'held|%change '||n.id||':%'
+                    ORDER BY COALESCE(NULLIF(h.asserted_at,''), h.created) DESC LIMIT 1)
+                  WHEN 'superseded' THEN (SELECT 'replaced by '||substr(COALESCE(NULLIF(h.asserted_at,''), h.created, ''),1,10)||': '||h.title
+                    FROM claims h WHERE h.id=n.superseded_by)
+                END AS newer
          FROM temp.item_fts f JOIN claims n ON n.rowid=f.rowid LEFT JOIN sources s ON s.id=n.source_id
          WHERE item_fts MATCH ?1 AND (?2='' OR n.thread=?2) AND (?3='' OR s.kind=?3)
            AND (?4='' OR substr(IFNULL(s.last_ts,n.created),1,10)>=?4)
@@ -322,6 +330,13 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
     every_word
 }
 
+pub fn newer_note(item: &Value) -> String {
+    match s(item, "newer") {
+        "" => String::new(),
+        newer => format!("\n    {newer}"),
+    }
+}
+
 pub fn print(c: &Connection, q: &str, f: &Filters, mode: Mode) {
     let r = search(c, q, f, mode);
     let note = Some(s(&r, "note"))
@@ -331,7 +346,7 @@ pub fn print(c: &Connection, q: &str, f: &Filters, mode: Mode) {
     println!("mode: {}{note}", s(&r, "mode"));
     for i in r["items"].as_array().expect("search result has items") {
         println!(
-            "ITEM [{}] {} {}: {}",
+            "ITEM [{}] {} {} {}: {}{}",
             s(i, "thread"),
             s(i, "type"),
             if s(i, "stale").starts_with("done|") {
@@ -339,7 +354,9 @@ pub fn print(c: &Connection, q: &str, f: &Filters, mode: Mode) {
             } else {
                 s(i, "state")
             },
-            s(i, "title")
+            s(i, "day"),
+            s(i, "title"),
+            newer_note(i)
         );
     }
     for x in r["results"]

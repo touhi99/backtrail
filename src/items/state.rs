@@ -201,25 +201,42 @@ pub fn built(
     Ok(ok)
 }
 
-pub fn retire(c: &Connection, id: &str, replaced_by: Option<&str>, reason: &str) -> bool {
+pub fn retire(
+    c: &Connection,
+    id: &str,
+    replaced_by: Option<&str>,
+    reason: &str,
+) -> anyhow::Result<bool> {
+    let ts = now();
+    let Some(new) = replaced_by else {
+        let ok = update(
+            c,
+            "UPDATE claims SET state='rejected', answer=?2, updated=?3
+             WHERE id=?1 AND type IN ('decision','step','question','turn') AND state!='rejected'",
+            &[&id, &reason, &ts],
+        );
+        if ok {
+            logw(c, "owner", "retire", id, reason);
+        }
+        return Ok(ok);
+    };
+    if id == new || crate::db::count(c, "SELECT COUNT(*) FROM claims WHERE id=?1", &[&new]) == 0 {
+        anyhow::bail!("--by must name another existing item");
+    }
     let ok = update(
         c,
-        "UPDATE claims SET state='rejected', answer=?2, updated=?3
-         WHERE id=?1 AND type IN ('decision','step','question','turn') AND state!='rejected'",
-        &[&id, &reason, &now()],
+        "UPDATE claims SET state='superseded', answer=?2, superseded_by=?3, valid_to=?4, updated=?4
+         WHERE id=?1 AND type IN ('decision','step','question','turn') AND state!='superseded'",
+        &[&id, &reason, &new, &ts],
     );
     if ok {
-        if let Some(new) = replaced_by {
-            c.execute(
-                "UPDATE claims SET superseded_by=?2 WHERE id=?1",
-                params![id, new],
-            )
-            .expect("write to database");
-        }
-        let note = replaced_by
-            .map(|new| format!(" (replaced by {new})"))
-            .unwrap_or_default();
-        logw(c, "owner", "retire", id, &format!("{reason}{note}"));
+        logw(
+            c,
+            "owner",
+            "retire",
+            id,
+            &format!("{reason} (replaced by {new})"),
+        );
     }
-    ok
+    Ok(ok)
 }

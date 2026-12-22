@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A decision held because it may change an earlier one is judged by the reverse check, then settled. It used to wait for
+  a manual accept while the earlier decision stayed in force.
+- `bt search` and the MCP `search` and `recent` tools show the day each item was said, and a settled decision names a
+  newer held one that may change it, a superseded one its replacement.
+- `bt retire --by` marks the item `superseded` instead of `rejected`.
+- A reversal whose second check fails is left for the next run.
+
 ## 0.3.1
 
 - A search hit on a filed item opens it on the project page in the Mac app, including suggestions.
