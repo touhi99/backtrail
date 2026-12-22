@@ -23,7 +23,7 @@ Backtrail · 2026-12-20
 Projects in motion (detail for one: `bt brief --thread "<name>"`, everything: `bt brief --all`):
   - api-server: 1 open, 14 done · next: move session tokens off localStorage
   - mobile-app: 0 open, 9 done
-Before changing something a project already decided, run `bt search <words>` for the decision and the line it came from.
+Before changing something a project already decided, and when asked what was decided or why, run `bt search <words>` for the decision and the line it came from.
 ```
 
 Looking up a settled decision with `bt search`:
@@ -43,7 +43,7 @@ session:a91f0c | turn 14 | api-server | cited by settled decision
 2. **Extract:** After a session ends, the configured agent CLI (`claude`, `agy`, or `codex`) extracts decisions, facts, steps, and questions. Each claim must quote a verbatim line from the indexed source; claims without a matching quote are rejected.
 3. **Link and track state:** A second model pass links repeats, answers to open questions, reversals, and completed steps. Reversals require a confirmation call; finished steps are checked against PRs and pushes to `main` via `gh`.
 4. **Auto-keep and review:** Decisions and facts stated directly by the user are kept automatically unless they overlap an existing claim. A proposed next step has Keep and Skip buttons on its project page; other proposed items open from search. Untouched ones are parked after 14 days.
-5. **Recall:** New sessions start with `bt brief`. Agents and users query `bt search <words>`, which ranks settled items above proposed or superseded ones.
+5. **Lookup:** New sessions start with `bt brief`. Agents and users query `bt search <words>`, which ranks settled items above proposed or superseded ones.
 
 ![Components](docs/architecture.svg)
 
@@ -55,9 +55,9 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 
 | Harness | Session reader | Integration | Extraction CLI | Status |
 | --- | --- | --- | --- | --- |
-| Claude Code | Incremental + PR/push/tool signals + memory notes | `SessionStart`, `SessionEnd`, optional recall, plugin | `claude` | Tested |
-| Antigravity (`agy`) | `transcript_full.jsonl` / `transcript.jsonl` | `SessionStart`, optional recall | `agy` | Tested |
-| Codex CLI | `rollout-*.jsonl` | `SessionStart`, optional recall | `codex` | Untested on real sessions |
+| Claude Code | Incremental + PR/push/tool signals + memory notes | `SessionStart`, `SessionEnd`, plugin | `claude` | Tested |
+| Antigravity (`agy`) | `transcript_full.jsonl` / `transcript.jsonl` | `SessionStart` | `agy` | Tested |
+| Codex CLI | `rollout-*.jsonl` | `SessionStart` | `codex` | Untested on real sessions |
 | Other / MCP clients | Custom converters via `inbox/` | Read-only stdio MCP (`backtrail mcp`) | Custom `command` | Available |
 
 Per-agent setup: [`docs/harnesses.md`](docs/harnesses.md).

@@ -38,7 +38,6 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | resolve | A model linking a new claim to earlier ones: a repeat, an answer to an open question, or a decision it reverses |
 | sweep | The background job that runs extraction, resolve, the GitHub check and step closing |
 | brief | The text a session starts with: threads in motion and their next steps |
-| recall | The settled decisions added to a prompt |
 | mention edge | A graph link between two threads whose sources name each other |
 | user | The person whose sessions are read |
 
@@ -60,7 +59,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `ingest/` | Readers for notes, artifact snapshots and git (`notes.rs`, `git.rs`), thread assignment (`threads.rs`), relinking and the daily backup (`mod.rs`). |
 | `ingest/sessions/` | Incremental session store (`mod.rs`), parsing of turns, failed tool calls and PR links (`parse.rs`), PR storage and the one-time backfill (`prs.rs`). |
 | `ingest/harness/` | Readers for other agents' sessions (`antigravity.rs`, `codex.rs`) and inbox files (`inbox.rs`); each returns the same turn list, which `mod.rs` stores. |
-| `hooks.rs` | `bt hooks` for each agent (hooks file, events, skill link) and `emit`, which wraps brief and recall text in the JSON each agent reads. |
+| `hooks.rs` | `bt hooks` for each agent (hooks file, events, skill link) and `emit`, which wraps the brief text in the JSON each agent reads. |
 | `resolve/` | Resolution: candidate scoring (`candidates.rs`), forward lifecycle (`lifecycle.rs`), reverse analysis (`reverse.rs`) and batch prompts (`packet.rs`). |
 | `kg/` | Knowledge graph: claim write rule and relations (`claims.rs`), entities (`entities/`), history queries (`query/`), extraction queue and prompt (`extract.rs`), graph pages (`screen.rs`), lint, export and restore. |
 | `embed.rs` | Embedding client, vector table (8-bit values with one scale per vector) and a nearest-neighbour scan that reads vectors from SQLite row by row and keeps only the best `k`. |
@@ -113,13 +112,6 @@ Hooks, for each connected agent (events per agent: `harnesses.md`, "Support by t
 - SessionStart runs `bt brief`, which rescans and prints open questions and threads in motion; embedding is left
   to the timer and the session end. `bt brief --thread <name>` adds the project's latest settled decisions, settled
   ones only.
-- UserPromptSubmit runs `bt recall` (`recall.rs`) only when installed with `bt hooks install --recall`; by default
-  the agent runs `bt search` itself. Recall makes no rescan and no model call. It scores settled decisions in
-  force by the rare words they share with the prompt (inverse frequency over decision titles) plus a bonus when the
-  prompt names a project the decision is about. A decision outside the session's project needs that bonus. The
-  session's project is its thread when that thread is a project, else the thread holding 80% of the sessions from
-  the working directory. At most two decisions print, each once per session (ids in `recall/<session id>`).
-  Paraphrases with no shared words are missed.
 - SessionEnd runs `skill/session-end.sh`: `ingest`, marks the session ended, then `skill/sweep.sh` in the background.
   The server also starts `skill/sweep.sh` every 5 minutes while any session is queued or any proposed item is
   unchecked. The sweep holds `<data dir>/sweep.lock`, so only one runs at a time, and drains the queues: extraction
@@ -230,8 +222,7 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   thread on every rescan.
 - Sub-threads: a thread with `parent` in config sits under that thread, one level deep. Sessions and items stay on the
   sub-thread. The brief lists a parent with its family's open and done counts and its moving sub-threads indented
-  under it, `bt brief --thread <parent>` includes the sub-threads, and recall counts a decision on any member of the
-  family as inside the session's project. A parent with an empty `regex` takes no sessions of its own and is left out
+  under it, `bt brief --thread <parent>` includes the sub-threads. A parent with an empty `regex` takes no sessions of its own and is left out
   of the orphan report.
 - `items/`: the thread follows the first named project entity; mentions alone move an item only off a topic thread,
   so a passing mention leaves an item on its project. Each rescan runs `rehome`: an item on a discussion, idea or

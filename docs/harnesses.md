@@ -7,7 +7,7 @@ them. Each is connected in up to four ways; only the first two are needed for Ba
 | --- | --- | --- |
 | Session reader | yes | Indexes the tool's transcripts, so its sessions appear in search, projects and the brief |
 | Extraction model | yes | The CLI that reads sessions for decisions and checks them (`bt agent`); one per machine |
-| Hooks | no | Add the brief at session start; read a session as soon as it ends. `--recall` also adds settled decisions to each prompt |
+| Hooks | no | Add the brief at session start; read a session as soon as it ends. |
 | Skill | no | `skill/SKILL.md`, the Agent Skills format all three tools load, for filing items by hand |
 
 Without a session-end hook, the sweep, which runs every 5 minutes, reads a session once its file has not changed for
@@ -22,7 +22,6 @@ Backtrail context unless it runs `bt brief` itself.
 | Extraction model | `claude -p` | `agy -p` | `codex exec --ephemeral` |
 | Hooks file | `~/.claude/settings.json` | `~/.gemini/config/hooks.json` | `~/.codex/hooks.json` |
 | Session start | `SessionStart` | `SessionStart` | `SessionStart` |
-| Each prompt, with `--recall` | `UserPromptSubmit` | `PreInvocation` | `UserPromptSubmit` |
 | Session end | `SessionEnd` | sweep | sweep |
 | Skill link | `~/.claude/skills/backtrail` | `~/.gemini/config/skills/backtrail` | `~/.agents/skills/backtrail` |
 | Tested | yes | yes | no |
@@ -46,7 +45,7 @@ bt hooks remove --harness codex                  # Backtrail's entries only; the
 bt agent antigravity                             # the reading agent
 ```
 
-Hook commands are `bt brief --hook <tool>` and `bt recall --hook <tool>`: the same text as for Claude Code,
+The hook command is `bt brief --hook <tool>`: the same text as for Claude Code,
 wrapped in the JSON each tool reads (`hookSpecificOutput.additionalContext` for Codex, `injectSteps`
 for Antigravity).
 

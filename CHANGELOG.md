@@ -8,6 +8,9 @@
   newer held one that may change it, a superseded one its replacement.
 - `bt retire --by` marks the item `superseded` instead of `rejected`.
 - A reversal whose second check fails is left for the next run.
+- The brief tells agents to run `bt search` when asked what was decided or why, as well as before changing a decision.
+- `bt recall` and `bt hooks install --recall` are removed: too few of the decisions shown on a prompt were relevant.
+  `bt hooks install` and `bt hooks remove` delete a hook left by an older version, which does nothing until then.
 
 ## 0.3.1
 

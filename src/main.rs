@@ -16,7 +16,6 @@ mod kg;
 mod mcp;
 mod migrate;
 mod prs;
-mod recall;
 mod recap;
 mod resolve;
 mod search;
