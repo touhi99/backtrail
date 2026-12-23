@@ -1,5 +1,6 @@
 use crate::config::cfg;
 use crate::db::{rows, s};
+use crate::kg::said_by::not_checked;
 use rusqlite::{Connection, ToSql};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -302,7 +303,7 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
         let args: [&dyn ToSql; 7] = [&fts, &f.thread, &f.kind, &f.from, &f.to, &f.state, &lim];
         rows(
         c,
-        "SELECT n.id, n.type, n.title, n.thread, n.state, IFNULL(n.stale,'') AS stale, n.review,
+        "SELECT n.id, n.type, n.title, n.thread, n.state, IFNULL(n.stale,'') AS stale, n.review, IFNULL(n.speaker,'') AS speaker,
                 substr(COALESCE(NULLIF(n.asserted_at,''), s.first_ts, n.created, ''),1,10) AS day,
                 CASE n.state
                   WHEN 'settled' THEN (SELECT 'may be changed by '||substr(COALESCE(NULLIF(h.asserted_at,''), h.created, ''),1,10)||': '||h.title
@@ -317,7 +318,8 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
            AND (?5='' OR substr(IFNULL(s.last_ts,n.created),1,10)<=?5)
            AND (?6='' OR n.state=?6) AND (n.state!='rejected' OR ?6='rejected')
          ORDER BY (CASE WHEN n.state IN ('settled','done','open','answered','looks_done','doing')
-                         AND IFNULL(n.stale,'') NOT LIKE 'superseded%' THEN 0 ELSE 1 END),
+                         AND IFNULL(n.stale,'') NOT LIKE 'superseded%' THEN 0
+                        WHEN n.state='proposed' AND IFNULL(n.speaker,'')!='owner' THEN 2 ELSE 1 END),
                   bm25(item_fts, 3.0, 1.0) LIMIT ?7",
         &args,
         )
@@ -328,6 +330,14 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
         return matching(&any_word);
     }
     every_word
+}
+
+pub fn shown_state(item: &Value) -> &str {
+    if not_checked(s(item, "speaker"), s(item, "state")) {
+        "not checked"
+    } else {
+        s(item, "state")
+    }
 }
 
 pub fn newer_note(item: &Value) -> String {
@@ -352,7 +362,7 @@ pub fn print(c: &Connection, q: &str, f: &Filters, mode: Mode) {
             if s(i, "stale").starts_with("done|") {
                 "done"
             } else {
-                s(i, "state")
+                shown_state(i)
             },
             s(i, "day"),
             s(i, "title"),

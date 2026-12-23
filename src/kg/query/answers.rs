@@ -52,7 +52,7 @@ pub fn why(c: &Connection, q: &str) -> bool {
     };
     let args: Vec<&dyn rusqlite::ToSql> = ws.iter().map(|w| w as &dyn rusqlite::ToSql).collect();
     let sql = format!(
-        "SELECT c.id FROM claims c WHERE {} AND (c.type IN ('decision','state','rationale') OR c.type LIKE 'relation:%'){} AND ({score})>={need} ORDER BY (CASE c.status WHEN 'active' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END), ({score}) DESC, c.asserted_at DESC LIMIT 10",
+        "SELECT c.id FROM claims c WHERE {} AND (c.type IN ('decision','state','rationale') OR c.type LIKE 'relation:%'){} AND ({score})>={need} ORDER BY {TRUST}, ({score}) DESC, c.asserted_at DESC LIMIT 10",
         in_force(),
         excl()
     );
@@ -111,6 +111,7 @@ pub fn why(c: &Connection, q: &str) -> bool {
     true
 }
 
+const TRUST: &str = "(CASE WHEN c.status='active' THEN 0 WHEN c.status='proposed' AND c.speaker='owner' THEN 1 WHEN c.status='proposed' THEN 2 ELSE 3 END)";
 const NEAR: f32 = 0.74;
 const FLOOR: f32 = 0.68;
 const PASSAGE_FLOOR: f32 = 0.74;
@@ -125,7 +126,7 @@ fn fuse(c: &Connection, worded: &[String], meant: &[String]) -> Vec<String> {
     let rank = |id: &String| -> i64 {
         crate::db::count(
             c,
-            "SELECT CASE status WHEN 'active' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END FROM claims WHERE id=?1",
+            &format!("SELECT {TRUST} FROM claims c WHERE c.id=?1"),
             &[id],
         )
     };

@@ -212,7 +212,7 @@ pub fn retire(
         let ok = update(
             c,
             "UPDATE claims SET state='rejected', answer=?2, updated=?3
-             WHERE id=?1 AND type IN ('decision','step','question','turn') AND state!='rejected'",
+             WHERE id=?1 AND type IN ('decision','step','question','turn','state','rationale') AND state!='rejected'",
             &[&id, &reason, &ts],
         );
         if ok {
@@ -231,7 +231,7 @@ pub fn retire(
     let ok = update(
         c,
         "UPDATE claims SET state='superseded', answer=?2, superseded_by=?3, valid_to=?4, updated=?4
-         WHERE id=?1 AND type IN ('decision','step','question','turn')
+         WHERE id=?1 AND type IN ('decision','step','question','turn','state','rationale')
            AND NOT (state='superseded' AND ifnull(superseded_by,'')=?3)",
         &[&id, &reason, &new, &ts],
     );

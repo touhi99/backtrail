@@ -56,6 +56,7 @@ pub fn add(c: &Connection, claim: &NewClaim<'_>) -> anyhow::Result<String> {
             clip(claim.quote, 60)
         )
     })?;
+    let speaker = super::said_by::speaker(c, passage.chunk_id, claim.quote);
     let mut about = vec![];
     for name in claim.entities {
         about.push(
@@ -117,7 +118,7 @@ pub fn add(c: &Connection, claim: &NewClaim<'_>) -> anyhow::Result<String> {
         "INSERT INTO claims(id,type,thread,title,body,speaker,asserted_at,state,origin,source_id,chunk_id,quote,stated,created,updated)
          VALUES(?1,?2,?3,?4,?5,?6,?7,'proposed',?8,?9,?10,?11,?12,?13,?13)",
         params![
-            id, claim.kind, thread, claim.text, claim.body, passage.speaker, passage.ts, claim.origin, source,
+            id, claim.kind, thread, claim.text, claim.body, speaker, passage.ts, claim.origin, source,
             passage.chunk_id, claim.quote, claim.stated, now()
         ],
     )

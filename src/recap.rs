@@ -297,7 +297,7 @@ pub fn packet(c: &Connection, thread: &str) {
         &mut out,
         "FACTS STATED (date | who | text)",
         &format!(
-            "SELECT substr(asserted_at,1,10) AS d, speaker, title FROM claims
+            "SELECT substr(asserted_at,1,10) AS d, CASE WHEN speaker!='owner' AND state='proposed' THEN speaker||', not checked' ELSE speaker END AS speaker, title FROM claims
              WHERE thread IN ({f}) AND type IN ('state','rationale') AND state!='rejected'
              ORDER BY asserted_at DESC LIMIT 25"
         ),
