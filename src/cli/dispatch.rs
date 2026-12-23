@@ -325,7 +325,10 @@ pub(super) fn run() {
             "{}",
             ingest::backup(&c).unwrap_or("already backed up today".into())
         ),
-        "keep" => println!("kept {}", items::keep_all(&c)),
+        "keep" => {
+            let moved = crate::kg::said_by::correct_stored(&c).unwrap_or_else(|e| fail(&e));
+            println!("said by someone else {moved}, kept {}", items::keep_all(&c));
+        }
         "check" if a.has("--pairs") => check::pairs(&c),
         "check" => check::check(&c),
         "match" => check::match_commits(&c),

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A `state`, `rationale` or `relation` claim counts as said by the user only when the user said it. Assistant text pasted
+  back into a turn counts as the assistant's, and text from a session summary or tool notice as `unknown`. `bt keep`
+  corrects stored claims the same way; the ones kept automatically go back to `proposed`.
+- `kg find`, `bt search`, the MCP tools and the recap packet label a proposed claim the user did not say as
+  `not checked`, and list it after the user's own proposed claims.
+- Extraction files the corrected fact when the assistant takes back an earlier statement in the same session.
+- `bt retire` also takes `state` and `rationale` claims.
 - A decision held because it may change an earlier one is judged by the reverse check, then settled. It used to wait for
   a manual accept while the earlier decision stayed in force.
 - `bt search` and the MCP `search` and `recent` tools show the day each item was said, and a settled decision names a

@@ -232,7 +232,12 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   can file a decision, step or question under another project than the session's; an unknown name falls back to the
   session's project. When the keep rule keeps a claim, a Claude flag of "live"
   or "in effect" is dropped and a "superseded" flag stays.
-- `kg/claims.rs`: the speaker and date of a claim come from its chunk, not from the caller. A relation between the
+- `kg/said_by.rs`: decides who said the quote of a `state`, `rationale` or `relation` claim. A quote of six words or more
+  that an assistant turn held first belongs to the assistant, also when the user pasted it. A quote from a session
+  summary, command output or task notice, or from the part of a user turn before ` == `, is `unknown`. Decisions, steps
+  and questions keep the speaker of their turn, since pasting a proposal back is usually approval. A proposed claim the
+  user did not say shows as `not checked`.
+- `kg/claims.rs`: the date of a claim comes from its chunk, not from the caller. A relation between the
   same two entities, in the same direction and of the same kind, is one claim however it is worded. A claim's id is a
   hash of its entities, type and text; a pre-version-1 claim with the same content is the same claim, and a new id
   taken by different content is refused. Relation entities are checked before any entity is created, so a refused

@@ -8,6 +8,7 @@ pub use graph::{neighbors, path};
 pub use page::{page, trace};
 pub use state::{state, stats};
 
+use super::said_by::not_checked;
 use super::{clip, day};
 use rusqlite::Connection;
 use std::cell::RefCell;
@@ -126,7 +127,11 @@ fn line(r: &Row, qlen: usize) -> String {
         "{} {} [{}{}] {}",
         day(r.ts.as_deref()),
         who(&r.speaker),
-        r.status,
+        if not_checked(&r.speaker, &r.status) {
+            "not checked"
+        } else {
+            &r.status
+        },
         if r.stated == "inferred" {
             ", inferred"
         } else {

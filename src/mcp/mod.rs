@@ -241,7 +241,7 @@ fn line(row: &Value) -> String {
         s(row, "id"),
         s(row, "thread"),
         s(row, "type"),
-        s(row, "state"),
+        search::shown_state(row),
         s(row, "day"),
         s(row, "title"),
         search::newer_note(row)
@@ -264,7 +264,7 @@ fn find(c: &Connection, query: &str, limit: usize) -> String {
 fn item(c: &Connection, id: &str) -> String {
     let rows = db::rows(
         c,
-        "SELECT id, type, thread, title, body, state, answer, created, updated FROM item WHERE id = ?1",
+        "SELECT id, type, thread, title, body, state, speaker, answer, created, updated FROM claims WHERE id = ?1",
         params![id],
     );
     rows.first().map_or_else(
@@ -284,7 +284,8 @@ fn recent(c: &Connection, project: &str, kind: &str, state: &str, limit: i64) ->
     let rows = db::rows(
         c,
         "SELECT id, type, thread, title, state,
-                (SELECT substr(COALESCE(NULLIF(c.asserted_at,''), c.created, ''),1,10) FROM claims c WHERE c.id=item.id) AS day
+                (SELECT substr(COALESCE(NULLIF(c.asserted_at,''), c.created, ''),1,10) FROM claims c WHERE c.id=item.id) AS day,
+                (SELECT ifnull(c.speaker,'') FROM claims c WHERE c.id=item.id) AS speaker
          FROM item
          WHERE superseded_by IS NULL AND type != 'turn'
            AND (?1 = '' OR thread = ?1 OR thread IN (SELECT name FROM threads WHERE parent = ?1))

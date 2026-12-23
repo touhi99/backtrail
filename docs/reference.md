@@ -76,6 +76,7 @@ reasons. Filed items are searched in a separate index over title and body and li
 kept states first (settled, done, open, answered, looks done, doing), then proposed and superseded ones, each group by
 text relevance. Each item shows the day it was said; a settled decision that a newer held one may change shows that one
 below it as `may be changed by`, and a superseded item shows its replacement as `replaced by`. `kg find` orders claims the same way: active, then proposed, then superseded.
+In both, a proposed claim that the user did not say shows as `not checked` and comes after the user's own proposed ones.
 
 `bt embed` stores one vector per distinct chunk text, keyed by a hash of the text, so a session that grows
 embeds only its new chunks. Vectors come from the configured embedding server and stay in the same SQLite file.

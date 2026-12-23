@@ -30,7 +30,7 @@ Each sweep runs it for 15 items.
 Other commands for keeping the store accurate without raw SQL:
 - `backtrail flag <id> --as live|in_effect|superseded|done --reason "..."` labels a proposed item after checking it
   against later items, notes and the current code. Flag only with evidence; when unsure, flag `live`.
-- `backtrail retire <id> --by <new id> --reason "..."` marks an item replaced. Record a reversal as a Turn
+- `backtrail retire <id> --by <new id> --reason "..."` marks an item replaced. It also takes a `state` or `rationale` claim: when a stored fact turns out wrong, retire it with the reason (`backtrail kg find` shows the fact, the MCP `search` tool its id). Record a reversal as a Turn
   (`add turn`) with the old and new state in the body.
 - `backtrail assign <session ref> <thread>` pins a session to a thread.
 

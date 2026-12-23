@@ -25,5 +25,7 @@ Rules:
 - The title is a fair reading of the quote. If the turns do not say it, do not file it.
 - alternative: file only when the turns say an option was considered and rejected, not when someone merely could choose it. `of` must match a decision title exactly; if none, skip the alternative.
 - depends: file only when the turns say one step waits for or is blocked by another. Do not infer order from the list. `step` and `on` must match step titles exactly; if either is missing, skip the dependency.
+- A later turn wins: when the assistant takes back or corrects something it said earlier ("I was wrong", "correction", a new measurement), file only the corrected fact, quoted from the correcting turn, and never the earlier one.
+- Text the owner pasted from the assistant to question it ("<assistant line> == why?") is not the owner stating it. File the owner's own words or nothing.
 - Skip anything already listed under EXISTING ITEMS, routine edits, restarts, other work finished inside the session (file a finished item only for a step in OPEN STEPS), and anything about buying or ordering.
 - If nothing is worth keeping, output [].

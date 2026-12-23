@@ -1,6 +1,7 @@
 use super::{clip, content_words, update};
 use crate::clock::now;
 use crate::db::{logw, rows};
+use crate::kg::said_by::TURN_START;
 use rusqlite::{Connection, params};
 
 const KEEP_TYPES: &[&str] = &["decision", "rationale", "state"];
@@ -15,10 +16,12 @@ fn inserted_turn(text: &str) -> bool {
 pub fn keep(c: &Connection, id: &str) -> bool {
     let fact = rows(
         c,
-        "SELECT c.type, ifnull(c.thread,'') AS thread, c.title, c.speaker, c.stated, ifnull(c.asserted_at,'') AS said,
-                ifnull(c.quote,'') AS quote, k.role, k.text
-         FROM claims c LEFT JOIN chunks k ON k.id=c.chunk_id
-         WHERE c.id=?1 AND c.state='proposed'",
+        &format!(
+            "SELECT c.type, ifnull(c.thread,'') AS thread, c.title, c.speaker, c.stated, ifnull(c.asserted_at,'') AS said,
+                    ifnull(c.quote,'') AS quote, k.role, ifnull({TURN_START}, k.text) AS text
+             FROM claims c LEFT JOIN chunks k ON k.id=c.chunk_id
+             WHERE c.id=?1 AND c.state='proposed'"
+        ),
         &[&id],
     );
     let Some(f) = fact.first() else { return false };
