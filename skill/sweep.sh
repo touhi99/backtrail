@@ -66,9 +66,17 @@ mkdir -p "$HOME_DIR/logs"
     [ -z "$("$TM" resolve-queue --limit 1)" ] && break
     model_step "$DIR/resolve.sh" --limit 1000
   done
+  tried="|"
   for _ in 1 2 3; do
-    [ -z "$("$TM" resolve-queue --reverses --limit 1)" ] && break
-    model_step "$DIR/resolve.sh" --reverses --limit 1000
+    ids=()
+    while IFS= read -r i; do
+      [ -z "$i" ] && continue
+      case "$tried" in *"|$i|"*) continue ;; esac
+      ids+=("$i")
+      tried="${tried}${i}|"
+    done < <("$TM" resolve-queue --reverses --limit 1000)
+    [ ${#ids[@]} -eq 0 ] && break
+    model_step "$DIR/resolve.sh" --reverses "${ids[@]}"
   done
   "$TM" prs >/dev/null 2>&1
   model_step "$DIR/finish.sh" --limit 15

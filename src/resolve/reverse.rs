@@ -12,6 +12,20 @@ use crate::items::{HELD, settle_held};
 
 const RECHECK: usize = 8;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Listing {
+    Settle,
+    Dry,
+}
+
+fn restored(c: &Connection, old: &str, by: &str) -> bool {
+    count(
+        c,
+        "SELECT COUNT(*) FROM log WHERE target=?1 AND actor='owner' AND action='keep-over' AND detail=?2",
+        &[&old, &by],
+    ) > 0
+}
+
 fn settle_and_recheck(c: &Connection, id: &str) {
     if !settle_held(c, id) {
         return;
@@ -35,7 +49,7 @@ pub fn reverse_candidates(c: &Connection, id: &str, limit: usize) -> Vec<Value> 
     if said.is_empty() {
         return vec![];
     }
-    let older = |o: &str| o != id && when(c, o) <= said;
+    let older = |o: &str| o != id && when(c, o) <= said && !restored(c, o, id);
     let mut ids: Vec<String> = candidates(c, id, 60)
         .into_iter()
         .filter(|k| k.kind == "decision" && k.state == "settled" && older(&k.id))
@@ -126,7 +140,7 @@ pub fn reverse_packet(c: &Connection, id: &str) {
     }
 }
 
-pub fn reverse_queue(c: &Connection, limit: usize) {
+pub fn reverse_queue(c: &Connection, limit: usize, listing: Listing) {
     let mut listed = 0;
     let held = strings(
         c,
@@ -149,6 +163,9 @@ pub fn reverse_queue(c: &Connection, limit: usize) {
             break;
         }
         if reverse_candidates(c, &id, 1).is_empty() {
+            if listing == Listing::Dry {
+                continue;
+            }
             settle_and_recheck(c, &id);
             logw(
                 c,
@@ -167,6 +184,15 @@ pub fn reverse_queue(c: &Connection, limit: usize) {
 pub(super) fn apply_reverse(c: &Connection, v: &Value) -> anyhow::Result<String> {
     let id = v["id"].as_str().context("no id")?;
     let reason = clip(v["reason"].as_str().unwrap_or("").trim(), 320);
+    let replaces: Vec<&str> = v["replaces"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if reason.is_empty() && !replaces.is_empty() {
+        anyhow::bail!("a reversal needs a reason");
+    }
     settle_and_recheck(c, id);
     let settled = count(
         c,
@@ -178,16 +204,9 @@ pub(super) fn apply_reverse(c: &Connection, v: &Value) -> anyhow::Result<String>
     }
     let said = when(c, id);
     let mut done = vec![];
-    for old in v["replaces"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        if reason.is_empty() {
-            anyhow::bail!("a reversal needs a reason");
-        }
+    for old in replaces {
         let ok = old != id
+            && !restored(c, old, id)
             && count(
                 c,
                 "SELECT COUNT(*) FROM claims WHERE id=?1 AND type='decision' AND state='settled'",

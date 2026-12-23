@@ -7,7 +7,11 @@
 - `bt search` and the MCP `search` and `recent` tools show the day each item was said, and a settled decision names a
   newer held one that may change it, a superseded one its replacement.
 - `bt retire --by` marks the item `superseded` instead of `rejected`.
-- A reversal whose second check fails is left for the next run.
+- A reversal whose second check fails is left for the next sweep, and a usage limit in a second check stops the sweep.
+- A decision put back with `bt unresolve` is not replaced again by the same newer decision.
+- `skill/resolve.sh --dry --reverses` changes nothing; it used to settle held decisions while listing them.
+- A reversal without a reason is refused before the held decision is settled.
+- `bt retire --by` works on parked items and corrects a wrong replacement.
 - The brief tells agents to run `bt search` when asked what was decided or why, as well as before changing a decision.
 - `bt recall` and `bt hooks install --recall` are removed: too few of the decisions shown on a prompt were relevant.
   `bt hooks install` and `bt hooks remove` delete a hook left by an older version, which does nothing until then.

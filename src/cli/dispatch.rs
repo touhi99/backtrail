@@ -417,7 +417,15 @@ pub(super) fn run() {
             },
         ),
         "corrections-apply" => corrections::apply_cli(&c),
-        "resolve-queue" if a.has("--reverses") => resolve::reverse_queue(&c, a.num("--limit", 20)),
+        "resolve-queue" if a.has("--reverses") => resolve::reverse_queue(
+            &c,
+            a.num("--limit", 20),
+            if a.has("--dry") {
+                resolve::Listing::Dry
+            } else {
+                resolve::Listing::Settle
+            },
+        ),
         "resolve-queue" => resolve::queue(&c, a.num("--limit", 20)),
         "artifacts" => check::artifacts(&c, a.opt("--manifest").as_deref()),
         "pending" | "status" => {
