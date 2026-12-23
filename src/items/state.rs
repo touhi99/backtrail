@@ -223,13 +223,25 @@ pub fn retire(
     if id == new || crate::db::count(c, "SELECT COUNT(*) FROM claims WHERE id=?1", &[&new]) == 0 {
         anyhow::bail!("--by must name another existing item");
     }
+    let earlier = crate::db::strings(
+        c,
+        "SELECT superseded_by FROM claims WHERE id=?1 AND ifnull(superseded_by,'')!=''",
+        &[&id],
+    );
     let ok = update(
         c,
         "UPDATE claims SET state='superseded', answer=?2, superseded_by=?3, valid_to=?4, updated=?4
-         WHERE id=?1 AND type IN ('decision','step','question','turn') AND state!='superseded'",
+         WHERE id=?1 AND type IN ('decision','step','question','turn')
+           AND NOT (state='superseded' AND ifnull(superseded_by,'')=?3)",
         &[&id, &reason, &new, &ts],
     );
     if ok {
+        for old in &earlier {
+            c.execute(
+                "DELETE FROM claim_links WHERE a=?1 AND b=?2 AND kind IN ('changed','restates')",
+                [old.as_str(), id],
+            )?;
+        }
         logw(
             c,
             "owner",

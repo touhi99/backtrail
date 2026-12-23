@@ -15,7 +15,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ ${#IDS[@]} -eq 0 ]; then
-  while IFS= read -r i; do [ -n "$i" ] && IDS+=("$i"); done < <("$TM" resolve-queue ${REV:+--reverses} --limit "$LIMIT")
+  while IFS= read -r i; do [ -n "$i" ] && IDS+=("$i"); done < <("$TM" resolve-queue ${REV:+--reverses} ${DRY:+--dry} --limit "$LIMIT")
 fi
 if [ -n "$REV" ]; then PROMPT="$DIR/reverse-prompt.md"; else PROMPT="$DIR/resolve-prompt.md"; fi
 TMP="$(mktemp -d)" || exit 1
@@ -24,7 +24,7 @@ cd "$TMP" || exit 1
 for id in "${IDS[@]+"${IDS[@]}"}"; do
   packet="$("$TM" resolve-packet "$id" ${REV:+--reverses})" || { echo "$id: no packet"; continue; }
   raw="$(printf '%s' "$packet" | "$DIR/ask.py" --tier medium --model "$MODEL" --budget 0.25 --system "$PROMPT")" || { [ $? -eq 75 ] && exit 75; }
-  REV="$REV" DRY="$DRY" ID="$id" TM="$TM" RAW="$raw" PACKET="$packet" DIR="$DIR" VMODEL="${BACKTRAIL_VERIFY_MODEL:-opus}" python3 - <<'PY'
+  REV="$REV" DRY="$DRY" ID="$id" TM="$TM" RAW="$raw" PACKET="$packet" DIR="$DIR" VMODEL="${BACKTRAIL_VERIFY_MODEL:-opus}" python3 - <<'PY' || { [ $? -eq 75 ] && exit 75; }
 import json, os, re, subprocess, sys
 id_, tm, raw = os.environ["ID"], os.environ["TM"], os.environ["RAW"]
 try:
@@ -40,6 +40,8 @@ except Exception as e:
 def ask_verifier(ask, prompt_file):
     p = subprocess.run([os.environ["DIR"] + "/ask.py", "--tier", "large", "--model", os.environ["VMODEL"],
         "--system", os.environ["DIR"] + "/" + prompt_file], input=ask, capture_output=True, text=True, timeout=600)
+    if p.returncode == 75:
+        sys.exit(75)
     d2 = json.loads(p.stdout)
     verdict = json.loads(re.sub(r"^```(?:json)?|```$", "", d2["result"].strip(), flags=re.M).strip())
     return verdict, d2.get("total_cost_usd", 0)
@@ -64,11 +66,9 @@ if os.environ.get("REV"):
 if v.get("resolves_by"):
     ask = os.environ["PACKET"] + f"\n\nPROPOSED RESOLUTION\nCANDIDATE {v['resolves_by']}\nREASON {v.get('reason', '')}\n"
     try:
-        p = subprocess.run([os.environ["DIR"] + "/ask.py", "--tier", "large", "--model", os.environ["VMODEL"],
-            "--system", os.environ["DIR"] + "/resolve-verify-prompt.md"], input=ask, capture_output=True, text=True, timeout=600)
-        d2 = json.loads(p.stdout)
-        ok = json.loads(re.sub(r"^```(?:json)?|```$", "", d2["result"].strip(), flags=re.M).strip()).get("settled") is True
-        cost += f" verify={d2.get('total_cost_usd', 0):.4f}"
+        verdict, usd = ask_verifier(ask, "resolve-verify-prompt.md")
+        ok = verdict.get("settled") is True
+        cost += f" verify={usd:.4f}"
     except Exception:
         ok = False
     v["_verified"] = ok

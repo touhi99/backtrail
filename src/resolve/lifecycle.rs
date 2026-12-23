@@ -94,6 +94,11 @@ pub fn unresolve(c: &Connection, id: &str) -> bool {
         &[&id],
     ) > 0;
     if reversed {
+        let by = strings(
+            c,
+            "SELECT superseded_by FROM claims WHERE id=?1 AND ifnull(superseded_by,'')!=''",
+            &[&id],
+        );
         let ok = c
             .execute(
                 "UPDATE claims SET state='settled', answer=NULL, superseded_by=NULL, valid_to=NULL, updated=?2 WHERE id=?1",
@@ -110,6 +115,9 @@ pub fn unresolve(c: &Connection, id: &str) -> bool {
             )
             .ok();
             logw(c, "owner", "unresolve", id, "back to settled");
+            for new in &by {
+                logw(c, "owner", "keep-over", id, new);
+            }
         }
         return ok;
     }
