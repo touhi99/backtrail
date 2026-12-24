@@ -1,10 +1,11 @@
 use super::{decided, gist};
 use crate::config::cfg;
 use crate::db::{rows, s, strings};
+use regex::Regex;
 use rusqlite::{Connection, ToSql};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 
 const LISTED_OUT: [&str; 4] = ["proposed", "rejected", "parked", "superseded"];
 const LIVE_STEP: [&str; 3] = ["open", "doing", "looks_done"];
@@ -474,6 +475,20 @@ fn chapter_of(chs: &[Value], d: &str) -> Option<usize> {
     Some(chs.iter().rposition(|c| s(c, "from") <= d).unwrap_or(0))
 }
 
+fn release_version(title: &str) -> Option<&str> {
+    static OWN_RELEASE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?x)
+            ^(?:[\w-]+\s)?v?(\d+\.\d+\.\d+)(?::|$)
+            | (?i:\brelease)\s+v?(\d+\.\d+\.\d+)$
+            | [(;,]\s*v?(\d+\.\d+\.\d+)\)$",
+        )
+        .expect("regex literal is valid")
+    });
+    let found = OWN_RELEASE.captures(title.trim())?;
+    found.iter().skip(1).flatten().next().map(|m| m.as_str())
+}
+
 fn climb(
     items: &[Light],
     away: &HashSet<&str>,
@@ -510,17 +525,13 @@ fn climb(
     {
         add(&mut made, day(s(x, "first_ts")));
     }
-    let release = regex::Regex::new(r"\bv?(\d+\.\d+\.\d+)\b").expect("regex literal is valid");
     let releases: Vec<Value> = merged
         .iter()
         .filter_map(|p| {
-            let t = s(p, "title");
-            if t.to_ascii_lowercase().contains("bump ") && t.contains(" from ") {
-                return None;
-            }
-            release
-                .captures(t)
-                .map(|m| json!({"day": day(s(p, "merged_on")), "tag": format!("v{}", &m[1]), "title": t}))
+            let title = s(p, "title");
+            release_version(title).map(|version| {
+                json!({"day": day(s(p, "merged_on")), "tag": format!("v{version}"), "title": title})
+            })
         })
         .collect();
     let first = Some(s(recap, "first"))
