@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Compass, House, Undo2, ChevronRight, Plus, Search as SearchIcon, X } from 'lucide-react'
+import { Archive, BookOpen, House, ChevronRight, Plus, Search as SearchIcon, X } from 'lucide-react'
 import { STATE, hueOf, useApi } from '@/lib/api'
 import Capture from '@/components/Capture'
 import Search from '@/pages/Search'
@@ -20,8 +20,8 @@ export const useShell = () => useContext(ShellCtx)
 
 const NAV = [
   { to: '/', label: 'Home', icon: House, end: true },
-  { to: '/graph', label: 'Explore', icon: Compass, end: false },
-  { to: '/corrections', label: 'Corrections', icon: Undo2, end: false },
+  { to: '/read', label: 'Read', icon: BookOpen, end: false },
+  { to: '/memory', label: 'Memory', icon: Archive, end: false },
 ]
 type Sheet = { q: string; thread: string }
 

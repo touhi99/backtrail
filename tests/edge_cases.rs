@@ -568,7 +568,7 @@ fn schema_v4_indexes_and_coverage_states() {
     let ver: i64 = c
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .expect("user_version");
-    assert_eq!(ver, 5);
+    assert_eq!(ver, 6);
     for idx in [
         "idx_sources_path",
         "idx_log_target_action",

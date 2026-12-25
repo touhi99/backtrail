@@ -14,8 +14,9 @@ struct ThreadView: View {
     @State private var shelf = Shelf(rawValue: Snapshot.env["BACKTRAIL_TAB"] ?? "") ?? .steps
     @State private var chapter: Int?
     @State private var showRejected = false
+    @State private var pages = API.cached("/api/reading")?.arr ?? []
 
-    enum View_: String { case parts, history, filed }
+    enum View_: String { case parts, history, finished, filed }
     enum Shelf: String, CaseIterable { case steps = "Steps", suggestions = "Suggestions", decisions = "Decisions", artifacts = "Artifacts", sources = "Sources" }
 
     var body: some View {
@@ -25,6 +26,7 @@ struct ThreadView: View {
             }
         }
         .background(PageGlow())
+        .task { if let j = try? await API.get("/api/reading") { pages = j.arr } }
         .task(id: store.focusItem) { await open(store.focusItem) }
         .task(id: store.tick) {
             if let fresh = try? await API.fresh(threadPage(name)) {
@@ -32,6 +34,7 @@ struct ThreadView: View {
             } else if d == nil {
                 d = API.cached(threadPage(name))
             }
+            if let d, view == .parts, d["recap"]["recap"].isNull, d["changes"]["total"].int > 0 { view = .finished }
         }
     }
 
@@ -50,11 +53,13 @@ struct ThreadView: View {
         let th = d["thread"]
         let hue = store.hue(th["name"].str)
         let c = store.moving.contains { $0["name"].str == th["name"].str } ? hue : (STATE_COLOR[th["state"].str] ?? .mut)
+        let total = d["changes"]["total"].int
         let asks = [
             GuideAsk(id: "parts", label: "What is each part for?", active: view == .parts) { view = .parts },
             GuideAsk(id: "history", label: "How did it get here?", active: view == .history) { view = .history },
+            GuideAsk(id: "finished", label: total == 1 ? "Its one finished change" : "All \(total) finished changes", active: view == .finished) { view = .finished },
             GuideAsk(id: "filed", label: "Everything filed", active: view == .filed) { view = .filed },
-        ]
+        ].filter { $0.id != "finished" || total > 0 }
 
         return VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 14) {
@@ -70,17 +75,22 @@ struct ThreadView: View {
                     .font(.system(size: 13.5)).foregroundStyle(Color.mut)
                 }
                 Spacer()
-                ForEach(d["children"].arr, id: \.["name"].str) { k in
-                    Button { store.go(.thread(k["name"].str)) } label: {
-                        HStack(spacing: 6) {
-                            Circle().fill(store.hue(k["name"].str)).frame(width: 7, height: 7)
-                            Text(k["name"].str)
-                        }
-                    }
-                    .buttonStyle(BtnStyle(kind: .ghost))
-                }
                 Button { store.capture = .some(name) } label: { Label("Add", systemImage: "plus") }
                     .buttonStyle(BtnStyle(kind: .primary))
+            }
+            let children = d["children"].arr
+            if !children.isEmpty {
+                FlowLayout(spacing: 8) {
+                    ForEach(children, id: \.["name"].str) { k in
+                        Button { store.go(.thread(k["name"].str)) } label: {
+                            HStack(spacing: 6) {
+                                Circle().fill(store.hue(k["name"].str)).frame(width: 7, height: 7)
+                                Text(k["name"].str)
+                            }
+                        }
+                        .buttonStyle(BtnStyle(kind: .ghost))
+                    }
+                }
             }
 
             RecapCard(d: d, color: c) { k in
@@ -92,28 +102,24 @@ struct ThreadView: View {
                 }
             }
 
+            let mine = pages.filter { p in p["project"].str == name || children.contains { $0["name"].str == p["project"].str } }
+            if !mine.isEmpty { ReadingRow(pages: mine) }
+
             AsksRow(asks: asks).id("asks")
 
             switch view {
             case .parts:
                 PartsView(d: d, color: c)
             case .history:
-                ChapterList(d: d, color: c, focus: chapter)
+                ChapterList(d: d, color: c, focus: chapter) { view = .finished }
                 MadeView(d: d)
                 Button { store.go(.decisions(name)) } label: {
                     Label("Every decision, with what replaced what", systemImage: "arrow.right").labelStyle(TrailingIcon())
                         .font(.system(size: 13.5)).foregroundStyle(Color.soft)
                 }
                 .buttonStyle(.plain)
-                Button { store.go(.map(name)) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(c)
-                        Text("Map of how its notes, items and other projects connect")
-                        Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold))
-                    }
-                    .font(.system(size: 13.5)).foregroundStyle(Color.soft)
-                }
-                .buttonStyle(.plain)
+            case .finished:
+                FinishedView(thread: name)
             case .filed:
                 filed(d, c)
             }

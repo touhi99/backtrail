@@ -1,3 +1,4 @@
+mod changes;
 mod check;
 mod cli;
 mod clock;

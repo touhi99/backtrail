@@ -43,7 +43,7 @@ fn transaction<T>(c: &Connection, body: impl FnOnce() -> anyhow::Result<T>) -> a
     }
 }
 
-const CURRENT_VERSION: i64 = 5;
+const CURRENT_VERSION: i64 = 6;
 
 pub fn run(c: &Connection, dir: &Path) -> anyhow::Result<()> {
     sql(c, "PRAGMA busy_timeout=8000; PRAGMA synchronous=NORMAL;")?;
@@ -88,6 +88,7 @@ pub fn run(c: &Connection, dir: &Path) -> anyhow::Result<()> {
     if count(c, "PRAGMA user_version", &[]) < 5 {
         version_5(c, dir)?;
     }
+    sql(c, "PRAGMA user_version=6")?;
     Ok(())
 }
 

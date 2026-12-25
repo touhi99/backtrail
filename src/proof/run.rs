@@ -35,6 +35,13 @@ impl Repo {
             .map(|url| name_of(&url))
     }
 
+    pub fn folder() -> anyhow::Result<String> {
+        let at = root().context("not inside a repository")?;
+        Repo::at(&at.to_string_lossy())
+            .or_else(|| Some(at.file_name()?.to_string_lossy().to_lowercase()))
+            .context("the repository has no name")
+    }
+
     pub fn here() -> anyhow::Result<Self> {
         let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"])?;
         if branch == "HEAD" {

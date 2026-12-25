@@ -68,45 +68,6 @@ private func drawStars(_ ctx: GraphicsContext, _ sz: CGSize) {
     }
 }
 
-struct GraphView: View {
-    @EnvironmentObject var store: Store
-    @State private var mode = "lanes"
-
-    var body: some View {
-        Group {
-            if mode == "mentions" {
-                MentionsGraph(tabs: AnyView(GraphTabs(mode: $mode)))
-            } else if mode == "tracks" {
-                TracksView(tabs: AnyView(GraphTabs(mode: $mode)))
-            } else {
-                LanesView(tabs: AnyView(GraphTabs(mode: $mode)))
-            }
-        }
-        .onAppear { if let m = store.graphMode { mode = m; store.graphMode = nil } }
-    }
-}
-
-struct GraphTabs: View {
-    @Binding var mode: String
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach([("lanes", "Lanes"), ("tracks", "Tracks"), ("mentions", "Mentions")], id: \.0) { key, label in
-                Button { mode = key } label: {
-                    Text(label).font(.system(size: 12.5, weight: .medium)).padding(.horizontal, 11).frame(height: 26)
-                        .background(mode == key ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(mode == key ? Color.white.opacity(0.05) : .clear, lineWidth: 1))
-                        .foregroundStyle(mode == key ? Color.ink : Color.mut)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(2)
-        .background(Color.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
-    }
-}
-
 struct DecisionsView: View {
     @EnvironmentObject var store: Store
     let project: String

@@ -2,8 +2,16 @@
 
 ## Unreleased
 
-- A thread's map lists each linked thread once per kind, with the weights added up, and never links to itself. A repeated
-  link crashed the Mac app's map.
+- The apps have three places: Home, Read and Memory. Home shows what changed in each project, a 14-day strip of finished
+  changes, what waits on the user and the next step they typed. Read lists the pages named in `config.json` under
+  `reading`. Memory holds Search, Decisions over time, Day by day and Corrections.
+- A project and its parts are one entry on Home. Each part keeps its own page.
+- Project pages list every finished change back to the first commit, and each chapter shows the work merged in it. The
+  list stopped at the newest 20 for a project with all its parts, so early chapters looked empty.
+- `bt prove line` stores what a change means in one plain sentence, and `bt prove gate --pr N` asks for it.
+- The project map and the Mentions tab and the Keep and Park rows on Home are removed, with `/api/keep`, `/api/focus`, `/api/kg`, `/api/kg/graph`, `/api/kg/claims` and
+  `/api/kg/lineage`. `bt kg` keeps the same history questions.
+- Git history is read back to 4000 commits per repository instead of 400. Database version 6 adds `change_lines`.
 - `bt prove`: state what has to be true and the command that shows it. Backtrail runs the command and keeps the exit code,
   output, picture, time and commit. A step closes when all its checks pass and one ran on the live app, and opens again
   when a later run fails.

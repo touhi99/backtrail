@@ -52,7 +52,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `db.rs` | Opening the database, query helpers, source refs and the quote lookup that every write rule uses. |
 | `migrate.rs` | Schema (`sql/schema.sql`) and store versions in `PRAGMA user_version`; each migration backs up the database and runs in one transaction. |
 | `items/` | Work items: the write rule and creation (`mod.rs`), review (`review.rs`), keep/skip curation (`curate.rs`) and state changes (`state.rs`). |
-| `views/` | Read-only page data (`brief.rs`, `today.rs`, `thread.rs`, `browse.rs`, `graph.rs`, `focus.rs`), with shared queries in `mod.rs`. `decided()` lists a project's latest settled decisions still in force, with who confirmed each; the brief uses it, and `/api/thread/page` falls back to it when the recap names no rules. `/api/thread/page` returns a project page of fixed size: the recap, counts, the climb chart's per-day totals, chapter groups and the items those name. Long lists (steps, suggestions, decisions, sources, artifacts, made) come from `/api/thread/list` a page at a time, so opening a project costs the same at a year of history as at a week. |
+| `views/` | Read-only page data (`home.rs`, `reading.rs`, `thread.rs`, `browse.rs`, `brief.rs`, `today.rs`, `graph.rs`), with shared queries in `mod.rs`. `decided()` lists a project's latest settled decisions still in force, with who confirmed each; the brief uses it, and `/api/thread/page` falls back to it when the recap names no rules. `/api/thread/page` returns a project page of fixed size: the recap, counts, the climb chart's per-day totals, chapter groups and the items those name. Long lists (steps, suggestions, decisions, sources, artifacts, made, changes) come from `/api/thread/list` a page at a time, so opening a project costs the same at a year of history as at a week. |
 | `search.rs` | Hybrid chunk search (BM25 and vectors, merged by reciprocal rank fusion) and the item index. |
 | `check.rs` | `check`, `check --pairs`, `match`, `artifacts`, `show` and `log`. |
 | `proof/` | Checks and their runs: stating one and closing or opening its step (`mod.rs`), running it (`run.rs`), whether a commit is proven (`gate.rs`) and the text the user sees (`report.rs`). `check_stat` and `step_stat` in `sql/views.sql` turn them into one label that the CLI, the MCP server and both apps show. |
@@ -64,11 +64,12 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `ingest/harness/` | Readers for other agents' sessions (`antigravity.rs`, `codex.rs`) and inbox files (`inbox.rs`); each returns the same turn list, which `mod.rs` stores. |
 | `hooks.rs` | `bt hooks` for each agent (hooks file, events, skill link) and `emit`, which wraps the brief text in the JSON each agent reads. |
 | `resolve/` | Resolution: candidate scoring (`candidates.rs`), forward lifecycle (`lifecycle.rs`), reverse analysis (`reverse.rs`) and batch prompts (`packet.rs`). |
-| `kg/` | Knowledge graph: claim write rule and relations (`claims.rs`), entities (`entities/`), history queries (`query/`), extraction queue and prompt (`extract.rs`), graph pages (`screen.rs`), lint, export and restore. |
+| `kg/` | Knowledge graph: claim write rule and relations (`claims.rs`), entities (`entities/`), history queries (`query/`), extraction queue and prompt (`extract.rs`), lint, export and restore. |
 | `embed.rs` | Embedding client, vector table (8-bit values with one scale per vector) and a nearest-neighbour scan that reads vectors from SQLite row by row and keeps only the best `k`. |
+| `changes.rs` | Finished changes of a project and its parts, read from the stored commits: day, plain line, link. |
 | `config.rs`, `clock.rs` | `config.json`, read once per process; UTC timestamps. |
 | `src/sql/` | `schema.sql` (tables), `views.sql` (the `item`, `fact`, `thread_stat`, `source_stat` and `entity_stat` read views that pages filter) and `migrate_unify.sql`. Other statements are inline next to the code that runs them. |
-| `app/` | React and Vite web app, built to `app/dist/` and embedded into the binary. Home and project pages are in the main bundle; Explore, Decisions, the map and the source page load on first visit. Hashed files under `assets/` are served as cacheable for a year, `index.html` as `no-cache`. |
+| `app/` | React and Vite web app, built to `app/dist/` and embedded into the binary. Home and project pages are in the main bundle; Read, Memory, Decisions and the source page load on first visit. Hashed files under `assets/` are served as cacheable for a year, `index.html` as `no-cache`. |
 | `mac/` | SwiftUI Mac app, a client of the `/api` routes on `127.0.0.1:8799`. Keeps the last answer per route in memory, so a page shows it at once and refreshes. Built by `mac/build.sh`. Has the same pages and actions as the web app; `scripts/check` fails when an `/api` route is called by only one of the two apps. |
 
 ## Data
@@ -179,17 +180,35 @@ one project across agents. Subagent sessions and sessions run from a temporary f
 
 ## App
 
-Routes: Home, Explore (`/graph`: Lanes, Tracks and Mentions), Thread, Source. A project's decisions and map are
-subpages, `/thread/<name>/decisions` and `/thread/<name>/map`. Search is a sheet on every page (⌘K); with no query it
-lists every filed item with filters. Home reads `/api/home` and `/api/today`. Its first panel holds questions put to the
-user, steps that look done, and open steps older than 7 days with Keep (`POST /api/keep`, hidden for 30 days) or Park.
-Explore reads `/api/kg/lanes`, `/api/trail`, `/api/kg/graph`, `/api/kg/claims` and `/api/kg/lineage`. `/api/kg/lanes` returns the 90 newest decisions shown in Lanes, filtered by `only` and `replaced`, with what each replaced and what replaced it; restated decisions are grouped on the server. `/api/trail?since=` returns sessions and decisions from that day on, and Tracks asks for the last 30 days, so neither grows with the length of history.
+Three places. **Home** (`/`) says what changed and what waits on the user. **Read** (`/read`) holds the few pages that
+are kept up to date. **Memory** (`/memory`) is for looking things up: Search, Decisions over time
+(`?view=lanes`), Day by day (`?view=tracks`) and Corrections (`?view=corrections`). The sidebar lists every project on
+every page. A project's decisions are a subpage, `/thread/<name>/decisions`. Search is also a sheet on every page (⌘K);
+with no query it lists every filed item with filters.
 
-Home and each Explore tab open on a chosen starting point: a headline that answers one question, buttons for the next
-questions, and labels on the marks the headline names. Home starts on what moved most since the last visit, Lanes on the
-newest decision replaced by a later one, Tracks on the last day with a decision, Mentions on the most named entity.
-`/graph?thread=<name>` opens Lanes filtered to a project and `/graph?view=tracks&day=<date>` opens Tracks on a day. Corrections (`/api/corrections`,
-`/api/corrections/messages`) shows the daily correction rate against its usual range (25th to 75th percentile of days
+Home reads `/api/home`: one entry per project without a parent, so the parts of a project count towards it. Projects that
+wait on the user come first, then the ones with the newest finished change. An entry holds the changes of its last day,
+the finished changes per day, what waits on the user (questions put to them and checks only they can see), and the newest
+open step the user typed. A project with a session after its last finished change says so. The first five are rows with
+a 14-day strip, the rest are cards.
+
+A finished change is a commit on the checked-out branch, from the first one on. `changes.rs` skips dependency bumps,
+lockfile refreshes and merge commits. The text is the sentence stored in `change_lines` (`bt prove line`), else the commit
+title without its prefix and number. `--upkeep` keeps a change in the full list and off Home.
+
+A project page keeps the whole story: the climb chart with its chapters, what the project became, what each part is for,
+the chapters with what was built, decided and merged, every finished change since the first commit
+(`/api/thread/list?list=changes`), every decision, and everything filed. When a change is newer than the recap, the page
+shows the latest changes in place of the recap's "Where it stands". Release flags on the chart are the last release of
+each day, from the repository that holds more than half of the project's changes.
+
+Read lists the pages of the file named by `reading` in `config.json` (`/api/reading`, pictures from
+`/api/reading/cover`). Decisions over time reads `/api/kg/lanes`: the 90 newest decisions, filtered by `only` and
+`replaced`, with what each replaced and what replaced it; restated decisions are grouped on the server. Day by day reads
+`/api/trail?since=`, the sessions and decisions of the last 30 days. Neither grows with the length of history. Both open
+on a chosen starting point: a headline that answers one question, buttons for the next questions, and labels on the marks
+the headline names. Corrections (`/api/corrections`, `/api/corrections/messages`)
+shows the daily correction rate against its usual range (25th to 75th percentile of days
 with 10+ replies) and flags each day the agent setup changed: an edit to CLAUDE.md, AGENTS.md, a SKILL.md, Claude
 settings or hooks, or a switch of the main model. Changes within 3 days merge into one flag. A flag compares the 7 days
 before with the days after, up to the next flag, and says too early under 3 days or 20 replies. All writes from the app go through `POST /api/*` handlers in
@@ -317,17 +336,12 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   worker. The other routes run on the worker's own connection, so a slow page does not hold up another.
 - `views/brief.rs`: the short brief prints one line per project, so a session in a folder with many projects is not
   handed all their detail; questions the user asked print in full, because Claude answers them.
-- `views/graph.rs`: mention edges cost one full-text query per thread and are cached until the database changes. The
-  cache is per thread, because `PRAGMA data_version` and `total_changes` count per connection and each worker has
-  its own.
 - `cli/dispatch.rs`: a closed stdout (`| head`) exits quietly instead of panicking. The headless extraction session
   gets no brief.
 - `migrate.rs`: the keep rule reads tables only, because the views do not exist yet while a database is being opened.
 - Mac app: day strings are UTC midnights and the trail uses a UTC calendar, since a local calendar drifts at daylight
   saving changes. Search shows the keyword answer first and replaces it when the embedding answer arrives.
-- Web app: the map page keeps the last map and the measured node sizes while the next one loads, since React Flow
-  hides an unmeasured node and that showed as flicker. Claims are written in the third person; the app speaks to the
-  user.
+- Claims are written in the third person; both apps speak to the user.
 
 ## Decision graph
 

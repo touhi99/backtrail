@@ -9,7 +9,7 @@ const USAGE: &str = "backtrail ingest [--force] | build | check [--pairs] | matc
 search <q> [--thread --kind --state --from --to --text] | embed [--limit N] | log [--n N] | link A B kind | \
 relate A B kind --source REF --quote Q [--state S] | status [--all] | ended <session id> | home | skip <session ref> | show <ref> | \
 add <type> --thread --title --source --quote [--body --check --state --origin --date] | import <facts.json|-> | \
-set-thread NAME [--state S] [--summary X] | done <step> [--source REF --quote Q] | reopen <step> --reason R | prove [add|run|list|gate|seen|drop|report] | \
+set-thread NAME [--state S] [--summary X] | done <step> [--source REF --quote Q] | reopen <step> --reason R | prove [add|run|list|line|gate|seen|drop|report] | \
 flag <id> --as live|in_effect|superseded|done --reason R | reply <q> --text TEXT | retire <id> [--by ID] --reason R | \
 assign <ref> <thread> | suggest-threads | extract-input <ref> | finish <step> --source REF --quote Q [--verified] [--dry] | finish-input <step> | finish-evidence <step> --source REF --quote Q | finish-queue | extract-queue [--limit N] [--session ID] [--entity NAME] | \
 extract-log <ref> [--failed 1] [--detail D] | kg [state|export|restore|lint|suggest|merge|entity|page|trace|why|neighbors|path|passage|find] | \

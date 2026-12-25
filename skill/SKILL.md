@@ -56,7 +56,9 @@ Other commands for keeping the store accurate without raw SQL:
    - `backtrail reopen <id> --reason "..."` opens a step that turned out not to be finished.
    The SessionEnd pass labels a step a session reported finished as "Said done", which does not count as proven.
 5a. A pull request is proven per commit: `backtrail prove add --claim "..." --run "..."` before the work,
-    `backtrail prove run` on the pushed commit, and `backtrail prove gate --repo OWNER/NAME --branch B --sha SHA` says
+    `backtrail prove line --pr N --text "..."` for what the change means to the person who uses the app (`--upkeep` when
+    they see nothing of it), `backtrail prove run` on the pushed commit, and
+    `backtrail prove gate --repo OWNER/NAME --branch B --sha SHA --pr N` says
     whether every check of the branch passed on it. The command runs from the repository's root; a `--live` one runs from the folder it was stated in.
 6. `backtrail check` reports lost quotes, orphan threads, notes nothing cites, stale work. `backtrail check --pairs`
    lists item pairs that may contradict each other; judge each and record a turn or decision for real conflicts.

@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@xyflow/react": "^12.4.0",
     "dompurify": "^3.5.0",
     "lucide-react": "^0.468.0",
     "marked": "^18.2.0",

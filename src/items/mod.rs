@@ -5,8 +5,8 @@ mod state;
 pub use curate::{HELD, keep, keep_all, settle_held, skip_session};
 pub use review::{RelationVerdict, Verdict, flag, review, review_relation};
 pub use state::{
-    answer, done, move_to, not_yet, quoted, rehome, reopen, reply, retire, said_done, still_wanted,
-    supersede, tick, toggle_doing,
+    answer, done, move_to, not_yet, quoted, rehome, reopen, reply, retire, said_done, supersede,
+    tick, toggle_doing,
 };
 
 use crate::clock::now;

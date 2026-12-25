@@ -6,7 +6,8 @@ const USAGE: &str = "bt prove add --claim \"what has to be true\" --run \"comman
 bt prove add --claim \"...\" --eyes \"where to look and what a good result is\" [--step ID]
 bt prove run [ID...]          run these checks, or every check of the current branch
 bt prove list [--step ID]     claims with their proof, as a table
-bt prove gate --repo OWNER/NAME --branch B --sha SHA
+bt prove line --pr N|--commit SHA --text \"what is different now\"|--upkeep [--repo OWNER/NAME]
+bt prove gate --repo OWNER/NAME --branch B --sha SHA [--pr N]
 bt prove seen ID --source REF --quote \"the user's words\" [--broken]
 bt prove ask ID --reason R     ask the user to look again after a fix
 bt prove drop ID --reason R";
@@ -54,7 +55,30 @@ pub(super) fn command(c: &Connection, a: &Args) {
             }
         }
         "list" => println!("{}", proof::table(c, a.opt("--step").as_deref())),
-        "gate" => match proof::gate(c, &a.text("--repo"), &a.text("--branch"), &a.text("--sha")) {
+        "line" => {
+            let repo = a
+                .opt("--repo")
+                .map_or_else(proof::Repo::folder, Ok)
+                .unwrap_or_else(|e| fail(&e));
+            let change = a.opt("--commit").unwrap_or_else(|| a.text("--pr"));
+            let text = a.text("--text");
+            let told = if a.has("--upkeep") {
+                crate::changes::Told::Upkeep
+            } else {
+                crate::changes::Told::Line(&text)
+            };
+            match crate::changes::tell(c, &repo, &change, &told) {
+                Ok(()) => println!("ok"),
+                Err(e) => fail(&e),
+            }
+        }
+        "gate" => match proof::gate(
+            c,
+            &a.text("--repo"),
+            &a.text("--branch"),
+            &a.text("--sha"),
+            a.num("--pr", 0),
+        ) {
             Ok(n) => println!("{n} checks prove this commit"),
             Err(why) => fail(why),
         },

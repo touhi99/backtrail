@@ -1,21 +1,20 @@
 mod brief;
 mod browse;
-mod focus;
 mod graph;
 mod home;
+mod reading;
 mod thread;
 mod today;
 
 pub use brief::{Detail, brief};
 pub use browse::{items, source, source_file};
-pub use focus::focus;
 pub use graph::trail;
 pub use home::home;
+pub use reading::{cover, reading};
 pub use thread::{list, page};
 pub use today::{decided, today};
 
-use crate::clock::days_ago;
-use crate::db::{rows, s};
+use crate::db::rows;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -37,33 +36,13 @@ fn waiting_on_claude(c: &Connection) -> Vec<Value> {
     )
 }
 
-fn stale(c: &Connection) -> Vec<Value> {
-    let mut out = rows(
+fn waiting_for_eyes(c: &Connection) -> Vec<Value> {
+    rows(
         c,
-        "SELECT i.id, i.title, i.type, i.thread, i.updated AS since, 'doing' AS why
-         FROM item i JOIN thread_stat t ON t.name=i.thread
-         WHERE i.type='step' AND i.state='doing'
-           AND ifnull(t.session_last,'0') < strftime('%Y-%m-%dT%H:%M:%SZ','now','-7 days')
-           AND NOT EXISTS (SELECT 1 FROM log l WHERE l.action='still-wanted' AND l.target=i.id
-                            AND l.ts > strftime('%Y-%m-%dT%H:%M:%SZ','now','-30 days'))",
+        "SELECT k.id, k.claim, k.place, k.step, n.title, n.thread FROM check_stat k JOIN claims n ON n.id=k.step
+         JOIN step_stat p ON p.id=k.step WHERE k.state='eyes' AND p.label='eyes' ORDER BY k.created",
         &[],
-    );
-    let open = rows(
-        c,
-        "SELECT i.id, i.title, i.type, i.thread, i.created AS since, 'open' AS why
-         FROM item i JOIN threads t ON t.name=i.thread
-         WHERE i.type='step' AND i.state='open' AND t.state!='dropped'
-           AND NOT EXISTS (SELECT 1 FROM log l WHERE l.action='still-wanted' AND l.target=i.id
-                            AND l.ts > strftime('%Y-%m-%dT%H:%M:%SZ','now','-30 days'))
-         ORDER BY i.created",
-        &[],
-    );
-    out.extend(
-        open.into_iter()
-            .filter(|r| days_ago(s(r, "since")) >= 7)
-            .take(8),
-    );
-    out
+    )
 }
 
 fn threads(c: &Connection) -> Vec<Value> {

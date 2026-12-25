@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ComponentType } from 'react'
-import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import Shell from '@/components/Shell'
-import Today from '@/pages/Today'
+import Home from '@/pages/Home'
 import Thread from '@/pages/Thread'
 
 const RELOADED = 'backtrail-chunk-reload'
@@ -18,32 +18,25 @@ function page(load: () => Promise<{ default: ComponentType }>) {
   }))
 }
 
-const MapPage = page(() => import('@/pages/MapPage'))
 const Source = page(() => import('@/pages/Source'))
-const Graph = page(() => import('@/pages/Graph'))
+const Memory = page(() => import('@/pages/Memory'))
+const Read = page(() => import('@/pages/Read'))
 const DecisionGraph = page(() => import('@/pages/DecisionGraph'))
-const Corrections = page(() => import('@/pages/Corrections'))
-
-function MapRoute() {
-  const [sp] = useSearchParams()
-  const t = sp.get('thread')
-  return <Navigate to={t ? `/thread/${encodeURIComponent(t)}/map` : '/graph'} replace />
-}
 
 export default function App() {
   return (
     <Shell>
       <Suspense>
         <Routes>
-          <Route path="/" element={<Today />} />
-          <Route path="/map" element={<MapRoute />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/read" element={<Read />} />
+          <Route path="/memory" element={<Memory />} />
           <Route path="/thread/:name" element={<Thread />} />
           <Route path="/thread/:name/decisions" element={<DecisionGraph />} />
-          <Route path="/thread/:name/map" element={<MapPage />} />
           <Route path="/source/:id" element={<Source />} />
-          <Route path="/graph" element={<Graph />} />
-          <Route path="/corrections" element={<Corrections />} />
-          <Route path="*" element={<Today />} />
+          <Route path="/graph" element={<Navigate to="/memory?view=lanes" replace />} />
+          <Route path="/corrections" element={<Navigate to="/memory?view=corrections" replace />} />
+          <Route path="*" element={<Home />} />
         </Routes>
       </Suspense>
     </Shell>

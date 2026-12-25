@@ -57,7 +57,7 @@ struct CorrectionsView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Corrections").font(.system(size: 28, weight: .semibold)).tracking(-0.4)
+                    MemoryHeader()
                     if let d = data {
                         if d["days"].arr.isEmpty {
                             Text("Nothing tagged yet. Run skill/corrections.sh; the sweep keeps it current.")

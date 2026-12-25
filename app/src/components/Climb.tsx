@@ -227,9 +227,10 @@ function Became({ d, color, cs, sw, phone, focus, onHover, onPick }: { d: Thread
         {chs.map((c, k) => <span key={'g' + c.from} className="pointer-events-none absolute inset-y-0 w-px" style={{ left: cs[k], background: `linear-gradient(${color}00, ${color}${focus === k ? '66' : '26'}, ${color}00)` }} />)}
         {rows.map((row) => {
           const per = chs.map((_, k) => row.cells.filter((c) => c.k === k))
-          const tall = Math.max(1, ...per.map((p) => p.length))
+          const wraps = (sw - 16 - 26) / 6.9
+          const tall = Math.max(30, ...per.map((p) => p.reduce((h, c) => h + (c.t.name.length + (c.gone ? 2 : 0) > wraps ? 45 : 30), 0)))
           return (
-            <div key={row.name} className="relative border-t border-white/[.07]" style={{ height: 26 + tall * 30 }}>
+            <div key={row.name} className="relative border-t border-white/[.07]" style={{ height: 26 + tall }}>
               <span className="absolute left-0 top-1.5 text-cap font-medium text-mut">{row.name}</span>
               {per.map((list, k) => list.length > 0 && (
                 <div key={k} className="absolute flex flex-col items-center gap-1.5" style={{ left: cs[k] - sw / 2 + 8, width: sw - 16, top: 24 }}>

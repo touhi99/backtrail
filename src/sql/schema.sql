@@ -344,6 +344,16 @@ CREATE TABLE IF NOT EXISTS checks(
 
 CREATE INDEX IF NOT EXISTS checks_step ON checks(step);
 
+-- What one finished change means for the person who uses the app, in one plain sentence. `ref` is `#N` for a pull request
+-- or the first seven characters of a commit. Home and the project pages show it in place of the commit's title.
+CREATE TABLE IF NOT EXISTS change_lines(
+  repo TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  line TEXT NOT NULL,
+  created TEXT NOT NULL,
+  PRIMARY KEY(repo, ref)
+);
+
 -- One run of a check, written by the program that ran it. `clean` is 0 when the repository had unsaved changes.
 -- `owner` is 1 when the user said it, with their words in `output`.
 CREATE TABLE IF NOT EXISTS proofs(

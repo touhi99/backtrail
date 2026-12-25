@@ -10,6 +10,8 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 const OPEN: [&str; 4] = ["eyes", "doing", "open", "suggested"];
 const FINISHED: [&str; 4] = ["proven", "confirmed", "quoted", "said"];
 const PAGE_MADE: usize = 12;
+const PAGE_CHANGES: usize = 5;
+const CHAPTER_CHANGES: usize = 8;
 
 struct Light {
     id: String,
@@ -290,7 +292,6 @@ impl<'a> Project<'a> {
         )
         .into_iter()
         .filter(|p| seen.insert(s(p, "url").to_string()))
-        .take(20)
         .collect()
     }
 }
@@ -405,6 +406,58 @@ fn settled_rows(p: &Project<'_>, list: &[Settled<'_>]) -> Vec<Value> {
         .collect()
 }
 
+fn version_parts(version: &str) -> Vec<u64> {
+    version.split('.').filter_map(|x| x.parse().ok()).collect()
+}
+
+fn releases(merged: &[&Value]) -> Vec<Value> {
+    let mut sizes: BTreeMap<&str, usize> = BTreeMap::new();
+    for p in merged {
+        *sizes.entry(s(p, "repo")).or_default() += 1;
+    }
+    let main = sizes
+        .into_iter()
+        .find(|x| x.1 * 2 > merged.len())
+        .map_or("", |x| x.0);
+    let mut last_of_day: BTreeMap<&str, (Vec<u64>, &str)> = BTreeMap::new();
+    for p in merged.iter().rev().filter(|p| s(p, "repo") == main) {
+        let title = opt(p, "raw").unwrap_or_else(|| s(p, "title"));
+        if let Some(version) = release_version(title) {
+            last_of_day.insert(day(s(p, "merged_on")), (version_parts(version), title));
+        }
+    }
+    let mut top = Vec::new();
+    let mut flags = Vec::new();
+    for (on, (version, title)) in last_of_day {
+        if version > top {
+            let tag = version
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(".");
+            flags.push(json!({"day": on, "tag": format!("v{tag}"), "title": title}));
+            top = version;
+        }
+    }
+    flags.reverse();
+    flags
+}
+
+fn merged(done: &[crate::changes::Change], opened: Vec<Value>) -> Vec<Value> {
+    let known: HashSet<&str> = done.iter().map(|x| x.url.as_str()).collect();
+    let rest = opened
+        .into_iter()
+        .filter(|p| !known.contains(s(p, "url")) && !crate::changes::is_upkeep(s(p, "title")));
+    let mut all: Vec<Value> = done
+        .iter()
+        .filter(|x| !x.url.is_empty())
+        .map(crate::changes::Change::merged)
+        .chain(rest)
+        .collect();
+    all.sort_by(|a, b| s(b, "merged_on").cmp(s(a, "merged_on")));
+    all
+}
+
 fn made(sources: &[Value]) -> Vec<Value> {
     let mut v: Vec<Value> = sources
         .iter()
@@ -515,7 +568,7 @@ fn climb(
     }
     let merged: Vec<&Value> = prs
         .iter()
-        .filter(|p| s(p, "state") == "MERGED" && !s(p, "merged_on").is_empty())
+        .filter(|p| s(p, "state") == "MERGED" && !s(p, "merged_on").is_empty() && p["number"] != 0)
         .collect();
     for p in &merged {
         add(&mut made, day(s(p, "merged_on")));
@@ -526,15 +579,7 @@ fn climb(
     {
         add(&mut made, day(s(x, "first_ts")));
     }
-    let releases: Vec<Value> = merged
-        .iter()
-        .filter_map(|p| {
-            let title = s(p, "title");
-            release_version(title).map(|version| {
-                json!({"day": day(s(p, "merged_on")), "tag": format!("v{version}"), "title": title})
-            })
-        })
-        .collect();
+    let releases = releases(&merged);
     let first = Some(s(recap, "first"))
         .filter(|x| !x.is_empty())
         .map(str::to_string)
@@ -551,6 +596,7 @@ fn pick_next<'a>(items: &'a [Light], r: &Value, away: &HashSet<&str>) -> Vec<&'a
         .filter(|i| i.open().is_some() || (i.kind != "step" && i.state == "proposed"))
         .collect();
     let picked: HashSet<&str> = wanted.iter().map(|i| i.id.as_str()).collect();
+    let typed = |i: &Light| i.origin == "owner";
     let mut rest: Vec<&Light> = items
         .iter()
         .filter(|i| i.open().is_some_and(|at| OPEN[at] != "suggested"))
@@ -561,12 +607,9 @@ fn pick_next<'a>(items: &'a [Light], r: &Value, away: &HashSet<&str>) -> Vec<&'a
             .cmp(&(b.state != "doing"))
             .then_with(|| b.created.cmp(&a.created))
     });
-    wanted
-        .into_iter()
-        .chain(rest)
-        .take(3)
-        .map(|i| i.id.as_str())
-        .collect()
+    let mut all: Vec<&Light> = wanted.into_iter().chain(rest).collect();
+    all.sort_by_key(|i| !typed(i));
+    all.into_iter().take(3).map(|i| i.id.as_str()).collect()
 }
 
 fn refs(r: &Value) -> Vec<&str> {
@@ -660,7 +703,10 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
         .collect();
     let items = p.light();
     let sources = p.sources();
-    let prs = p.prs();
+    let done = crate::changes::of(c, &p.family);
+    let prs = merged(&done, p.prs());
+    let written = s(&recap, "written");
+    let newer = !written.is_empty() && done.first().is_some_and(|x| x.at.as_str() > written);
     let artifacts = p.artifacts();
     let claims = p.claims(Claims::Superseded);
 
@@ -698,7 +744,7 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
         .enumerate()
         .map(|(k, (built, decided))| {
             let in_k = |d: &str| chapter_of(&chs, day(d)) == Some(k);
-            let prs: Vec<&Value> = prs
+            let merged: Vec<&Value> = prs
                 .iter()
                 .filter(|x| s(x, "state") == "MERGED")
                 .filter(|x| {
@@ -708,7 +754,6 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
                             .unwrap_or_else(|| s(x, "ts")),
                     )
                 })
-                .take(8)
                 .collect();
             let arts: Vec<Value> = artifacts
                 .iter()
@@ -719,7 +764,7 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
             json!({
                 "built": {"n": built.len(), "top": p.full(&built[..built.len().min(6)])},
                 "decided": {"n": decided.len(), "top": p.full(&decided[..decided.len().min(6)])},
-                "prs": prs, "arts": arts,
+                "prs": merged.iter().take(CHAPTER_CHANGES).collect::<Vec<_>>(), "merged": merged.len(), "arts": arts,
             })
         })
         .collect();
@@ -774,6 +819,8 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
         "climb": climb(&items, &away, &prs, &sources, &recap, &last),
         "chapters": chapters, "turns": turns,
         "made": window(&made, 0, PAGE_MADE), "counts": counts,
+        "changes": {"total": done.len(), "newer": newer,
+                    "top": done.iter().filter(|x| !x.upkeep).take(PAGE_CHANGES).map(crate::changes::Change::row).collect::<Vec<_>>()},
         "focus": if item.is_empty() { Value::Null } else { focus_of(&p, &items, item) },
     })
 }
@@ -806,6 +853,15 @@ pub fn list(c: &Connection, name: &str, list: &str, offset: usize, limit: usize)
         "made" => {
             let all = made(&p.sources());
             (all.len(), window(&all, offset, limit))
+        }
+        "changes" => {
+            let all = crate::changes::of(c, &p.family);
+            let rows = all
+                .iter()
+                .skip(offset)
+                .take(limit)
+                .map(crate::changes::Change::row);
+            (all.len(), rows.collect())
         }
         _ => (0, Vec::new()),
     };

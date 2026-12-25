@@ -154,7 +154,6 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
             usize::try_from(q.id("offset")).unwrap_or(0),
             usize::try_from(q.id("limit")).unwrap_or(0),
         ),
-        "/api/focus" => views::focus(c, &q.get("thread")),
         "/api/items" => views::items(
             c,
             &q.get("type"),
@@ -167,6 +166,7 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
         "/api/source_id" => json!({"id": db::source_id(c, &q.get("ref")).unwrap_or(0)}),
         "/api/trail" => views::trail(c, &q.get("since")),
         "/api/home" => views::home(c),
+        "/api/reading" => views::reading(),
         "/api/log" => json!(db::rows(
             c,
             "SELECT ts, actor, action, target, detail FROM log ORDER BY id DESC LIMIT 80",
@@ -191,9 +191,6 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
                 },
             )
         }
-        "/api/kg" => kg::screen::entities(c),
-        "/api/kg/graph" => kg::screen::graph(c),
-        "/api/kg/lineage" => kg::screen::lineage(c),
         "/api/kg/lanes" => {
             let replaced = if q.get("replaced") == "0" {
                 kg::decisions::Replaced::Hide
@@ -204,13 +201,6 @@ fn get(c: &Connection, path: &str, q: &Query) -> Option<Value> {
         }
         "/api/kg/decisions" => kg::decisions::project(c, &q.get("project"), &q.get("d")),
         "/api/kg/chain" => kg::decisions::chain(c, &q.get("id")),
-        "/api/kg/claims" => kg::screen::claims(
-            c,
-            &q.get("entity"),
-            &q.get("q"),
-            &q.get("status"),
-            &q.get("speaker"),
-        ),
         _ => return None,
     })
 }
@@ -236,7 +226,6 @@ fn post(c: &Connection, path: &str, body: &Value) -> Option<Value> {
             };
             done(crate::proof::clicked(c, id, verdict))
         }
-        "/api/keep" => done(items::still_wanted(c, id)),
         "/api/answer" => done_or_error(items::answer(c, id, text("text").trim()).map(done)),
         "/api/add" => {
             let kind = body["type"].as_str().unwrap_or("step");
@@ -332,6 +321,10 @@ fn handle(c: &Connection, rq: &mut Request) -> Reply {
         }
         Method::Get if path == "/api/proof/picture" => {
             return crate::proof::picture(c, Query::parse(&url).id("id"))
+                .map_or_else(|| error_reply(404, "not found"), png_reply);
+        }
+        Method::Get if path == "/api/reading/cover" => {
+            return views::cover(Query::parse(&url).id("id"))
                 .map_or_else(|| error_reply(404, "not found"), png_reply);
         }
         Method::Get => get(c, path, &Query::parse(&url)),

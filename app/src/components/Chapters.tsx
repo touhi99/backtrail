@@ -11,7 +11,7 @@ export const range = (a: string, b: string) => {
 
 const dateOf = (i: Item) => (i.source_ts ?? i.created ?? '').slice(0, 10)
 
-export function ChapterList({ d, color, focus }: { d: ThreadDetail; color: string; focus: number | null }) {
+export function ChapterList({ d, color, focus, onAll }: { d: ThreadDetail; color: string; focus: number | null; onAll: () => void }) {
   const chs = d.recap?.recap?.chapters ?? []
   if (!chs.length) return <p className="text-body text-mut">The story comes from the recap. Write one above to see the chapters.</p>
   return (
@@ -44,6 +44,7 @@ export function ChapterList({ d, color, focus }: { d: ThreadDetail; color: strin
                 <div className="flex flex-wrap gap-1.5">
                   {g.prs.map((p) => <a key={p.url} href={p.url} target="_blank" rel="noreferrer" className="inline-flex max-w-[320px] items-center gap-1.5 rounded-full bg-white/[.05] px-2.5 py-1 text-cap text-soft hover:text-ink"><GitMerge size={12} className="shrink-0 text-built" /><span className="truncate">{p.title || `#${p.number}`}</span></a>)}
                   {g.arts.map((a) => <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="inline-flex max-w-[320px] items-center gap-1.5 rounded-full bg-white/[.05] px-2.5 py-1 text-cap text-soft hover:text-ink"><FileText size={12} className="shrink-0 text-accent" /><span className="truncate">{a.title}</span></a>)}
+                  {g.merged > g.prs.length && <button type="button" onClick={onAll} className="px-1.5 py-1 text-cap text-mut hover:text-ink">and {g.merged - g.prs.length} more finished</button>}
                 </div>
               )}
             </div>

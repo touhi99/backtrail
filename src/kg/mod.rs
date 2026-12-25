@@ -6,7 +6,6 @@ pub mod extract;
 pub mod lint;
 pub mod query;
 pub mod said_by;
-pub mod screen;
 
 fn clip(text: &str, max: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");

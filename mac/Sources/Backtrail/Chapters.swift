@@ -11,6 +11,7 @@ struct ChapterList: View {
     let d: J
     let color: Color
     let focus: Int?
+    let onAll: () -> Void
 
     var body: some View {
         let chs = d["recap"]["recap"]["chapters"].arr
@@ -60,6 +61,10 @@ struct ChapterList: View {
                             }
                             if !prs.isEmpty || !arts.isEmpty {
                                 FlowChips(prs: prs, arts: arts)
+                                if g["merged"].int > prs.count {
+                                    Button("and \(g["merged"].int - prs.count) more finished", action: onAll)
+                                        .buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Color.mut)
+                                }
                             }
                         }
                         .padding(.top, 4).padding(.bottom, 30)

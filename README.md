@@ -4,7 +4,7 @@
 
 Backtrail is a local, shared memory layer for coding agents (Claude Code, Antigravity, Codex CLI, and any MCP client). It reads session transcripts and notes, records facts, decisions, open steps, and questions (each tied to the verbatim line it came from), and loads them into the next session across harnesses.
 
-![Backtrail home: one card per project with its chapters, state and next step](docs/demo/home.png)
+![Backtrail home: what changed in each project, a 14-day strip of finished changes, and the next step](docs/demo/home.png)
 
 Walkthrough: [Backtrail intro](https://claude.ai/artifact/TarXiyewr2Uys2R2uPaU8a).
 

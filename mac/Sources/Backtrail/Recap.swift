@@ -148,7 +148,7 @@ struct RecapCard: View {
         let has = !r.isNull
         let last = view["last"].s.flatMap { $0.isEmpty ? nil : $0 } ?? String(d["thread"]["last"].str.prefix(10))
         let days = daysSince(last)
-        let status = RECAP_STATUS[r["status"].str] ?? RECAP_STATUS["active"]!
+        let status = RECAP_STATUS[statusOf(r)] ?? RECAP_STATUS["active"]!
         let next = d["next"].arr
         let partOf = Dictionary(r["parts"].arr.flatMap { p in p["steps"].arr.map { ($0.str, p["name"].str) } }, uniquingKeysWith: { a, _ in a })
         let away = r["elsewhere"].arr.filter { d.ref($0["id"].str) != nil }
@@ -254,9 +254,13 @@ struct RecapCard: View {
         .onChange(of: d["thread"]["name"].str) { pin = nil; hover = nil; more = false }
     }
 
+    private var newer: Bool { d["changes"]["newer"].bool }
+
+    private func statusOf(_ r: J) -> String { newer ? "active" : r["status"].str }
+
     private func leadCard(_ r: J, chs: [J], days: Int) -> some View {
         let focus = hover ?? pin
-        let st = r["status"].str
+        let st = statusOf(r)
         let stopped = r["stopped"].str
         let lead: (String, String) = (st == "dropped" || st == "done") && !stopped.isEmpty ? (st == "done" ? "How it ended" : "Why it stopped", stopped)
             : (days >= 7 || st == "paused") && !stopped.isEmpty ? ("When you stopped", stopped) : ("Where it stands", r["stands"].str)
@@ -266,10 +270,17 @@ struct RecapCard: View {
             } else {
                 HStack(spacing: 7) {
                     Circle().fill(color).frame(width: 6, height: 6).shadow(color: color, radius: 4)
-                    Text(lead.0)
+                    Text(newer ? "What changed last" : lead.0)
                 }
                 .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color)
-                Text(youText(lead.1)).font(.system(size: 17)).foregroundStyle(Color.ink.opacity(0.95)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                if newer {
+                    ForEach(Array(d["changes"]["top"].arr.enumerated()), id: \.offset) { k, x in
+                        if k > 0 { Divider().overlay(Color.line) }
+                        ChangeLine(x: x)
+                    }
+                } else {
+                    Text(youText(lead.1)).font(.system(size: 17)).foregroundStyle(Color.ink.opacity(0.95)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(.horizontal, 22).padding(.vertical, 18)
@@ -296,7 +307,7 @@ struct RecapCard: View {
     }
 
     private func nextBox(_ r: J, next: [J], partOf: [String: String], days: Int) -> some View {
-        let st = r["status"].str
+        let st = statusOf(r)
         let ended = st == "dropped" || st == "done"
         let restart = r["restart"].str
         let dup = next.first.map { restart.lowercased().contains($0["title"].str.lowercased().prefix(24)) } ?? false

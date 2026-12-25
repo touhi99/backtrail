@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useApi } from '@/lib/api'
 import { Ring, Spark } from '@/components/Viz'
@@ -37,7 +37,8 @@ function heat(rate: number) {
   return `rgba(251, ${Math.round(191 - a * 80)}, ${Math.round(36 + a * 60)}, ${0.18 + a * 0.62})`
 }
 
-export default function Corrections() {
+export default function Corrections({ tabs }: { tabs: ReactNode }) {
+  const top = <div className="nx-in flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="nx-title">Memory</h1>{tabs}</div>
   const { data } = useApi<Data>('/api/corrections')
   const [f, setF] = useState<Filter>({})
   const panel = useRef<HTMLElement>(null)
@@ -62,7 +63,7 @@ export default function Corrections() {
   if (weeks.length === 0) {
     return (
       <div className="nx-page"><div className="relative mx-auto max-w-[1080px]">
-        <h2 className="nx-in text-[28px] font-semibold tracking-tight">Corrections</h2>
+        {top}
         <section className="nx-panel nx-in mt-6 px-6 py-8 text-[14px] text-soft">Nothing tagged yet. Run <code className="rounded bg-white/5 px-1.5">skill/corrections.sh</code>; the sweep keeps it current.</section>
       </div></div>
     )
@@ -72,7 +73,7 @@ export default function Corrections() {
     <div className="nx-page">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px]" style={{ background: 'radial-gradient(900px 420px at 30% -80px, rgba(251,191,36,.07), transparent 70%)' }} />
       <div className="relative mx-auto flex max-w-[1080px] flex-col gap-5">
-        <h2 className="nx-in text-[28px] font-semibold leading-tight tracking-tight">Corrections</h2>
+        {top}
 
         <section className="nx-in grid gap-4 md:grid-cols-[300px_1fr]" style={{ '--d': '40ms' }}>
           <div className="nx-panel flex flex-col items-center gap-3 p-5" title="Share of your messages that pushed back on the agent this week">
