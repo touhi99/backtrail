@@ -120,7 +120,7 @@ pub fn finish(
                 logw(c, "check", "finish", id, &format!("done: {source}"));
             }
             _ => {
-                if speaker == "owner" && items::confirmed(c, id, source, quote).is_ok() {
+                if speaker == "owner" && items::quoted(c, id, source, quote).is_ok() {
                     logw(
                         c,
                         "check",

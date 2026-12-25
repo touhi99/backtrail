@@ -42,10 +42,11 @@ export default function Filed({ d, shelf, setShelf, focus, color, done }: { d: T
       <div className="min-w-0">
         <div className={`text-head ${isFinished(s) ? `text-mut ${s.label === 'said' ? '' : 'line-through'}` : 'font-medium'}`}><Sub name={s.sub} />{s.tag === 'bug' && <Bug size={13} className="mr-1.5 inline text-dropped" />}{s.title}<StepChip i={s} /></div>
         {!isFinished(s) && s.check_how && <More label="How to check" className="mr-3 mt-1 text-fine text-mut">{s.check_how}</More>}
+        {s.label === 'quoted' && <p className="mr-3 mt-1 text-body text-soft">You said: “{s.answer}”</p>}
         <ProofLines checks={s.checks} />
         {s.body && !isFinished(s) && <p className="mr-3 mt-1 text-body text-soft">{s.body}</p>}
         {s.blocked_by?.length ? <p className="mr-3 mt-1 text-fine text-mut">Blocked by {s.blocked_by.map((b, i) => <span key={b.id}>{i > 0 && ', '}<a href={`#item-${b.id}`} className="hover:text-ink">{b.title}</a></span>)}</p> : null}
-        {isFinished(s) && (s.body || s.answer) && <More label="Detail" className="mr-3 text-fine text-mut">{s.body}{s.answer ? <span style={{ color }}> {s.answer}</span> : null}</More>}
+        {isFinished(s) && s.label !== 'quoted' && (s.body || s.answer) && <More label="Detail" className="mr-3 text-fine text-mut">{s.body}{s.answer ? <span style={{ color }}> {s.answer}</span> : null}</More>}
         <Src i={s} />
         {s.origin === 'owner' && !isFinished(s) && s.label !== 'suggested' && <div className="mt-1.5"><ItemActions i={s} done={done} /></div>}
       </div>

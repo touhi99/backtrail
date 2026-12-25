@@ -79,7 +79,12 @@ pub(super) fn command(c: &Connection, a: &Args) {
             "no such check",
         ),
         "report" => {
-            if let Some(text) = proof::report(c, &a.text("--session")) {
+            let changed: Vec<String> =
+                a.0.windows(2)
+                    .filter(|w| w[0] == "--changed")
+                    .filter_map(|w| proof::Repo::at(&w[1]))
+                    .collect();
+            if let Some(text) = proof::report(c, &a.text("--session"), &changed) {
                 println!("{text}");
             }
         }

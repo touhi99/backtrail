@@ -290,7 +290,7 @@ fn recent(c: &Connection, project: &str, kind: &str, state: &str, limit: i64) ->
          WHERE superseded_by IS NULL AND type != 'turn'
            AND (?1 = '' OR thread = ?1 OR thread IN (SELECT name FROM threads WHERE parent = ?1))
            AND (?2 = '' OR type = ?2)
-           AND (?3 = '' OR ifnull(label, state) = ?3 OR (?3 = 'done' AND label IN ('proven','confirmed'))
+           AND (?3 = '' OR ifnull(label, state) = ?3 OR (?3 = 'done' AND label IN ('proven','confirmed','quoted'))
              OR (?3 = 'open' AND label IN ('doing','eyes')))
          ORDER BY COALESCE(updated, created) DESC LIMIT ?4",
         params![project, kind, state, limit],

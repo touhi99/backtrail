@@ -314,6 +314,9 @@ struct StepRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if label != "open" { Chip(text: look.name, color: look.color).fixedSize().help(look.help) }
                 }
+                if label == "quoted" {
+                    Text("You said: \u{201C}\(s["answer"].str)\u{201D}").font(.system(size: 13)).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
+                }
                 if !s["checks"].arr.isEmpty { ProofView(checks: s["checks"].arr) }
                 if !done, let b = s["body"].s, !b.isEmpty {
                     Text(b).font(.system(size: 13)).foregroundStyle(Color.soft).lineLimit(3)

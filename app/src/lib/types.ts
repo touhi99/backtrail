@@ -8,7 +8,7 @@ export type ClaimEdge = {
   reason: string
 }
 
-export type StepLabel = 'proven' | 'confirmed' | 'said' | 'eyes' | 'doing' | 'open' | 'suggested' | 'closed'
+export type StepLabel = 'proven' | 'confirmed' | 'quoted' | 'said' | 'eyes' | 'doing' | 'open' | 'suggested' | 'closed'
 
 export type Check = {
   id: string

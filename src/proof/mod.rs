@@ -4,7 +4,7 @@ mod run;
 
 pub use gate::gate;
 pub use report::{report, table, table_of};
-pub use run::{of_branch, run};
+pub use run::{Repo, of_branch, run};
 
 use crate::clock::now;
 use crate::db::{count, id64, logw, rows, s, source_id, strings};
@@ -70,7 +70,7 @@ pub fn add(c: &Connection, new: &NewCheck) -> anyhow::Result<String> {
     let place = if new.kind == Kind::Merge {
         Some(run::Repo::here()?)
     } else {
-        None
+        run::Repo::here().ok()
     };
     let id = format!("k-{}", id64(&format!("{claim}{}{}", new.command, now())));
     c.execute(
@@ -108,6 +108,13 @@ pub fn drop_check(c: &Connection, id: &str, reason: &str) -> anyhow::Result<bool
     )?;
     if n == 1 {
         logw(c, "agent", "check-drop", id, reason);
+        logw(
+            c,
+            "proof",
+            "taken-back",
+            id,
+            &format!("{} {reason}", session()),
+        );
         if let Some(step) = step {
             settle(c, &step);
         }
@@ -251,7 +258,8 @@ pub fn seen(
     if !waits_for_user(c, id) {
         anyhow::bail!("{id} is not a check that waits for the user");
     }
-    owner_said(c, source, quote)?;
+    let since = strings(c, "SELECT created FROM checks WHERE id=?1", &[&id]);
+    owner_said(c, source, quote, since.first().map_or("", String::as_str))?;
     if owner_word(c, id, verdict, quote.trim()) {
         logw(
             c,
@@ -264,7 +272,7 @@ pub fn seen(
     Ok(())
 }
 
-pub fn owner_said(c: &Connection, source: &str, quote: &str) -> anyhow::Result<()> {
+pub fn owner_said(c: &Connection, source: &str, quote: &str, since: &str) -> anyhow::Result<()> {
     if quote.trim().chars().count() < MIN_QUOTE {
         anyhow::bail!("--quote needs at least {MIN_QUOTE} characters of what the user wrote");
     }
@@ -276,6 +284,9 @@ pub fn owner_said(c: &Connection, source: &str, quote: &str) -> anyhow::Result<(
     };
     if crate::kg::said_by::speaker(c, passage.chunk_id, quote) != "owner" {
         anyhow::bail!("the user did not write that line");
+    }
+    if passage.ts.as_deref().unwrap_or("") <= since {
+        anyhow::bail!("the user wrote that before this was filed, so it says nothing about it");
     }
     Ok(())
 }

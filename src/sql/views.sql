@@ -18,7 +18,8 @@ WHERE k.dropped IS NULL;
 
 -- Where a step stands, in one word that every screen, count and command uses:
 --   proven     every check passed, one of them on the running program and after the last merge check
---   confirmed  the user said or ticked it
+--   confirmed  the user ticked it
+--   quoted     an agent closed it on the user's words, which the screens show
 --   said       an agent, a session or a commit says it is finished, and it has no check. With a check, only the check counts
 --   eyes       only a check the user has to look at is left
 --   doing, open, suggested, closed
@@ -27,6 +28,7 @@ SELECT n.id, n.thread,
   CASE
     WHEN n.state IN ('superseded','rejected','parked') OR (n.state='proposed' AND n.stale LIKE 'superseded%') THEN 'closed'
     WHEN n.state='done' AND n.done_by='owner' THEN 'confirmed'
+    WHEN n.state='done' AND n.done_by='quote' THEN 'quoted'
     WHEN k.n=k.passed AND k.real>0 AND k.first_real>COALESCE(k.last_merge,0) THEN 'proven'
     WHEN k.eyes>0 AND k.passed+k.eyes=k.n THEN 'eyes'
     WHEN k.n IS NULL AND (n.state IN ('done','looks_done') OR (n.state='proposed' AND n.stale LIKE 'done|%')) THEN 'said'
@@ -81,7 +83,7 @@ SELECT
   (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label IN ('open','doing','eyes','suggested')) AS open_s,
   (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label='suggested') AS suggested_s,
   (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label='eyes') AS eyes_s,
-  (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label IN ('proven','confirmed')) AS done_s,
+  (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label IN ('proven','confirmed','quoted')) AS done_s,
   (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label='said') AS said_s
 FROM threads t;
 

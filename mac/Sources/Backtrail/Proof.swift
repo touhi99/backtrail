@@ -9,7 +9,8 @@ struct StepLook {
 
 let STEP_LOOK: [String: StepLook] = [
     "proven": StepLook(name: "Proven", color: .accent, icon: "checkmark.circle.fill", help: "Every check passed, one of them on the running app."),
-    "confirmed": StepLook(name: "You confirmed", color: .accent, icon: "checkmark.circle", help: "You said or ticked it."),
+    "confirmed": StepLook(name: "You confirmed", color: .accent, icon: "checkmark.circle", help: "You ticked it."),
+    "quoted": StepLook(name: "On your words", color: .accent, icon: "quote.bubble", help: "An agent closed it on a line you wrote. The line is shown below the step."),
     "said": StepLook(name: "Said done", color: .mut, icon: "circle.dotted", help: "An agent or a session says it is finished. Nothing checked it."),
     "eyes": StepLook(name: "Needs your eyes", color: .open, icon: "eye", help: "Built. Only you can see or hear whether it works."),
     "doing": StepLook(name: "In progress", color: .moving, icon: "circle.lefthalf.filled", help: "You marked it in progress."),
@@ -19,7 +20,7 @@ let STEP_LOOK: [String: StepLook] = [
 
 func stepLook(_ i: J) -> StepLook { STEP_LOOK[i["label"].str] ?? STEP_LOOK["open"]! }
 
-func isFinished(_ i: J) -> Bool { ["proven", "confirmed", "said"].contains(i["label"].str) }
+func isFinished(_ i: J) -> Bool { ["proven", "confirmed", "quoted", "said"].contains(i["label"].str) }
 
 private let CHECK_LOOK: [String: (String, Color)] = [
     "passed": ("checkmark", .accent), "failed": ("xmark", .dropped), "eyes": ("eye", .open),
@@ -76,7 +77,7 @@ struct ProofView: View {
         default:
             if k["owner"].bool { return "You: \(k["output"].str)" }
             let sha = k["kind"].str == "merge" ? " for \(k["sha"].str.prefix(7))" : ""
-            return (k["failed_before"].bool ? "Failed before, passes now, " : "Passed ") + "\(day)\(sha)"
+            return (k["failed_before"].bool ? "Failed before, passes now, " : "Never seen failing, passed ") + "\(day)\(sha)"
         }
     }
 }

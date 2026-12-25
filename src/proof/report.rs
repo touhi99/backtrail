@@ -40,7 +40,7 @@ fn shown(k: &Value) -> String {
         _ if k["failed_before"] == 1 => {
             format!("failed before, passes now{on} in {took:.1} s: {last}")
         }
-        _ => format!("passes{on} in {took:.1} s: {last}"),
+        _ => format!("passes{on} in {took:.1} s, never seen failing: {last}"),
     };
     text.trim_end_matches([' ', ':']).to_string()
 }
@@ -77,18 +77,41 @@ fn draw(checks: &[Value]) -> String {
     out
 }
 
-pub fn report(c: &Connection, session: &str) -> Option<String> {
+fn since_told(c: &Connection, session: &str, action: &str, named: &str) -> Vec<Value> {
+    rows(
+        c,
+        &format!(
+            "SELECT n.name, substr(l.detail, length(?1)+2) AS words FROM log l JOIN ({named}) n ON n.id=l.target
+             WHERE l.actor='proof' AND l.action=?2 AND substr(l.detail, 1, length(?1)+1)=?1||' '
+               AND l.id>(SELECT ifnull(MAX(id),0) FROM log WHERE actor='proof' AND action='told' AND target=?1)
+             ORDER BY l.id"
+        ),
+        &[&session, &action],
+    )
+}
+
+pub fn report(c: &Connection, session: &str, changed: &[String]) -> Option<String> {
     if session.is_empty() {
         return None;
     }
-    let quoted = rows(
+    let quoted = since_told(c, session, "quoted", "SELECT id, title AS name FROM claims");
+    let taken = since_told(
         c,
-        "SELECT n.title, substr(l.detail, length(?1)+2) AS words FROM log l JOIN claims n ON n.id=l.target
-         WHERE l.actor='proof' AND l.action='quoted' AND l.detail LIKE ?1||' %'
-           AND l.id>(SELECT ifnull(MAX(id),0) FROM log WHERE actor='proof' AND action='told' AND target=?1)
-         ORDER BY l.id",
-        &[&session],
+        session,
+        "taken-back",
+        "SELECT id, claim AS name FROM checks",
     );
+    let unchecked: Vec<String> = changed
+        .iter()
+        .filter(|repo| {
+            crate::db::count(
+                c,
+                "SELECT COUNT(*) FROM checks WHERE session=?1 AND ifnull(repo,?2)=?2",
+                &[&session, repo],
+            ) == 0
+        })
+        .map(|repo| format!("Nothing was checked for the changes in {repo}."))
+        .collect();
     let told = strings(
         c,
         "SELECT detail FROM log WHERE actor='proof' AND action='told' AND target=?1 ORDER BY id DESC LIMIT 1",
@@ -108,7 +131,7 @@ pub fn report(c: &Connection, session: &str) -> Option<String> {
          ORDER BY k.rowid",
         &[&session, &check, &proof],
     );
-    if new.is_empty() && quoted.is_empty() {
+    if new.is_empty() && quoted.is_empty() && taken.is_empty() && unchecked.is_empty() {
         return None;
     }
     let mut lines = vec!["Proof, written by Backtrail from what it ran:".to_string()];
@@ -119,6 +142,13 @@ pub fn report(c: &Connection, session: &str) -> Option<String> {
             _ => "✗",
         };
         lines.push(format!("{mark} {}\n    {}", s(k, "claim"), shown(k)));
+        let command = s(k, "command");
+        if !command.is_empty() {
+            lines.push(format!(
+                "    ran: {}",
+                command.chars().take(140).collect::<String>()
+            ));
+        }
     }
     let steps: BTreeSet<&str> = new
         .iter()
@@ -128,7 +158,7 @@ pub fn report(c: &Connection, session: &str) -> Option<String> {
     for step in steps {
         let title = strings(c, "SELECT title FROM claims WHERE id=?1", &[&step]);
         let stands = match label(c, step).as_str() {
-            "proven" | "confirmed" => "Done",
+            "proven" | "confirmed" | "quoted" => "Done",
             _ => "Still open",
         };
         lines.push(format!(
@@ -139,10 +169,18 @@ pub fn report(c: &Connection, session: &str) -> Option<String> {
     for q in &quoted {
         lines.push(format!(
             "Closed on your words: {}\n    \"{}\"",
-            s(q, "title"),
+            s(q, "name"),
             s(q, "words")
         ));
     }
+    for t in &taken {
+        lines.push(format!(
+            "Taken back, so it no longer counts: {}\n    {}",
+            s(t, "name"),
+            s(t, "words")
+        ));
+    }
+    lines.extend(unchecked);
     let last = |table: &str| {
         crate::db::count(c, &format!("SELECT ifnull(MAX(rowid),0) FROM {table}"), &[])
     };

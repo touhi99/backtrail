@@ -12,7 +12,7 @@ import '@/next.css'
 
 const OPT = {
   type: [['', 'All types'], ['decision', 'Decisions'], ['step', 'Steps'], ['question', 'Questions'], ['turn', 'Turns']],
-  state: [['', 'Any state'], ['open', 'To do'], ['doing', 'In progress'], ['eyes', 'Needs your eyes'], ['proven', 'Proven'], ['confirmed', 'You confirmed'], ['said', 'Said done'], ['suggested', 'Suggested step'], ['settled', 'Settled'], ['answered', 'Answered'], ['proposed', 'Suggested'], ['rejected', 'Rejected'], ['parked', 'Not valid now']],
+  state: [['', 'Any state'], ['open', 'To do'], ['doing', 'In progress'], ['eyes', 'Needs your eyes'], ['proven', 'Proven'], ['confirmed', 'You confirmed'], ['quoted', 'On your words'], ['said', 'Said done'], ['suggested', 'Suggested step'], ['settled', 'Settled'], ['answered', 'Answered'], ['proposed', 'Suggested'], ['rejected', 'Rejected'], ['parked', 'Not valid now']],
   kind: [['', 'Any kind'], ['idea', 'Idea'], ['plan', 'Plan'], ['build', 'Build'], ['study', 'Study'], ['discussion', 'Discussion']],
 }
 const TYPE: Record<string, { icon: LucideIcon; c: string }> = {
@@ -24,10 +24,10 @@ const HELP: Record<string, string> = {
   step: 'Todos and bugs. The mark shows whether each one was proven.',
   question: 'Questions that wait for an answer. Answer them on Today or on the thread page.',
 }
-const STATE_LABEL: Record<string, string> = { proposed: 'suggested', open: 'to do', doing: 'in progress', eyes: 'needs your eyes', confirmed: 'you confirmed', said: 'said done', parked: 'not valid now' }
+const STATE_LABEL: Record<string, string> = { proposed: 'suggested', open: 'to do', doing: 'in progress', eyes: 'needs your eyes', confirmed: 'you confirmed', quoted: 'on your words', said: 'said done', parked: 'not valid now' }
 const isSuggested = (i: Item) => ['proposed', 'suggested'].includes(standing(i))
-const CLOSED = ['done', 'proven', 'confirmed', 'said', 'closed', 'answered', 'settled', 'rejected', 'parked', 'superseded']
-const STATE_C: Record<string, string> = { open: '#fbbf24', doing: '#60a5fa', done: '#34d399', proven: '#34d399', confirmed: '#34d399', said: '#8b8b95', eyes: '#fbbf24', suggested: '#8b8b95', settled: '#c084fc', answered: '#34d399', proposed: '#8b8b95', rejected: '#fb7185', parked: '#8b8b95' }
+const CLOSED = ['done', 'proven', 'confirmed', 'quoted', 'said', 'closed', 'answered', 'settled', 'rejected', 'parked', 'superseded']
+const STATE_C: Record<string, string> = { open: '#fbbf24', doing: '#60a5fa', done: '#34d399', proven: '#34d399', confirmed: '#34d399', quoted: '#34d399', said: '#8b8b95', eyes: '#fbbf24', suggested: '#8b8b95', settled: '#c084fc', answered: '#34d399', proposed: '#8b8b95', rejected: '#fb7185', parked: '#8b8b95' }
 
 export default function Items() {
   const { today } = useShell()

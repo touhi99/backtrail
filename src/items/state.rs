@@ -171,16 +171,21 @@ pub fn done(c: &Connection, id: &str) -> anyhow::Result<bool> {
             crate::proof::settle(c, id);
             Ok(true)
         }
-        "confirmed" => Ok(true),
+        "confirmed" | "quoted" => Ok(true),
         _ => anyhow::bail!("{}", crate::proof::missing(c, id)),
     }
 }
 
-pub fn confirmed(c: &Connection, id: &str, source: &str, quote: &str) -> anyhow::Result<bool> {
-    crate::proof::owner_said(c, source, quote)?;
+pub fn quoted(c: &Connection, id: &str, source: &str, quote: &str) -> anyhow::Result<bool> {
+    let since = crate::db::strings(
+        c,
+        "SELECT min(n.created, ifnull(h.ts,n.created)) FROM claims n LEFT JOIN chunks h ON h.id=n.chunk_id WHERE n.id=?1",
+        &[&id],
+    );
+    crate::proof::owner_said(c, source, quote, since.first().map_or("", String::as_str))?;
     let ok = update(
         c,
-        "UPDATE claims SET state='done', done_by='owner', answer=?2, stale=NULL, updated=?3 WHERE id=?1 AND type='step'",
+        "UPDATE claims SET state='done', done_by='quote', answer=?2, stale=NULL, updated=?3 WHERE id=?1 AND type='step'",
         &[&id, &quote.trim(), &now()],
     );
     if ok {

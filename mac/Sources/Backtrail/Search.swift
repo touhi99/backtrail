@@ -1,7 +1,7 @@
 import SwiftUI
 
 let ITEM_STATE_COLOR: [String: Color] = [
-    "open": .open, "doing": .moving, "done": .accent, "proven": .accent, "confirmed": .accent, "said": .mut, "eyes": .open, "suggested": .mut, "settled": .purple,
+    "open": .open, "doing": .moving, "done": .accent, "proven": .accent, "confirmed": .accent, "quoted": .accent, "said": .mut, "eyes": .open, "suggested": .mut, "settled": .purple,
     "answered": .accent, "proposed": .mut, "rejected": .dropped,
 ]
 let SOURCE_KIND_NAME: [String: String] = ["session": "Conversation", "note": "Note", "artifact": "Artifact", "commit": "Commits", "owner": "Typed in the app"]

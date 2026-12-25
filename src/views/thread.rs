@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{LazyLock, Mutex, OnceLock};
 
 const OPEN: [&str; 4] = ["eyes", "doing", "open", "suggested"];
-const FINISHED: [&str; 3] = ["proven", "confirmed", "said"];
+const FINISHED: [&str; 4] = ["proven", "confirmed", "quoted", "said"];
 const PAGE_MADE: usize = 12;
 
 struct Light {
@@ -744,7 +744,7 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
     let count = |list: &str| list_ids(&items, list).len();
     let counts = json!({
         "steps": items.iter().filter(|i| i.open().is_some() || i.finished().is_some()).count(),
-        "done": items.iter().filter(|i| matches!(i.label.as_str(), "proven" | "confirmed")).count(),
+        "done": items.iter().filter(|i| matches!(i.label.as_str(), "proven" | "confirmed" | "quoted")).count(),
         "said": items.iter().filter(|i| i.label == "said").count(), "open": count("open"), "asks": count("asks"),
         "proposed": count("proposed"), "rejected": count("rejected"),
         "sources": sources.len(), "artifacts": artifacts.len(), "made": made.len(),

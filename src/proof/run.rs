@@ -22,12 +22,18 @@ fn git(args: &[&str]) -> anyhow::Result<String> {
     Ok(String::from_utf8_lossy(&done.stdout).trim().to_string())
 }
 
-pub(super) struct Repo {
+pub struct Repo {
     pub name: String,
     pub branch: String,
 }
 
 impl Repo {
+    pub fn at(folder: &str) -> Option<String> {
+        git(&["-C", folder, "config", "remote.origin.url"])
+            .ok()
+            .map(|url| name_of(&url))
+    }
+
     pub fn here() -> anyhow::Result<Self> {
         let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"])?;
         if branch == "HEAD" {

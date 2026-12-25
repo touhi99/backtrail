@@ -1,10 +1,10 @@
-import { Check as Tick, CheckCheck, Circle, CircleDashed, CircleDot, CircleDotDashed, Eye, Minus, X, type LucideIcon } from 'lucide-react'
+import { Check as Tick, CheckCheck, Circle, CircleDashed, CircleDot, CircleDotDashed, Eye, MessageSquareQuote, Minus, X, type LucideIcon } from 'lucide-react'
 import { dayFmt } from '@/lib/api'
 import { stepLook } from '@/lib/next'
 import More from '@/components/More'
 import type { Check, Item, StepLabel } from '@/lib/types'
 
-const MARK: Record<StepLabel, LucideIcon> = { proven: CheckCheck, confirmed: Tick, said: CircleDotDashed, eyes: Eye, doing: CircleDot, open: Circle, suggested: CircleDashed, closed: Minus }
+const MARK: Record<StepLabel, LucideIcon> = { proven: CheckCheck, confirmed: Tick, quoted: MessageSquareQuote, said: CircleDotDashed, eyes: Eye, doing: CircleDot, open: Circle, suggested: CircleDashed, closed: Minus }
 const CHECK: Record<Check['state'], [LucideIcon, string]> = { passed: [Tick, '#34d399'], failed: [X, '#fb7185'], eyes: [Eye, '#fbbf24'], unrun: [Minus, '#8b8b95'], unsaved: [Minus, '#8b8b95'] }
 
 export function StepMark({ i }: { i: Item }) {
@@ -26,7 +26,7 @@ const said = (k: Check) => {
   if (k.state === 'unsaved') return 'Ran with unsaved changes, so it does not count'
   if (k.state === 'failed') return `Failed on ${day}`
   if (k.owner) return `You: ${k.output ?? ''}`
-  return `${k.failed_before ? 'Failed before, passes now, ' : 'Passed '}${day}${k.kind === 'merge' && k.sha ? ` for ${k.sha.slice(0, 7)}` : ''}`
+  return `${k.failed_before ? 'Failed before, passes now, ' : 'Never seen failing, passed '}${day}${k.kind === 'merge' && k.sha ? ` for ${k.sha.slice(0, 7)}` : ''}`
 }
 
 export function ProofLines({ checks }: { checks?: Check[] }) {

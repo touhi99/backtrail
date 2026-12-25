@@ -268,7 +268,7 @@ pub fn packet(c: &Connection, thread: &str) {
         &format!(
             "SELECT n.id, p.label, substr(COALESCE(NULLIF(n.asserted_at,''), n.created),1,10) AS d, n.thread, n.title
              FROM claims n JOIN step_stat p ON p.id=n.id
-             WHERE n.thread IN ({f}) AND p.label IN ('proven','confirmed','said')
+             WHERE n.thread IN ({f}) AND p.label IN ('proven','confirmed','quoted','said')
              ORDER BY d DESC LIMIT 200"
         ),
         &["id", "label", "d", "thread", "title"],

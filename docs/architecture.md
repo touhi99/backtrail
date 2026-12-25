@@ -93,7 +93,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
   `held|<reason>` for one it left for review. New claim ids carry a 64-bit hash (`d-` plus 16 hex digits); ids from
   before database version 1 keep their 32-bit hash.
 - `checks` holds what has to be true and how to see it; `proofs` holds each run. A step is `proven` when all its checks
-  pass on the latest run and one ran on the live app, `confirmed` when the user ticked it or their quoted words say so,
+  pass on the latest run and one ran on the live app, `confirmed` when the user ticked it, `quoted` when an agent closed it on a later line of the user, shown with it,
   and `said` when only an agent, a session or a commit reports it.
 - `state` claims are from before database version 5. New ones are refused, since a stored copy of how something is now
   goes out of date; the ones nobody had confirmed are parked as `superseded`.

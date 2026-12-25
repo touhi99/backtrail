@@ -92,7 +92,7 @@ fn doubtful_steps(c: &Connection, homes: &[Home]) {
     for st in rows(
         c,
         "SELECT n.id, ifnull(n.thread,'') AS thread, n.title FROM claims n JOIN step_stat p ON p.id=n.id
-          WHERE p.label IN ('proven','confirmed','said') ORDER BY n.updated",
+          WHERE p.label IN ('proven','confirmed','quoted','said') ORDER BY n.updated",
         &[],
     ) {
         let Some(source) = closing_session(c, s(&st, "id")) else {

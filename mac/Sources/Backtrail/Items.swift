@@ -2,7 +2,7 @@ import SwiftUI
 
 private let OPT: [String: [(String, String)]] = [
     "type": [("", "All types"), ("decision", "Decisions"), ("step", "Steps"), ("question", "Questions"), ("turn", "Turns")],
-    "state": [("", "Any state"), ("open", "To do"), ("doing", "In progress"), ("eyes", "Needs your eyes"), ("proven", "Proven"), ("confirmed", "You confirmed"), ("said", "Said done"), ("settled", "Settled"),
+    "state": [("", "Any state"), ("open", "To do"), ("doing", "In progress"), ("eyes", "Needs your eyes"), ("proven", "Proven"), ("confirmed", "You confirmed"), ("quoted", "On your words"), ("said", "Said done"), ("settled", "Settled"),
               ("answered", "Answered"), ("suggested", "Suggested step"), ("proposed", "Suggested"), ("rejected", "Rejected"), ("parked", "Not valid now")],
     "kind": [("", "Any kind"), ("idea", "Idea"), ("plan", "Plan"), ("build", "Build"), ("study", "Study"), ("discussion", "Discussion")],
 ]
@@ -15,10 +15,10 @@ private let ITEM_HELP: [String: String] = [
     "step": "Todos and bugs. The mark shows whether each one was proven.",
     "question": "Questions that wait for an answer. Answer them on Today or on the thread page.",
 ]
-let STATE_LABEL = ["proposed": "suggested", "open": "to do", "doing": "in progress", "eyes": "needs your eyes", "confirmed": "you confirmed", "said": "said done", "parked": "not valid now"]
-private let CLOSED: Set<String> = ["done", "proven", "confirmed", "said", "closed", "answered", "settled", "rejected", "parked", "superseded"]
+let STATE_LABEL = ["proposed": "suggested", "open": "to do", "doing": "in progress", "eyes": "needs your eyes", "confirmed": "you confirmed", "quoted": "on your words", "said": "said done", "parked": "not valid now"]
+private let CLOSED: Set<String> = ["done", "proven", "confirmed", "quoted", "said", "closed", "answered", "settled", "rejected", "parked", "superseded"]
 private let ROW_STATE_COLOR: [String: Color] = [
-    "open": .open, "doing": .moving, "done": .accent, "proven": .accent, "confirmed": .accent, "said": .mut, "eyes": .open, "suggested": .mut, "settled": .purple, "answered": .accent,
+    "open": .open, "doing": .moving, "done": .accent, "proven": .accent, "confirmed": .accent, "quoted": .accent, "said": .mut, "eyes": .open, "suggested": .mut, "settled": .purple, "answered": .accent,
     "proposed": .mut, "rejected": .dropped, "parked": .mut,
 ]
 

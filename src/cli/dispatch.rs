@@ -182,7 +182,7 @@ pub(super) fn run() {
         }
         "done" => report_or_fail(
             if a.has("--quote") {
-                items::confirmed(&c, &a.at(1, "id"), &a.text("--source"), &a.text("--quote"))
+                items::quoted(&c, &a.at(1, "id"), &a.text("--source"), &a.text("--quote"))
             } else {
                 items::done(&c, &a.at(1, "id"))
             },
