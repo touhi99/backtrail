@@ -1,4 +1,5 @@
 use crate::items::{self, Verdict};
+use crate::proof::Verdict as Seen;
 use crate::search::Filters;
 use crate::{db, kg, search, views};
 use rusqlite::Connection;
@@ -15,6 +16,12 @@ const WORKERS: usize = 4;
 #[folder = "app/dist/"]
 #[allow_missing = true]
 struct Assets;
+
+fn png_reply(bytes: Vec<u8>) -> Reply {
+    Response::from_data(bytes).with_header(
+        Header::from_bytes("Content-Type", "image/png").expect("static header is valid"),
+    )
+}
 
 fn asset(path: &str) -> Option<Reply> {
     let name = path.trim_start_matches('/');
@@ -221,6 +228,14 @@ fn post(c: &Connection, path: &str, body: &Value) -> Option<Value> {
             "owner",
         )),
         "/api/notyet" => done(items::not_yet(c, id)),
+        "/api/seen" => {
+            let verdict = if flag("works") {
+                Seen::Works
+            } else {
+                Seen::Broken
+            };
+            done(crate::proof::clicked(c, id, verdict))
+        }
         "/api/keep" => done(items::still_wanted(c, id)),
         "/api/answer" => done_or_error(items::answer(c, id, text("text").trim()).map(done)),
         "/api/add" => {
@@ -314,6 +329,10 @@ fn handle(c: &Connection, rq: &mut Request) -> Reply {
                 };
                 error_reply(404, message)
             });
+        }
+        Method::Get if path == "/api/proof/picture" => {
+            return crate::proof::picture(c, Query::parse(&url).id("id"))
+                .map_or_else(|| error_reply(404, "not found"), png_reply);
         }
         Method::Get => get(c, path, &Query::parse(&url)),
         Method::Post => {

@@ -6,7 +6,7 @@ use rusqlite::{Connection, params};
 pub fn tick(c: &Connection, id: &str) -> bool {
     let ok = update(
         c,
-        "UPDATE claims SET state=CASE state WHEN 'done' THEN 'open' ELSE 'done' END, done_by='owner', updated=?2
+        "UPDATE claims SET state=CASE WHEN state='done' AND done_by='owner' THEN 'open' ELSE 'done' END, done_by='owner', updated=?2
          WHERE id=?1 AND type='step'",
         &[&id, &now()],
     );
@@ -32,11 +32,11 @@ pub fn toggle_doing(c: &Connection, id: &str) -> bool {
 pub fn not_yet(c: &Connection, id: &str) -> bool {
     let ok = update(
         c,
-        "UPDATE claims SET state='open', done_by=NULL, answer=NULL, updated=?2 WHERE id=?1 AND state='looks_done'",
+        "UPDATE claims SET state='open', done_by=NULL, answer=NULL, updated=?2 WHERE id=?1 AND state IN ('looks_done','done')",
         &[&id, &now()],
     );
     if ok {
-        logw(c, "owner", "not-yet", id, "dismissed looks-done");
+        logw(c, "owner", "not-yet", id, "dismissed said-done");
     }
     ok
 }
@@ -164,39 +164,83 @@ pub fn supersede(c: &Connection, id: &str, reason: &str) -> bool {
     ok
 }
 
-pub fn done(c: &Connection, id: &str, by: &str, proof: &str) -> anyhow::Result<bool> {
-    if by != "owner" && proof.trim().is_empty() {
-        anyhow::bail!("a step closed by Claude or evidence needs --proof");
+pub fn done(c: &Connection, id: &str) -> anyhow::Result<bool> {
+    match crate::proof::label(c, id).as_str() {
+        "" => Ok(false),
+        "proven" => {
+            crate::proof::settle(c, id);
+            Ok(true)
+        }
+        "confirmed" | "quoted" => Ok(true),
+        _ => anyhow::bail!("{}", crate::proof::missing(c, id)),
     }
+}
+
+pub fn quoted(c: &Connection, id: &str, source: &str, quote: &str) -> anyhow::Result<bool> {
+    let since = crate::db::strings(
+        c,
+        "SELECT min(n.created, ifnull(h.ts,n.created)) FROM claims n LEFT JOIN chunks h ON h.id=n.chunk_id WHERE n.id=?1",
+        &[&id],
+    );
+    crate::proof::owner_said(c, source, quote, since.first().map_or("", String::as_str))?;
     let ok = update(
         c,
-        "UPDATE claims SET state='done', done_by=?2, answer=?3, updated=?4 WHERE id=?1 AND type='step'",
-        &[&id, &by, &proof, &now()],
+        "UPDATE claims SET state='done', done_by='quote', answer=?2, stale=NULL, updated=?3 WHERE id=?1 AND type='step'",
+        &[&id, &quote.trim(), &now()],
     );
     if ok {
-        logw(c, by, "done", id, proof);
+        logw(
+            c,
+            "owner",
+            "done",
+            id,
+            &format!("{source}: {}", quote.trim()),
+        );
+        logw(
+            c,
+            "proof",
+            "quoted",
+            id,
+            &format!("{} {}", crate::proof::session(), quote.trim()),
+        );
     }
     Ok(ok)
 }
 
-pub fn built(
-    c: &Connection,
-    id: &str,
-    evidence: &str,
-    check: Option<String>,
-) -> anyhow::Result<bool> {
-    let evidence = clip(evidence, 300);
-    if evidence.trim().is_empty() {
-        anyhow::bail!("--evidence is required");
+pub fn said_done(c: &Connection, id: &str, by: &str, words: &str) -> bool {
+    let ok = update(
+        c,
+        "UPDATE claims SET state='looks_done', done_by=?2, answer=?3, updated=?4
+         WHERE id=?1 AND type='step' AND state IN ('open','doing','proposed')",
+        &[&id, &by, &words, &now()],
+    );
+    if ok {
+        logw(c, by, "said-done", id, words);
+        crate::proof::settle(c, id);
+    }
+    ok
+}
+
+pub fn reopen(c: &Connection, id: &str, reason: &str) -> anyhow::Result<bool> {
+    let reason = clip(reason, 200);
+    if reason.trim().is_empty() {
+        anyhow::bail!("--reason is required");
+    }
+    if crate::proof::label(c, id) == "proven" {
+        anyhow::bail!(
+            "every check of it passed. State a check that shows what is still broken: `bt prove add --step {id}`"
+        );
     }
     let ok = update(
         c,
-        "UPDATE claims SET state='looks_done', done_by='claude', answer=?2, updated=?3, check_how=coalesce(?4,check_how)
-         WHERE id=?1 AND type='step' AND state IN ('open','doing')",
-        &[&id, &evidence, &now(), &check.map(|t| clip(&t, 300))],
+        "UPDATE claims SET state=CASE state WHEN 'proposed' THEN 'proposed' ELSE 'open' END,
+                stale=CASE state WHEN 'proposed' THEN 'live|'||?2 END, done_by=NULL, answer=NULL, updated=?3
+         WHERE id=?1 AND type='step' AND ifnull(done_by,'')!='owner'
+           AND (state IN ('done','looks_done') OR (state='proposed' AND stale LIKE 'done|%'))",
+        &[&id, &reason, &now()],
     );
     if ok {
-        logw(c, "claude", "built", id, &evidence);
+        logw(c, "agent", "reopen", id, &reason);
     }
     Ok(ok)
 }

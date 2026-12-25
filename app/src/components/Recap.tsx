@@ -4,6 +4,7 @@ import { dayFmt, post } from '@/lib/api'
 import { you } from '@/components/Story'
 import { range } from '@/components/Chapters'
 import Climb from '@/components/Climb'
+import { stepLook } from '@/lib/next'
 import type { Item, Recap as RecapT, ThreadDetail } from '@/lib/types'
 
 const DAY = 864e5
@@ -24,33 +25,26 @@ export const STATUS: Record<RecapT['status'], { label: string; c: string }> = {
   dropped: { label: 'Dropped', c: '#8b8b95' },
 }
 
-export const STEP_LOOK: Record<string, { label: string; c: string }> = {
-  proposed: { label: 'Suggested', c: '#a9a3ff' },
-  open: { label: 'To do', c: '#f1f0f7' },
-  doing: { label: 'In progress', c: '#60a5fa' },
-  looks_done: { label: 'Built, check it', c: '#fbbf24' },
-}
-
 export const builtOn = (i: Item, last: string) => {
   const u = (i.updated ?? i.created ?? '').slice(0, 10)
   return last && u > last ? last : u
 }
 
 function NextRow({ i, part, done, big }: { i: Item; part?: string; done: () => void; big?: boolean }) {
-  const look = STEP_LOOK[i.state] ?? STEP_LOOK.open
+  const look = stepLook(i)
   const run = async (url: string, body: Record<string, unknown>) => { await post(url, body); done() }
   return (
     <div className={big ? 'flex flex-col-reverse gap-3' : 'flex flex-col gap-1 rounded-xl border border-line bg-white/[.025] px-3.5 py-2.5'}>
       <div className="flex items-center gap-2 text-cap">
-        <span className="font-semibold" style={{ color: look.c }}>{look.label}</span>
+        <span className="font-semibold" style={{ color: look.color }} title={look.hint}>{look.label}</span>
         {part && <span className="truncate rounded-md bg-white/[.06] px-1.5 py-px text-soft">{part}</span>}
         <span className="ml-auto flex shrink-0 gap-1">
           {i.state === 'proposed' && <>
             <button className={`btn sm ok ${big ? '!h-8 !px-3.5' : '!h-6'}`} onClick={() => run('/api/review', { id: i.id, accept: true })}><Check size={12} />Keep</button>
             <button className={`btn sm ghost ${big ? '!h-8' : '!h-6'}`} title="Not needed. Kept on file, out of the list." onClick={() => run('/api/review', { id: i.id, accept: false, park: true, reason: 'Skipped from the project page' })}>Skip</button>
           </>}
-          {(i.state === 'open' || i.state === 'doing') && <button className={`btn sm ok ${big ? '!h-8 !px-3.5' : '!h-6'}`} onClick={() => run('/api/tick', { id: i.id })}><Check size={12} />Done</button>}
-          {i.state === 'looks_done' && <button className={`btn sm ok ${big ? '!h-8 !px-3.5' : '!h-6'}`} onClick={() => run('/api/tick', { id: i.id })}><Check size={12} />It works</button>}
+          {(i.label === 'open' || i.label === 'doing') && <button className={`btn sm ok ${big ? '!h-8 !px-3.5' : '!h-6'}`} onClick={() => run('/api/tick', { id: i.id })}><Check size={12} />Done</button>}
+          {i.label === 'eyes' && <button className={`btn sm ok ${big ? '!h-8 !px-3.5' : '!h-6'}`} onClick={() => run('/api/tick', { id: i.id })}><Check size={12} />It works</button>}
         </span>
       </div>
       <div className={big ? 'line-clamp-3 text-[18px] font-semibold leading-snug' : 'line-clamp-2 text-body font-medium leading-snug'} title={i.title}>{you(i.title)}</div>

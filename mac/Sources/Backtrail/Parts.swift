@@ -10,7 +10,7 @@ struct PartMark: Identifiable {
     let last: String
     var day: String { kind == .built ? builtOn(i, last) : String((i["source_ts"].s ?? i["created"].str).prefix(10)) }
     var tip: String {
-        let k = switch kind { case .decision: "Decided"; case .built: "Built"; case .open: "To do"; case .suggested: "Suggested" }
+        let k = switch kind { case .decision: "Decided"; case .built: i["label"].str == "said" ? "Said done" : "Built"; case .open: "To do"; case .suggested: "Suggested" }
         return "\(k), \(dayFmt(day)): \(youText(i["title"].str))"
     }
 }
@@ -23,8 +23,7 @@ private func marks(_ p: J, _ byId: [String: J], _ last: String) -> [PartMark] {
     }
     for id in p["steps"].arr.map(\.str) {
         guard let i = byId[id], !gone.contains(i["state"].str) else { continue }
-        let st = i["state"].str
-        out.append(PartMark(i: i, kind: isDone(st) ? .built : st == "proposed" ? .suggested : .open, last: last))
+        out.append(PartMark(i: i, kind: isFinished(i) ? .built : i["label"].str == "suggested" ? .suggested : .open, last: last))
     }
     return out.sorted { $0.day < $1.day }
 }
@@ -132,8 +131,8 @@ private struct PartLane: View {
                                 MarkGlyph(m: m, color: color)
                                 Text(youText(m.i["title"].str)).foregroundStyle(m.kind == .built ? Color.soft : Color.ink)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text(m.kind == .built ? dayFmt(m.day) : NEXT_LOOK[m.i["state"].str]?.0 ?? "")
-                                    .font(.system(size: 11.5)).foregroundStyle(NEXT_LOOK[m.i["state"].str]?.1 ?? Color.mut)
+                                Text(m.kind == .built ? dayFmt(m.day) : stepLook(m.i).name)
+                                    .font(.system(size: 11.5)).foregroundStyle(stepLook(m.i).color)
                             }
                             .font(.system(size: 13.5))
                         }

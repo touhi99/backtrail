@@ -8,6 +8,24 @@ export type ClaimEdge = {
   reason: string
 }
 
+export type StepLabel = 'proven' | 'confirmed' | 'quoted' | 'said' | 'eyes' | 'doing' | 'open' | 'suggested' | 'closed'
+
+export type Check = {
+  id: string
+  claim: string
+  kind: 'merge' | 'live' | 'eyes'
+  state: 'passed' | 'failed' | 'unrun' | 'unsaved' | 'eyes'
+  place: string | null
+  command: string | null
+  output: string | null
+  sha: string | null
+  owner: number | null
+  proof_id: number | null
+  checked_at: string | null
+  failed_before: number
+  pictured: number
+}
+
 export type Item = {
   id: string
   type: ItemType
@@ -16,6 +34,8 @@ export type Item = {
   title: string
   body: string
   state: string
+  label: StepLabel | null
+  checks?: Check[]
   origin: string
   tag: string | null
   done_by: string | null
@@ -52,7 +72,10 @@ export type ThreadStat = {
   open_questions: number
   open_q: number
   open_s: number
+  suggested_s: number
+  eyes_s: number
   done_s: number
+  said_s: number
   parent: string | null
 }
 
@@ -126,7 +149,7 @@ export type ThreadDetail = {
   chapters: ChapterGroup[]
   turns: { day: string; old: string; new: string }[]
   made: MadeRow[]
-  counts: { steps: number; done: number; open: number; asks: number; proposed: number; rejected: number; sources: number; artifacts: number; made: number }
+  counts: { steps: number; done: number; said: number; open: number; asks: number; proposed: number; rejected: number; sources: number; artifacts: number; made: number }
   focus: FileFocus | null
 }
 
@@ -181,7 +204,7 @@ export type Today = {
   pending: PendingSource[]
   waiting: Item[]
   asks: Item[]
-  looks: Item[]
+  eyes: { id: string; claim: string; place: string; step: string; title: string; thread: string }[]
   threads: ThreadStat[]
   moved: MovedSource[]
   stale: StaleWork[]

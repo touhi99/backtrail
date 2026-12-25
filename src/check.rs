@@ -127,12 +127,8 @@ pub fn check(c: &Connection) {
         );
     }
     println!(
-        "steps waiting on the owner as 'looks done?': {}",
-        count(
-            c,
-            "SELECT COUNT(*) FROM claims WHERE state='looks_done'",
-            &[]
-        )
+        "steps said to be done with nothing that checked it: {}",
+        count(c, "SELECT COUNT(*) FROM step_stat WHERE label='said'", &[])
     );
     crate::docstale::summary(c);
     crate::prs::audit::report(c);
@@ -254,8 +250,9 @@ pub fn match_commits(c: &Connection) {
             )
             .expect("write to database");
             logw(c, "check", "looks-done", id, commit);
+            crate::proof::settle(c, id);
             println!(
-                "looks done? [{}] {}  <-  {commit}",
+                "said done [{}] {}  <-  {commit}",
                 s(step, "thread"),
                 s(step, "title")
             );
@@ -263,7 +260,7 @@ pub fn match_commits(c: &Connection) {
         }
     }
     println!(
-        "{compared} open steps compared with commits; {marked} marked 'looks done?' (an ordered two-word phrase from the step title must appear in a later commit; the owner confirms)"
+        "{compared} open steps compared with commits; {marked} marked as said done (an ordered two-word phrase from the step title must appear in a later commit)"
     );
 }
 

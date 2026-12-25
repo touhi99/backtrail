@@ -10,7 +10,7 @@ import '@/next.css'
 
 const KIND = [['', 'Any source'], ['session', 'Conversations'], ['note', 'Notes'], ['artifact', 'Artifacts'], ['commit', 'Commits']]
 const STATE = [['', 'Any item state'], ['open', 'Open'], ['done', 'Done'], ['settled', 'Settled'], ['answered', 'Answered'], ['proposed', 'Suggested'], ['rejected', 'Rejected']]
-const STATE_C: Record<string, string> = { open: '#fbbf24', doing: '#60a5fa', done: '#34d399', looks_done: '#34d399', settled: '#c084fc', answered: '#34d399', proposed: '#8b8b95', rejected: '#fb7185' }
+const STATE_C: Record<string, string> = { open: '#fbbf24', doing: '#60a5fa', done: '#34d399', proven: '#34d399', confirmed: '#34d399', quoted: '#34d399', said: '#8b8b95', eyes: '#fbbf24', suggested: '#8b8b95', settled: '#c084fc', answered: '#34d399', proposed: '#8b8b95', rejected: '#fb7185' }
 const KEYS = ['thread', 'kind', 'state', 'from', 'to', 'mode'] as const
 
 export default function Search({ initial, scope }: { initial: string; scope: string }) {

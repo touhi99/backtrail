@@ -30,10 +30,12 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | chunk | A piece of a source's text, at most 2,400 characters; the unit that search ranks and a claim quotes |
 | claim | One statement in the graph, citing a chunk and a quote from it |
 | item | A claim the user works with: a decision, step, question or turn (a change of direction, with the old and new state in its body) |
-| graph claim | A `state` (how something is), `rationale` (why a decision was made) or `relation` (between two threads) claim |
+| check | What has to be true for a step or a pull request, with the command that shows it, or the place where the user looks |
+| proof | One run of a check: exit code, output, time, commit, and a picture when the check makes one. Only a run or the user's own words make one |
+| graph claim | A `rationale` (why a decision was made) or `relation` (between two threads) claim |
 | entity | A project, tool, model or topic that claims are about |
 | proposed, settled | A model files claims as proposed; the user settles a decision by stating it, accepting it in an app or writing it in a note |
-| keep rule | Settles a proposed decision, state or rationale claim automatically when the user typed it in a session, unless it cites the same quote as an earlier claim of the same type in the same thread, or its title shares three or more words with one; then it is held: the resolver looks for a repeat, and the reverse check settles a held decision and marks the older ones it replaces |
+| keep rule | Settles a proposed decision or rationale claim automatically when the user typed it in a session, unless it cites the same quote as an earlier claim of the same type in the same thread, or its title shares three or more words with one; then it is held: the resolver looks for a repeat, and the reverse check settles a held decision and marks the older ones it replaces |
 | extraction | A model reading a session and proposing claims |
 | resolve | A model linking a new claim to earlier ones: a repeat, an answer to an open question, or a decision it reverses |
 | sweep | The background job that runs extraction, resolve, the GitHub check and step closing |
@@ -53,6 +55,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `views/` | Read-only page data (`brief.rs`, `today.rs`, `thread.rs`, `browse.rs`, `graph.rs`, `focus.rs`), with shared queries in `mod.rs`. `decided()` lists a project's latest settled decisions still in force, with who confirmed each; the brief uses it, and `/api/thread/page` falls back to it when the recap names no rules. `/api/thread/page` returns a project page of fixed size: the recap, counts, the climb chart's per-day totals, chapter groups and the items those name. Long lists (steps, suggestions, decisions, sources, artifacts, made) come from `/api/thread/list` a page at a time, so opening a project costs the same at a year of history as at a week. |
 | `search.rs` | Hybrid chunk search (BM25 and vectors, merged by reciprocal rank fusion) and the item index. |
 | `check.rs` | `check`, `check --pairs`, `match`, `artifacts`, `show` and `log`. |
+| `proof/` | Checks and their runs: stating one and closing or opening its step (`mod.rs`), running it (`run.rs`), whether a commit is proven (`gate.rs`) and the text the user sees (`report.rs`). `check_stat` and `step_stat` in `sql/views.sql` turn them into one label that the CLI, the MCP server and both apps show. |
 | `prs/` | `bt prs`: GitHub state of linked PRs through `gh pr list`, one call per repo (`mod.rs`), and the PR part of `bt check` (`audit.rs`). |
 | `coverage.rs` | Session states (`complete`, `running`, `unread`, `behind`, `failed`, `excluded`) for `status`, the brief and the extraction queue. |
 | `server.rs` | Local HTTP server (`tiny_http`, loopback only): routes, request guard and the background scan. Each route calls one function. Four workers answer requests, each with its own database connection. |
@@ -89,6 +92,11 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
   replaced item points at its replacement in `superseded_by`. `review` is `auto` for a claim the keep rule kept and
   `held|<reason>` for one it left for review. New claim ids carry a 64-bit hash (`d-` plus 16 hex digits); ids from
   before database version 1 keep their 32-bit hash.
+- `checks` holds what has to be true and how to see it; `proofs` holds each run. A step is `proven` when all its checks
+  pass on the latest run and one ran on the live app, `confirmed` when the user ticked it, `quoted` when an agent closed it on a later line of the user, shown with it,
+  and `said` when only an agent, a session or a commit reports it.
+- `state` claims are from before database version 5. New ones are refused, since a stored copy of how something is now
+  goes out of date; the ones nobody had confirmed are parked as `superseded`.
 - `threads` holds the projects (name, state, area, kind, summary).
 - `entities`, `entity_aliases` and `claim_about` say what a claim is about. Decisions are linked to entities by whole-word
   alias match; `state`, `rationale` and `relation` claims name their entities when they are filed.

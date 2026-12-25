@@ -21,7 +21,7 @@ extension J: Identifiable {
 }
 
 enum API {
-    static let base = "http://127.0.0.1:8799"
+    static let base = Snapshot.env["BACKTRAIL_URL"] ?? "http://127.0.0.1:8799"
     private static let allowed: CharacterSet = {
         var c = CharacterSet.urlQueryAllowed
         c.remove(charactersIn: "&+=?#")

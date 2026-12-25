@@ -5,6 +5,7 @@ import '@xyflow/react/dist/style.css'
 import { ArrowLeft, Bug, CircleHelp, ExternalLink, FileText, ListTodo, Plus, Scale, Sparkles, X } from 'lucide-react'
 import { post, STATE, useApi } from '@/lib/api'
 import { useShell } from '@/components/Shell'
+import { isFinished, stepLook } from '@/lib/next'
 import type { LucideIcon } from 'lucide-react'
 import type { Done, Focus, FocusNote, Item, ThreadStat } from '@/lib/types'
 
@@ -50,12 +51,12 @@ function NoteCard({ data: n }: NodeProps<Node<NoteData>>) {
 const ITEM_ICON: Record<string, LucideIcon> = { question: CircleHelp, step: ListTodo, decision: Scale, turn: ListTodo }
 function ItemCard({ data: i }: NodeProps<Node<ItemData>>) {
   const Icon = i.tag === 'bug' ? Bug : ITEM_ICON[i.type] ?? ListTodo
-  const color = i.type === 'question' ? 'var(--color-open)' : i.state === 'done' ? 'var(--color-built)' : i.tag === 'bug' ? 'var(--color-dropped)' : 'var(--color-mut)'
+  const color = i.type === 'question' ? 'var(--color-open)' : isFinished(i) ? stepLook(i).color : i.tag === 'bug' ? 'var(--color-dropped)' : 'var(--color-mut)'
   return (
     <div className={`node-card w-[250px] rounded-2xl border border-line bg-panel px-3 py-2.5 ${i.sel ? 'sel' : ''}`} style={{ opacity: i.dim ? 0.3 : 1 }}>
       <H />
-      <div className="flex items-start gap-2.5"><span className="nx-glyph mt-px size-6 shrink-0 !rounded-lg" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}><Icon size={13} /></span><span className={`line-clamp-2 text-fine leading-[1.3] ${i.state === 'done' ? 'text-mut line-through' : ''}`}>{i.title}</span></div>
-      <div className="mt-1.5 flex items-center gap-1.5 text-cap text-mut"><span className="capitalize">{i.type}</span>{i.state === 'doing' && <span className="text-moving">doing</span>}{i.state === 'looks_done' && <span className="text-accent">looks done?</span>}{i.state === 'proposed' && <span className="text-moving">suggested</span>}</div>
+      <div className="flex items-start gap-2.5"><span className="nx-glyph mt-px size-6 shrink-0 !rounded-lg" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}><Icon size={13} /></span><span className={`line-clamp-2 text-fine leading-[1.3] ${isFinished(i) ? `text-mut ${i.label === 'said' ? '' : 'line-through'}` : ''}`}>{i.title}</span></div>
+      <div className="mt-1.5 flex items-center gap-1.5 text-cap text-mut"><span className="capitalize">{i.type}</span>{i.label && i.label !== 'open' ? <span style={{ color: stepLook(i).color }}>{stepLook(i).label}</span> : i.state === 'proposed' && <span className="text-moving">Suggested</span>}</div>
     </div>
   )
 }
@@ -151,9 +152,9 @@ function Panel({ f, sel, close, reload, pick }: { f: Focus; sel: Sel; close: () 
       {src && <button className="row-hover -mx-2 mt-3 flex w-[calc(100%+16px)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-body" onClick={() => pick({ kind: 'note', id: src.id })}><FileText size={14} className="text-mut" /><span className="truncate">From {src.title}</span></button>}
       {it.source_id && <Link className="mt-1 block text-fine text-mut hover:text-ink" to={`/source/${it.source_id}${it.chunk_id ? `?c=${it.chunk_id}` : ''}`}>Open the cited passage</Link>}
       <div className="mt-4 flex flex-wrap gap-2">
-        {it.type === 'step' && it.state !== 'done' && <button className="btn sm primary" onClick={async () => { await post('/api/tick', { id: it.id }); reload() }}>Mark done</button>}
+        {it.type === 'step' && it.label !== 'proven' && it.label !== 'confirmed' && <button className="btn sm primary" onClick={async () => { await post('/api/tick', { id: it.id }); reload() }}>Mark done</button>}
         {it.type === 'step' && (it.state === 'open' || it.state === 'doing') && <button className="btn sm" onClick={async () => { await post('/api/doing', { id: it.id }); reload() }}>{it.state === 'doing' ? 'Stop' : 'Start'}</button>}
-        {it.type === 'step' && it.state === 'looks_done' && <button className="btn sm" onClick={async () => { await post('/api/notyet', { id: it.id }); reload() }}>Not yet</button>}
+        {it.type === 'step' && it.label === 'said' && it.state !== 'proposed' && <button className="btn sm" onClick={async () => { await post('/api/notyet', { id: it.id }); reload() }}>Not done</button>}
         {it.state === 'proposed' && <><button className="btn sm primary" onClick={async () => { await post('/api/review', { id: it.id, accept: true }); reload() }}>Accept</button><button className="btn sm" onClick={async () => { const reason = prompt('Why reject?') ?? ''; await post('/api/review', { id: it.id, accept: false, reason }); reload() }}>Reject</button></>}
       </div>
       {it.type === 'question' && it.state === 'open' && <form className="mt-4 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const r = await post<Done>('/api/answer', { id: it.id, text: ans }); if (r.ok) { setAns(''); reload() } }}><input className="input" maxLength={320} placeholder="Your answer" value={ans} onChange={(e) => setAns(e.target.value)} /><button className="btn primary">Answer</button></form>}

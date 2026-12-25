@@ -91,8 +91,8 @@ fn doubtful_steps(c: &Connection, homes: &[Home]) {
     let mut backed = 0;
     for st in rows(
         c,
-        "SELECT id, ifnull(thread,'') AS thread, title FROM claims
-          WHERE type='step' AND state IN ('done','looks_done') ORDER BY updated",
+        "SELECT n.id, ifnull(n.thread,'') AS thread, n.title FROM claims n JOIN step_stat p ON p.id=n.id
+          WHERE p.label IN ('proven','confirmed','quoted','said') ORDER BY n.updated",
         &[],
     ) {
         let Some(source) = closing_session(c, s(&st, "id")) else {

@@ -73,7 +73,7 @@ Search ranks chunks by keyword (BM25) and, when the embedding server answers, by
 are merged by reciprocal rank fusion. Each chunk's score is then adjusted by its thread's state (dropped or parked
 lowers it) and by whether a kept, suggested or rejected item cites the chunk or its source. The result lists these
 reasons. Filed items are searched in a separate index over title and body and listed
-kept states first (settled, done, open, answered, looks done, doing), then proposed and superseded ones, each group by
+kept states first (settled, finished, open, answered, doing), then proposed and superseded ones, each group by
 text relevance. Each item shows the day it was said; a settled decision that a newer held one may change shows that one
 below it as `may be changed by`, and a superseded item shows its replacement as `replaced by`. `kg find` orders claims the same way: active, then proposed, then superseded.
 In both, a proposed claim that the user did not say shows as `not checked` and comes after the user's own proposed ones.

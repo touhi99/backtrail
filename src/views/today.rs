@@ -6,9 +6,10 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 pub fn today(c: &Connection) -> Value {
-    let looks_done = rows(
+    let eyes = rows(
         c,
-        "SELECT * FROM item WHERE type='step' AND state='looks_done'",
+        "SELECT k.id, k.claim, k.place, k.step, n.title, n.thread FROM check_stat k JOIN claims n ON n.id=k.step
+         JOIN step_stat p ON p.id=k.step WHERE k.state='eyes' AND p.label='eyes' ORDER BY k.created",
         &[],
     );
     let recent = rows(
@@ -64,7 +65,7 @@ pub fn today(c: &Connection) -> Value {
     .collect();
     json!({
         "todo": todo, "pending": pending,
-        "waiting": waiting_on_owner(c), "asks": waiting_on_claude(c), "looks": looks_done,
+        "waiting": waiting_on_owner(c), "asks": waiting_on_claude(c), "eyes": eyes,
         "threads": threads(c), "moved": moved, "stale": stale(c), "totals": totals[0], "date": now(),
     })
 }

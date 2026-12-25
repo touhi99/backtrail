@@ -1,10 +1,5 @@
 import SwiftUI
 
-let STEP_STATUS: [String: (String, Color, String)] = [
-    "doing": ("In progress", .moving, "You marked it in progress. Claude does not set this."),
-    "looks_done": ("Built, check it", .accent, "Claude or a commit says it is built. Confirm it works, or say not yet."),
-]
-
 struct ThreadView: View {
     @EnvironmentObject var store: Store
     let name: String
@@ -128,6 +123,11 @@ struct ThreadView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func finished(_ counts: J) -> String {
+        let said = counts["said"].int
+        return "\(counts["open"].int) open, \(counts["done"].int) done" + (said > 0 ? ", \(said) said done but not proven" : "")
+    }
+
     @ViewBuilder private func filed(_ d: J, _ c: Color) -> some View {
         let counts = d["counts"]
         let suggested = counts["proposed"].int
@@ -173,20 +173,20 @@ struct ThreadView: View {
                 HStack {
                     Text("Steps").font(.system(size: 15, weight: .semibold))
                     Spacer()
-                    Text("\(counts["done"].int) of \(counts["steps"].int) done").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Color.mut)
+                    Text(finished(counts)).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Color.mut)
                 }
                 .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
                 if counts["open"].int == 0 {
                     Text("No open steps.").font(.system(size: 13)).foregroundStyle(Color.mut).padding(.horizontal, 20).padding(.bottom, 16)
                 }
                 PagedRows(name, "open", size: 10) { s in StepRow(s: s, color: c) }
-                if counts["done"].int > 0 {
+                if counts["done"].int + counts["said"].int > 0 {
                     Divider().overlay(Color.line)
                     Button { withAnimation(.easeOut(duration: 0.15)) { showDone.toggle() } } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(showDone ? 90 : 0))
-                            Text("Done")
-                            Text("\(counts["done"].int)").monospacedDigit().foregroundStyle(Color.mut)
+                            Text("Finished")
+                            Text("\(counts["done"].int + counts["said"].int)").monospacedDigit().foregroundStyle(Color.mut)
                         }
                         .font(.system(size: 13.5)).foregroundStyle(Color.soft)
                         .padding(.horizontal, 20).padding(.vertical, 12).contentShape(Rectangle())
@@ -268,11 +268,11 @@ struct ThreadView: View {
     }
 }
 
-let STALE_LABEL = ["in_effect": "Already in effect", "superseded": "Replaced later", "done": "Already done"]
+let STALE_LABEL = ["in_effect": "Already in effect", "superseded": "Replaced later", "done": "Said done"]
 
 func staleOf(_ i: J) -> (label: String, reason: String)? {
     let parts = (i["stale"].s ?? "").split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-    guard let k = parts.first, let l = STALE_LABEL[k] else { return nil }
+    guard let k = parts.first, let l = STALE_LABEL[k], k != "done" || i["label"].str.isEmpty else { return nil }
     return (l, parts.dropFirst().joined(separator: "|"))
 }
 
@@ -295,17 +295,13 @@ struct StepRow: View {
 
     var body: some View {
         let state = s["state"].str
-        let done = state == "done"
+        let label = s["label"].str
+        let look = stepLook(s)
+        let done = isFinished(s)
+        let sure = done && label != "said"
         HStack(alignment: .top, spacing: 14) {
-            Button { act("/api/tick") } label: {
-                ZStack {
-                    Circle().strokeBorder(done ? color : Color(hex: 0x3a3a42), lineWidth: 1.5)
-                        .background(Circle().fill(done ? color : .clear))
-                    if done { Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(Color(hex: 0x04130c)) }
-                }
-                .frame(width: 20, height: 20).contentShape(Circle())
-            }
-            .buttonStyle(.plain).padding(.top, 1).help(done ? "Mark not done" : "Mark done")
+            Image(systemName: look.icon).font(.system(size: 17)).foregroundStyle(look.color)
+                .frame(width: 20, height: 20).padding(.top, 1).help(look.help)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -314,14 +310,14 @@ struct StepRow: View {
                     Text(s["title"].str)
                         .font(.system(size: 15, weight: done ? .regular : .medium))
                         .foregroundStyle(done ? Color.mut : Color.ink)
-                        .strikethrough(done, color: .mut)
+                        .strikethrough(sure, color: .mut)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let st = STEP_STATUS[state] { Chip(text: st.0, color: st.1).help(st.2) }
+                    if label != "open" { Chip(text: look.name, color: look.color).fixedSize().help(look.help) }
                 }
-                if state == "looks_done", let a = s["answer"].s {
-                    (Text("Claude says it built: ").foregroundStyle(Color.mut) + Text(a).foregroundStyle(Color.soft))
-                        .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                if label == "quoted" {
+                    Text("You said: \u{201C}\(s["answer"].str)\u{201D}").font(.system(size: 13)).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
                 }
+                if !s["checks"].arr.isEmpty { ProofView(checks: s["checks"].arr) }
                 if !done, let b = s["body"].s, !b.isEmpty {
                     Text(b).font(.system(size: 13)).foregroundStyle(Color.soft).lineLimit(3)
                 }
@@ -336,19 +332,26 @@ struct StepRow: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if s["origin"].str == "owner" && !done { ItemActions(i: s).padding(.top, 2) }
+                if s["origin"].str == "owner" && !done && label != "suggested" { ItemActions(i: s).padding(.top, 2) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if !done {
+            if label == "suggested" || (label == "said" && state == "proposed") {
                 HStack(spacing: 6) {
-                    if state == "looks_done" {
-                        Button("Not yet") { act("/api/notyet") }.buttonStyle(BtnStyle(kind: .ghost))
-                    } else {
+                    Button("Keep") { act("/api/review", ["accept": true]) }.buttonStyle(BtnStyle())
+                    Button("Skip") { act("/api/review", ["accept": false, "park": true, "reason": "Skipped from the project page"]) }
+                        .buttonStyle(BtnStyle(kind: .ghost)).help("Not needed. Kept on file, out of the list.")
+                }
+                .disabled(busy)
+            } else if ["said", "quoted", "confirmed"].contains(label) {
+                Button("Not done") { act("/api/notyet") }.buttonStyle(BtnStyle(kind: .ghost)).disabled(busy).help("Put it back in the open list.")
+            } else if !done {
+                HStack(spacing: 6) {
+                    if label != "eyes" {
                         Button(state == "doing" ? "Back to to-do" : "Start") { act("/api/doing") }
                             .buttonStyle(BtnStyle(kind: .ghost))
                     }
-                    Button("Done") { act("/api/tick") }.buttonStyle(BtnStyle())
+                    Button(label == "eyes" ? "It works" : "Done") { act("/api/tick") }.buttonStyle(BtnStyle())
                     Button("Ignore") {
                         ask = ReasonAsk(title: "Why ignore it?") { act("/api/review", ["accept": false, "park": true, "reason": $0]) }
                     }

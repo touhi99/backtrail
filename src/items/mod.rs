@@ -5,8 +5,8 @@ mod state;
 pub use curate::{HELD, keep, keep_all, settle_held, skip_session};
 pub use review::{RelationVerdict, Verdict, flag, review, review_relation};
 pub use state::{
-    answer, built, done, move_to, not_yet, rehome, reply, retire, still_wanted, supersede, tick,
-    toggle_doing,
+    answer, done, move_to, not_yet, quoted, rehome, reopen, reply, retire, said_done, still_wanted,
+    supersede, tick, toggle_doing,
 };
 
 use crate::clock::now;
@@ -117,6 +117,9 @@ pub fn add(c: &Connection, it: &NewItem) -> anyhow::Result<String> {
         .state
         .clone()
         .unwrap_or_else(|| default_state(&it.kind).into());
+    if it.kind == "step" && ["done", "looks_done"].contains(&state.as_str()) {
+        anyhow::bail!("a step is filed open; it closes when its checks pass");
+    }
     let filed = it.date.clone().unwrap_or_else(now);
     c.execute(
         "INSERT INTO claims(id,type,thread,title,body,state,origin,source_id,chunk_id,quote,created,updated,speaker,asserted_at,valid_to,check_how)

@@ -49,10 +49,10 @@ export const STATE: Record<string, { label: string; color: string }> = {
   unsorted: { label: 'Unsorted', color: '#52525b' },
 }
 
-export const STALE_LABEL: Record<string, string> = { in_effect: 'Already in effect', superseded: 'Replaced later', done: 'Already done' }
-export const staleOf = (i: Pick<Item, 'stale'> | null | undefined): { kind: string; reason: string } | null => {
+export const STALE_LABEL: Record<string, string> = { in_effect: 'Already in effect', superseded: 'Replaced later', done: 'Said done' }
+export const staleOf = (i: (Pick<Item, 'stale'> & Partial<Pick<Item, 'label'>>) | null | undefined): { kind: string; reason: string } | null => {
   const [kind, ...r] = (i?.stale ?? '').split('|')
-  return kind && kind !== 'live' && STALE_LABEL[kind] ? { kind, reason: r.join('|') } : null
+  return kind && kind !== 'live' && !(kind === 'done' && i?.label) && STALE_LABEL[kind] ? { kind, reason: r.join('|') } : null
 }
 
 export const dayFmt = (t?: string | null) => {

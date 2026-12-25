@@ -130,7 +130,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(text, tokenize='porter unicode
 -- One table of claims: decisions, steps, questions, turns (items) and rationale, state and relation claims.
 -- `thread` is the project the claim came from. `state` is the review and work state in one column:
 -- proposed, settled, rejected, superseded (any type); open, doing, looks_done, done, parked (steps);
--- open, answered (questions). One quote from one source supports each claim.
+-- open, answered (questions). Whether a finished step is proven comes from checks and proofs, see step_stat.
+-- State claims are from before version 5. One quote from one source supports each claim.
 -- `text` and `status` are read-only names the knowledge-graph queries use: text is title, status is state
 -- as proposed, active, retracted or superseded.
 CREATE TABLE IF NOT EXISTS claims(
@@ -320,3 +321,43 @@ CREATE TABLE IF NOT EXISTS setup_edits(
   file TEXT NOT NULL,
   PRIMARY KEY(path, ts, file)
 );
+
+-- What has to be true for a piece of work to count as finished, stated before the work. `kind` is `merge` (a command run
+-- in the repository, for one exact commit), `live` (a command run against the installed, running program) or `eyes`
+-- (only the user can see or hear it; `place` says where). Checks are written by the command line only.
+CREATE TABLE IF NOT EXISTS checks(
+  id TEXT PRIMARY KEY,
+  claim TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('merge','live','eyes')),
+  command TEXT,
+  picture TEXT,
+  place TEXT,
+  folder TEXT,
+  step TEXT,
+  repo TEXT,
+  branch TEXT,
+  session TEXT,
+  created TEXT NOT NULL,
+  asked INTEGER NOT NULL DEFAULT 0,
+  dropped TEXT
+);
+
+CREATE INDEX IF NOT EXISTS checks_step ON checks(step);
+
+-- One run of a check, written by the program that ran it. `clean` is 0 when the repository had unsaved changes.
+-- `owner` is 1 when the user said it, with their words in `output`.
+CREATE TABLE IF NOT EXISTS proofs(
+  id INTEGER PRIMARY KEY,
+  check_id TEXT NOT NULL,
+  sha TEXT,
+  clean INTEGER NOT NULL DEFAULT 0,
+  exit INTEGER NOT NULL,
+  seconds REAL NOT NULL DEFAULT 0,
+  output TEXT,
+  picture TEXT,
+  owner INTEGER NOT NULL DEFAULT 0,
+  session TEXT,
+  ts TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS proofs_check ON proofs(check_id, id);

@@ -40,10 +40,11 @@ session:a91f0c | turn 14 | api-server | cited by settled decision
 ## How it works
 
 1. **Ingest:** Backtrail indexes local session transcripts, configured Markdown notes, and git repos into a local SQLite database (FTS5 plus optional embeddings). Secrets are redacted before storage.
-2. **Extract:** After a session ends, the configured agent CLI (`claude`, `agy`, or `codex`) extracts decisions, facts, steps, and questions. Each claim must quote a verbatim line from the indexed source; claims without a matching quote are rejected.
-3. **Link and track state:** A second model pass links repeats, answers to open questions, reversals, and completed steps. Reversals require a confirmation call; finished steps are checked against PRs and pushes to `main` via `gh`.
-4. **Auto-keep and review:** Decisions and facts stated directly by the user are kept automatically unless they overlap an existing claim. A proposed next step has Keep and Skip buttons on its project page; other proposed items open from search. Untouched ones are parked after 14 days.
-5. **Lookup:** New sessions start with `bt brief`. Agents and users query `bt search <words>`, which ranks settled items above proposed or superseded ones.
+2. **Extract:** After a session ends, the configured agent CLI (`claude`, `agy`, or `codex`) extracts decisions, reasons, steps, and questions. Each claim must quote a verbatim line from the indexed source; claims without a matching quote are rejected.
+3. **Link and track state:** A second model pass links repeats, answers to open questions, reversals, and completed steps. Reversals require a confirmation call; steps a session reports finished show as "Said done".
+4. **Auto-keep and review:** Decisions and reasons stated directly by the user are kept automatically unless they overlap an existing claim. A proposed next step has Keep and Skip buttons on its project page; other proposed items open from search. Untouched ones are parked after 14 days.
+5. **Prove:** `bt prove add` states what has to be true and the command that shows it. Backtrail runs the command, keeps the output and the commit, and marks a step "Proven" only when its checks pass on the running app. `bt prove gate` tells a hook or a script whether a commit is proven.
+6. **Lookup:** New sessions start with `bt brief`. Agents and users query `bt search <words>`, which ranks settled items above proposed or superseded ones.
 
 ![Components](docs/architecture.svg)
 

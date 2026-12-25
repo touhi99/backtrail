@@ -187,7 +187,7 @@ fn finish(c: &Connection, source_id: i64, first_ts: &str, last_ts: &str) {
     .expect("write to database");
 }
 
-fn redact(text: &str) -> std::borrow::Cow<'_, str> {
+pub fn redact(text: &str) -> std::borrow::Cow<'_, str> {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(concat!(

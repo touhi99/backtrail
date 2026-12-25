@@ -16,7 +16,7 @@ pub enum Asked {
 pub fn queue(c: &Connection, limit: usize, asked: Asked) {
     for id in strings(
         c,
-        "SELECT id FROM claims WHERE type='step' AND state IN ('open','doing','looks_done') AND check_how IS NULL
+        "SELECT id FROM claims WHERE type='step' AND state IN ('open','doing') AND check_how IS NULL
            AND (?2 OR NOT EXISTS (SELECT 1 FROM log l WHERE l.target=claims.id AND l.action='howto-checked'))
          ORDER BY updated DESC LIMIT ?1",
         &[&crate::db::sql_int(limit), &(asked == Asked::Include)],

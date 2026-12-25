@@ -9,7 +9,7 @@ const USAGE: &str = "backtrail ingest [--force] | build | check [--pairs] | matc
 search <q> [--thread --kind --state --from --to --text] | embed [--limit N] | log [--n N] | link A B kind | \
 relate A B kind --source REF --quote Q [--state S] | status [--all] | ended <session id> | home | skip <session ref> | show <ref> | \
 add <type> --thread --title --source --quote [--body --check --state --origin --date] | import <facts.json|-> | \
-set-thread NAME [--state S] [--summary X] | done <step> [--by B] [--proof P] | built <step> --evidence TEXT [--check TEXT] | \
+set-thread NAME [--state S] [--summary X] | done <step> [--source REF --quote Q] | reopen <step> --reason R | prove [add|run|list|gate|seen|drop|report] | \
 flag <id> --as live|in_effect|superseded|done --reason R | reply <q> --text TEXT | retire <id> [--by ID] --reason R | \
 assign <ref> <thread> | suggest-threads | extract-input <ref> | finish <step> --source REF --quote Q [--verified] [--dry] | finish-input <step> | finish-evidence <step> --source REF --quote Q | finish-queue | extract-queue [--limit N] [--session ID] [--entity NAME] | \
 extract-log <ref> [--failed 1] [--detail D] | kg [state|export|restore|lint|suggest|merge|entity|page|trace|why|neighbors|path|passage|find] | \
@@ -25,6 +25,7 @@ const HELP: &str =
   bt mcp                      read-only MCP server on stdin and stdout, for agents
   bt hooks [status|install|remove] [--harness claude|codex|antigravity]
   bt status [--all]           which sessions are read into the trail, and why not
+  bt prove                    state what has to be true, run it, and keep the result as proof
   bt check                    lost quotes, orphan threads, stale work, claims GitHub contradicts
   bt stale [--all]            notes and artifacts marked stale, with the item that outdates each
   bt prs [--all]              read the GitHub state of PRs that sessions opened
@@ -39,7 +40,7 @@ fn report(changed: bool, missing: &str) {
     println!("{}", if changed { "ok" } else { missing });
 }
 
-fn report_or_fail(result: anyhow::Result<bool>, missing: &str) {
+pub(super) fn report_or_fail(result: anyhow::Result<bool>, missing: &str) {
     match result {
         Ok(changed) => report(changed, missing),
         Err(e) => fail(&e),
@@ -180,18 +181,18 @@ pub(super) fn run() {
             println!("ok");
         }
         "done" => report_or_fail(
-            items::done(
-                &c,
-                &a.at(1, "id"),
-                &a.opt("--by").unwrap_or("claude".into()),
-                &a.text("--proof"),
-            ),
+            if a.has("--quote") {
+                items::quoted(&c, &a.at(1, "id"), &a.text("--source"), &a.text("--quote"))
+            } else {
+                items::done(&c, &a.at(1, "id"))
+            },
             "no such step",
         ),
-        "built" => report_or_fail(
-            items::built(&c, &a.at(1, "id"), &a.text("--evidence"), a.opt("--check")),
-            "no such open step",
+        "reopen" => report_or_fail(
+            items::reopen(&c, &a.at(1, "id"), &a.text("--reason")),
+            "no such step that an agent closed",
         ),
+        "prove" => super::prove::command(&c, &a),
         "flag" => report_or_fail(
             items::flag(&c, &a.at(1, "id"), &a.text("--as"), &a.text("--reason")),
             "no such proposed item",

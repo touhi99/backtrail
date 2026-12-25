@@ -303,7 +303,7 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
         let args: [&dyn ToSql; 7] = [&fts, &f.thread, &f.kind, &f.from, &f.to, &f.state, &lim];
         rows(
         c,
-        "SELECT n.id, n.type, n.title, n.thread, n.state, IFNULL(n.stale,'') AS stale, n.review, IFNULL(n.speaker,'') AS speaker,
+        "SELECT n.id, n.type, n.title, n.thread, n.state, (SELECT p.label FROM step_stat p WHERE p.id=n.id) AS label, IFNULL(n.stale,'') AS stale, n.review, IFNULL(n.speaker,'') AS speaker,
                 substr(COALESCE(NULLIF(n.asserted_at,''), s.first_ts, n.created, ''),1,10) AS day,
                 CASE n.state
                   WHEN 'settled' THEN (SELECT 'may be changed by '||substr(COALESCE(NULLIF(h.asserted_at,''), h.created, ''),1,10)||': '||h.title
@@ -333,6 +333,12 @@ pub fn search_items(c: &Connection, q: &str, f: &Filters, limit: usize) -> Vec<V
 }
 
 pub fn shown_state(item: &Value) -> &str {
+    match s(item, "label") {
+        "" => {}
+        "said" => return "said done, not proven",
+        "eyes" => return "built, waits for the user to look",
+        label => return label,
+    }
     if not_checked(s(item, "speaker"), s(item, "state")) {
         "not checked"
     } else {

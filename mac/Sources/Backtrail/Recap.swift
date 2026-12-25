@@ -7,13 +7,6 @@ let RECAP_STATUS: [String: (String, Color)] = [
     "dropped": ("Dropped", Color(hex: 0x8b8b95)),
 ]
 
-let NEXT_LOOK: [String: (String, Color)] = [
-    "proposed": ("Suggested", Color(hex: 0xa9a3ff)),
-    "open": ("To do", Color(hex: 0xf1f0f7)),
-    "doing": ("In progress", Color(hex: 0x60a5fa)),
-    "looks_done": ("Built, check it", Color(hex: 0xfbbf24)),
-]
-
 func youText(_ t: String) -> String {
     var s = t
     for (a, b) in [("the owner's", "your"), ("Owner's", "Your"), ("owner's", "your"), ("The owner", "You"), ("the owner", "you"), ("Owner", "You"), ("owner", "you")] {
@@ -107,9 +100,9 @@ struct NextCard: View {
 
     private var meta: some View {
         let state = i["state"].str
-        let look = NEXT_LOOK[state] ?? NEXT_LOOK["open"]!
+        let look = stepLook(i)
         return HStack(spacing: 8) {
-                Text(look.0).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(look.1)
+                Text(look.name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(look.color).help(look.help)
                 if let part {
                     Text(part).font(.system(size: 11.5)).foregroundStyle(Color.soft).lineLimit(1)
                         .padding(.horizontal, 6).padding(.vertical, 1).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
@@ -120,9 +113,9 @@ struct NextCard: View {
                     Button { act("/api/review", ["accept": true]) } label: { Label("Keep", systemImage: "checkmark") }.buttonStyle(BtnStyle(kind: .ok, small: true)).fixedSize()
                     Button("Skip") { act("/api/review", ["accept": false, "park": true, "reason": "Skipped from the project page"]) }
                         .buttonStyle(BtnStyle(kind: .ghost, small: true)).fixedSize().help("Not needed. Kept on file, out of the list.")
-                } else if state == "open" || state == "doing" {
+                } else if i["label"].str == "open" || i["label"].str == "doing" {
                     Button { act("/api/tick") } label: { Label("Done", systemImage: "checkmark") }.buttonStyle(BtnStyle(kind: .ok, small: true))
-                } else if state == "looks_done" {
+                } else if i["label"].str == "eyes" {
                     Button { act("/api/tick") } label: { Label("It works", systemImage: "checkmark") }.buttonStyle(BtnStyle(kind: .ok, small: true))
                 }
         }

@@ -15,6 +15,7 @@ mod items;
 mod kg;
 mod mcp;
 mod migrate;
+mod proof;
 mod prs;
 mod recap;
 mod resolve;
