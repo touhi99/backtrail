@@ -2,6 +2,14 @@ use crate::db::{find_quote, source_id};
 use rusqlite::{Connection, params};
 use std::fmt::Write;
 
+const CHECK: [&str; 14] = [
+    "id", "claim", "kind", "command", "picture", "place", "folder", "step", "repo", "branch",
+    "session", "created", "asked", "dropped",
+];
+const PROOF: [&str; 10] = [
+    "id", "check_id", "sha", "clean", "exit", "seconds", "output", "owner", "session", "ts",
+];
+
 pub fn export(c: &Connection, path: &str) -> std::io::Result<()> {
     use std::io::Write;
     let mut f = std::fs::File::create(path)?;
@@ -26,7 +34,7 @@ pub fn export(c: &Connection, path: &str) -> std::io::Result<()> {
         .map(|row| row.expect("decode query row"))
         .collect()
     };
-    let sets: [(&str, &str, &[&str]); 6] = [
+    let sets: [(&str, &str, &[&str]); 8] = [
         (
             "entity",
             "SELECT id,name,kind,created FROM entities",
@@ -78,6 +86,16 @@ pub fn export(c: &Connection, path: &str) -> std::io::Result<()> {
             "SELECT target,field,value,by,ts FROM kg_overrides",
             &["target", "field", "value", "by", "ts"],
         ),
+        (
+            "check",
+            "SELECT id,claim,kind,command,picture,place,folder,step,repo,branch,session,created,asked,dropped FROM checks",
+            &CHECK,
+        ),
+        (
+            "proof",
+            "SELECT id,check_id,sha,clean,exit,CAST(seconds AS TEXT),output,owner,session,ts FROM proofs",
+            &PROOF,
+        ),
     ];
     for (t, sql, cols) in sets {
         for mut v in q(sql, cols) {
@@ -86,6 +104,20 @@ pub fn export(c: &Connection, path: &str) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+fn put(c: &Connection, table: &str, columns: &[&str], v: &serde_json::Value) -> usize {
+    let holes: Vec<String> = (1..=columns.len()).map(|i| format!("?{i}")).collect();
+    let values = columns.iter().map(|k| v[*k].as_str());
+    c.execute(
+        &format!(
+            "INSERT OR IGNORE INTO {table}({}) VALUES({})",
+            columns.join(","),
+            holes.join(",")
+        ),
+        rusqlite::params_from_iter(values),
+    )
+    .expect("write to database")
 }
 
 pub fn restore(c: &Connection, path: &str) -> (usize, usize) {
@@ -180,6 +212,8 @@ pub fn restore(c: &Connection, path: &str) -> (usize, usize) {
                 c.execute("INSERT OR REPLACE INTO kg_overrides(target,field,value,by,ts) VALUES(?1,?2,?3,?4,?5)", params![g("target"), g("field"), g("value"), g("by"), g("ts")]).expect("write to database");
                 n += 1;
             }
+            "check" => n += put(c, "checks", &CHECK, &v),
+            "proof" => n += put(c, "proofs", &PROOF, &v),
             "evidence" => match locate(c, g("source"), &g("quote").unwrap_or_default()) {
                 Some((sid, cid)) => {
                     c.execute(

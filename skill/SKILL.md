@@ -48,7 +48,8 @@ Other commands for keeping the store accurate without raw SQL:
    - `backtrail prove add --step <id> --live --claim "<what has to be true>" --run "<command>"` states a check and runs it
      once, so it is on record that it failed before the work. `--picture <file>` keeps a screenshot the command writes.
    - `backtrail prove add --step <id> --eyes "<where to look and what a good result is>" --claim "..."` is for what only
-     the user can see or hear. It shows under "Needs your eyes".
+     the user can see or hear. It shows under "Needs your eyes". After a fix for one the user said does not work,
+     `backtrail prove ask <check id> --reason "..."` asks again.
    - `backtrail prove run <check id>` runs it again. The step closes by itself when every check of it passes and one of
      them ran on the live app, and opens again when a later run fails.
    - `backtrail done <id> --source session:<id> --quote "<the user's own words>"` closes a step on what the user said.
@@ -56,7 +57,7 @@ Other commands for keeping the store accurate without raw SQL:
    The SessionEnd pass labels a step a session reported finished as "Said done", which does not count as proven.
 5a. A pull request is proven per commit: `backtrail prove add --claim "..." --run "..."` before the work,
     `backtrail prove run` on the pushed commit, and `backtrail prove gate --repo OWNER/NAME --branch B --sha SHA` says
-    whether every check of the branch passed on it. The command runs from the repository's root.
+    whether every check of the branch passed on it. The command runs from the repository's root; a `--live` one runs from the folder it was stated in.
 6. `backtrail check` reports lost quotes, orphan threads, notes nothing cites, stale work. `backtrail check --pairs`
    lists item pairs that may contradict each other; judge each and record a turn or decision for real conflicts.
 6a'. `skill/resolve.sh --reverses [--dry]` judges settled decisions: whether a newer one reverses older ones on the same subject. A second model must confirm each reversal; `backtrail unresolve <id>` puts a replaced decision back to settled.

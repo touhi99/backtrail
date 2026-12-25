@@ -5,6 +5,7 @@ use anyhow::Context;
 use rusqlite::{Connection, params};
 use serde_json::Value;
 use std::fs::File;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
@@ -60,6 +61,12 @@ struct Tree {
     clean: bool,
 }
 
+pub fn root() -> Option<PathBuf> {
+    git(&["rev-parse", "--show-toplevel"])
+        .ok()
+        .map(PathBuf::from)
+}
+
 fn tree() -> Option<Tree> {
     Some(Tree {
         sha: git(&["rev-parse", "HEAD"]).ok()?,
@@ -84,13 +91,27 @@ fn tail(text: &str) -> String {
     }
 }
 
-fn execute(command: &str, picture: Option<&str>, folder: &Path) -> anyhow::Result<Ran> {
-    let log = folder.join(format!("{}.log", crate::db::id64(command)));
+fn execute(check: &Value, root: Option<&Path>, logs: &Path) -> anyhow::Result<Ran> {
+    let command = s(check, "command");
+    let log = logs.join(format!("{}-{}.log", s(check, "id"), std::process::id()));
+    let place = match root {
+        Some(root) => root.to_path_buf(),
+        None => PathBuf::from(s(check, "folder")),
+    };
+    if !place.is_dir() {
+        anyhow::bail!(
+            "the folder {} of {} is gone",
+            place.display(),
+            s(check, "id")
+        );
+    }
     let out = File::create(&log)?;
     crate::db::private(&log, 0o600);
     let (began, clock) = (SystemTime::now(), Instant::now());
     let mut child = Command::new("/bin/sh")
         .args(["-c", command])
+        .current_dir(&place)
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(out.try_clone()?)
         .stderr(out)
@@ -100,7 +121,10 @@ fn execute(command: &str, picture: Option<&str>, folder: &Path) -> anyhow::Resul
             break status.code().unwrap_or(STOPPED);
         }
         if clock.elapsed() > LIMIT {
-            child.kill().ok();
+            Command::new("/bin/kill")
+                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .status()
+                .ok();
             child.wait().ok();
             break STOPPED;
         }
@@ -113,7 +137,7 @@ fn execute(command: &str, picture: Option<&str>, folder: &Path) -> anyhow::Resul
             .and_then(|m| m.modified())
             .is_ok_and(|at| at >= began)
     };
-    let picture = picture.map(PathBuf::from);
+    let picture = check["picture"].as_str().map(|p| place.join(p));
     let missing = picture.as_ref().filter(|p| !fresh(p));
     let (exit, output) = match missing {
         Some(p) if exit == 0 => (
@@ -182,7 +206,7 @@ pub fn run(c: &Connection, ids: &[String]) -> anyhow::Result<bool> {
     for id in ids {
         let found = rows(
             c,
-            "SELECT id, kind, command, picture, repo, claim FROM checks WHERE id=?1 AND dropped IS NULL",
+            "SELECT id, kind, command, picture, folder, repo, claim FROM checks WHERE id=?1 AND dropped IS NULL",
             &[id],
         );
         let check = found
@@ -197,12 +221,18 @@ pub fn run(c: &Connection, ids: &[String]) -> anyhow::Result<bool> {
         }
         checks.push(check);
     }
+    checks.sort_by_key(|k| s(k, "kind") != "merge");
+    let root = root();
     let folder = folder()?;
     let before = tree();
     let ran: Vec<anyhow::Result<Ran>> = std::thread::scope(|scope| {
         let started: Vec<_> = checks
             .iter()
-            .map(|k| scope.spawn(|| execute(s(k, "command"), k["picture"].as_str(), &folder)))
+            .map(|k| {
+                let root = root.as_deref().filter(|_| s(k, "kind") == "merge");
+                let folder = &folder;
+                scope.spawn(move || execute(k, root, folder))
+            })
             .collect();
         started
             .into_iter()
@@ -217,13 +247,20 @@ pub fn run(c: &Connection, ids: &[String]) -> anyhow::Result<bool> {
         anyhow::bail!("the repository changed while the checks ran; nothing was recorded");
     }
     let mut all = true;
+    let mut broke = None;
     for (check, ran) in checks.iter().zip(ran) {
-        let ran = ran?;
+        let ran = match ran {
+            Ok(ran) => ran,
+            Err(e) => {
+                broke = Some(e);
+                continue;
+            }
+        };
         all &= ran.exit == 0;
         keep(c, check, after.as_ref(), &ran)?;
         if let Some(step) = step_of(c, s(check, "id")) {
             settle(c, &step);
         }
     }
-    Ok(all)
+    broke.map_or(Ok(all), Err)
 }

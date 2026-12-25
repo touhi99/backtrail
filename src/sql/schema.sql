@@ -332,11 +332,13 @@ CREATE TABLE IF NOT EXISTS checks(
   command TEXT,
   picture TEXT,
   place TEXT,
+  folder TEXT,
   step TEXT,
   repo TEXT,
   branch TEXT,
   session TEXT,
   created TEXT NOT NULL,
+  asked INTEGER NOT NULL DEFAULT 0,
   dropped TEXT
 );
 

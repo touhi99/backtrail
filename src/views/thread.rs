@@ -607,7 +607,7 @@ fn focus_of(p: &Project<'_>, items: &[Light], id: &str) -> Value {
             .position(|x| *x == id)
             .unwrap_or(0)
     };
-    let (tab, list, at) = if i.state == "proposed" {
+    let (tab, list, at) = if i.state == "proposed" && i.finished().is_none() && i.open().is_none() {
         ("suggestions", "proposed", at("proposed"))
     } else if matches!(i.state.as_str(), "rejected" | "parked")
         || (i.state == "superseded" && i.kind != "decision")

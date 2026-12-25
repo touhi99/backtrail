@@ -8,6 +8,7 @@ bt prove run [ID...]          run these checks, or every check of the current br
 bt prove list [--step ID]     claims with their proof, as a table
 bt prove gate --repo OWNER/NAME --branch B --sha SHA
 bt prove seen ID --source REF --quote \"the user's words\" [--broken]
+bt prove ask ID --reason R     ask the user to look again after a fix
 bt prove drop ID --reason R";
 
 fn run(c: &Connection, ids: &[String]) -> bool {
@@ -74,6 +75,10 @@ pub(super) fn command(c: &Connection, a: &Args) {
                 Err(e) => fail(&e),
             }
         }
+        "ask" => super::dispatch::report_or_fail(
+            proof::ask_again(c, &a.at(2, "check id"), &a.text("--reason")),
+            "the user has not said that this check does not work",
+        ),
         "drop" => super::dispatch::report_or_fail(
             proof::drop_check(c, &a.at(2, "check id"), &a.text("--reason")),
             "no such check",

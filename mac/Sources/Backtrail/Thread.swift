@@ -336,17 +336,15 @@ struct StepRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if label == "suggested" {
+            if label == "suggested" || (label == "said" && state == "proposed") {
                 HStack(spacing: 6) {
                     Button("Keep") { act("/api/review", ["accept": true]) }.buttonStyle(BtnStyle())
                     Button("Skip") { act("/api/review", ["accept": false, "park": true, "reason": "Skipped from the project page"]) }
                         .buttonStyle(BtnStyle(kind: .ghost)).help("Not needed. Kept on file, out of the list.")
                 }
                 .disabled(busy)
-            } else if label == "said" {
-                if state != "proposed" {
-                    Button("Not done") { act("/api/notyet") }.buttonStyle(BtnStyle(kind: .ghost)).disabled(busy).help("Put it back in the open list.")
-                }
+            } else if ["said", "quoted", "confirmed"].contains(label) {
+                Button("Not done") { act("/api/notyet") }.buttonStyle(BtnStyle(kind: .ghost)).disabled(busy).help("Put it back in the open list.")
             } else if !done {
                 HStack(spacing: 6) {
                     if label != "eyes" {

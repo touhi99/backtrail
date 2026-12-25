@@ -216,6 +216,7 @@ pub fn said_done(c: &Connection, id: &str, by: &str, words: &str) -> bool {
     );
     if ok {
         logw(c, by, "said-done", id, words);
+        crate::proof::settle(c, id);
     }
     ok
 }
@@ -224,6 +225,11 @@ pub fn reopen(c: &Connection, id: &str, reason: &str) -> anyhow::Result<bool> {
     let reason = clip(reason, 200);
     if reason.trim().is_empty() {
         anyhow::bail!("--reason is required");
+    }
+    if crate::proof::label(c, id) == "proven" {
+        anyhow::bail!(
+            "every check of it passed. State a check that shows what is still broken: `bt prove add --step {id}`"
+        );
     }
     let ok = update(
         c,

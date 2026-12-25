@@ -250,6 +250,7 @@ pub fn match_commits(c: &Connection) {
             )
             .expect("write to database");
             logw(c, "check", "looks-done", id, commit);
+            crate::proof::settle(c, id);
             println!(
                 "said done [{}] {}  <-  {commit}",
                 s(step, "thread"),

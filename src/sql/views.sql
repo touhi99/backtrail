@@ -2,7 +2,8 @@
 -- They are TEMP views, created on every connection, so they always match the binary and need no migration.
 
 -- A check with its latest run. `state` is passed, failed, unsaved (it passed, with uncommitted changes), unrun or eyes
--- (waits for the user). `failed_before` is 1 when an earlier run of the same check failed.
+-- (waits for the user, also again after `bt prove ask`). `since` is the first run that passed on the same commit.
+-- `failed_before` is 1 when an earlier run of the same check failed.
 CREATE TEMP VIEW IF NOT EXISTS check_stat AS
 SELECT
   k.id, k.claim, k.kind, k.command, k.place, k.step, k.repo, k.branch, k.session, k.created,
@@ -11,13 +12,15 @@ SELECT
        WHEN p.exit!=0 THEN 'failed'
        WHEN k.kind='merge' AND p.clean=0 THEN 'unsaved'
        ELSE 'passed' END AS state,
+  (SELECT MIN(y.id) FROM proofs y WHERE y.check_id=k.id AND y.sha=p.sha AND y.exit=0) AS since,
   EXISTS(SELECT 1 FROM proofs f WHERE f.check_id=k.id AND f.id<p.id AND f.exit NOT IN (0,126,127)) AS failed_before
 FROM checks k
-LEFT JOIN proofs p ON p.id=(SELECT MAX(x.id) FROM proofs x WHERE x.check_id=k.id)
+LEFT JOIN proofs p ON p.id=(SELECT MAX(x.id) FROM proofs x WHERE x.check_id=k.id AND x.id>k.asked)
 WHERE k.dropped IS NULL;
 
 -- Where a step stands, in one word that every screen, count and command uses:
---   proven     every check passed, one of them on the running program and after the last merge check
+--   proven     every check passed, one of them on the running program, in a run after the commit first passed. The user's
+--              own answer stands whatever is merged later
 --   confirmed  the user ticked it
 --   quoted     an agent closed it on the user's words, which the screens show
 --   said       an agent, a session or a commit says it is finished, and it has no check. With a check, only the check counts
@@ -28,8 +31,8 @@ SELECT n.id, n.thread,
   CASE
     WHEN n.state IN ('superseded','rejected','parked') OR (n.state='proposed' AND n.stale LIKE 'superseded%') THEN 'closed'
     WHEN n.state='done' AND n.done_by='owner' THEN 'confirmed'
-    WHEN n.state='done' AND n.done_by='quote' THEN 'quoted'
-    WHEN k.n=k.passed AND k.real>0 AND k.first_real>COALESCE(k.last_merge,0) THEN 'proven'
+    WHEN n.state='done' AND n.done_by='quote' AND ifnull(k.failed,0)=0 THEN 'quoted'
+    WHEN k.n=k.passed AND k.real>0 AND ifnull(k.first_live,k.merged+1)>k.merged THEN 'proven'
     WHEN k.eyes>0 AND k.passed+k.eyes=k.n THEN 'eyes'
     WHEN k.n IS NULL AND (n.state IN ('done','looks_done') OR (n.state='proposed' AND n.stale LIKE 'done|%')) THEN 'said'
     WHEN n.state='doing' THEN 'doing'
@@ -38,8 +41,8 @@ SELECT n.id, n.thread,
   END AS label
 FROM claims n
 LEFT JOIN (
-  SELECT step, COUNT(*) AS n, SUM(state='passed') AS passed, SUM(state='eyes') AS eyes, SUM(kind!='merge') AS real,
-    MIN(CASE WHEN kind!='merge' THEN proof_id END) AS first_real, MAX(CASE WHEN kind='merge' THEN proof_id END) AS last_merge
+  SELECT step, COUNT(*) AS n, SUM(state='passed') AS passed, SUM(state='eyes') AS eyes, SUM(state='failed') AS failed, SUM(kind!='merge') AS real,
+    MIN(CASE WHEN kind='live' THEN proof_id END) AS first_live, ifnull(MAX(CASE WHEN kind='merge' THEN since END),0) AS merged
   FROM check_stat WHERE step IS NOT NULL GROUP BY step) k ON k.step=n.id
 WHERE n.type='step';
 

@@ -58,6 +58,11 @@ pub fn add(c: &Connection, new: &NewCheck) -> anyhow::Result<String> {
     if new.kind != Kind::Eyes && new.command.trim().is_empty() {
         anyhow::bail!("--run needs a command");
     }
+    if crate::ingest::redact(&new.command) != new.command {
+        anyhow::bail!(
+            "the command holds a secret; read it from the environment or the keychain instead"
+        );
+    }
     if let Some(step) = &new.step
         && count(
             c,
@@ -74,8 +79,8 @@ pub fn add(c: &Connection, new: &NewCheck) -> anyhow::Result<String> {
     };
     let id = format!("k-{}", id64(&format!("{claim}{}{}", new.command, now())));
     c.execute(
-        "INSERT INTO checks(id,claim,kind,command,picture,place,step,repo,branch,session,created)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+        "INSERT INTO checks(id,claim,kind,command,picture,place,step,repo,branch,session,created,folder)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
         params![
             id,
             claim,
@@ -87,7 +92,8 @@ pub fn add(c: &Connection, new: &NewCheck) -> anyhow::Result<String> {
             place.as_ref().map(|r| r.name.clone()),
             place.as_ref().map(|r| r.branch.clone()),
             session(),
-            now()
+            now(),
+            std::env::current_dir()?.to_string_lossy()
         ],
     )?;
     logw(c, "agent", "check-add", &id, claim);
@@ -184,7 +190,8 @@ pub fn settle(c: &Connection, step: &str) {
            AND state NOT IN ('superseded','rejected','parked')"
     } else {
         "UPDATE claims SET state='open', done_by=NULL, answer=NULL, updated=?2
-         WHERE id=?1 AND type='step' AND state='done' AND done_by='proof'"
+         WHERE id=?1 AND type='step' AND state IN ('done','looks_done')
+           AND (SELECT label FROM step_stat WHERE id=?1) IN ('open','eyes')"
     };
     if c.execute(sql, params![step, now()]).unwrap_or(0) == 1 {
         let action = if passed { "done" } else { "reopen" };
@@ -216,6 +223,24 @@ fn owner_word(c: &Connection, id: &str, verdict: Verdict, words: &str) -> bool {
         settle(c, &step);
     }
     kept
+}
+
+pub fn ask_again(c: &Connection, id: &str, reason: &str) -> anyhow::Result<bool> {
+    if reason.trim().is_empty() {
+        anyhow::bail!("--reason is required: what changed since the user looked");
+    }
+    let n = c.execute(
+        "UPDATE checks SET asked=(SELECT MAX(id) FROM proofs WHERE check_id=?1)
+         WHERE id=?1 AND id IN (SELECT id FROM check_stat WHERE kind='eyes' AND state='failed')",
+        params![id],
+    )?;
+    if n == 1 {
+        logw(c, "agent", "ask-again", id, reason);
+        if let Some(step) = step_of(c, id) {
+            settle(c, &step);
+        }
+    }
+    Ok(n == 1)
 }
 
 pub fn clicked(c: &Connection, id: &str, verdict: Verdict) -> bool {

@@ -24,6 +24,7 @@ The complete CLI and the scripts that call it. Hooks, `skill/*.sh` and agents ca
 | `prove list [--step ID]` | Claims with their proof, as a table |
 | `prove gate --repo OWNER/NAME --branch B --sha SHA` | Exits 0 only when the branch has checks and all of them passed on that commit with nothing unsaved |
 | `prove seen <check id> --source REF --quote Q [--broken]` | Record what the user said about a check only they can see, in their own words |
+| `prove ask <check id> --reason T` | Ask the user to look again, after a fix for what they said does not work |
 | `prove report --session ID [--changed FOLDER]...` | What was stated and run in a session since the last report, the user's words that closed a step, checks taken back, and each changed repository that nothing checked |
 | `prove drop <check id> --reason T` | Take a check back |
 | `done <step id> [--source REF --quote Q]` | Close a step whose checks all passed, or one a line of the user, written after the step was filed, says is finished. Refused otherwise |
