@@ -192,7 +192,9 @@ the finished changes per day, what waits on the user (questions put to them and 
 open step the user typed. A project with a session after its last finished change says so. The first five are rows with
 a 14-day strip, the rest are cards.
 
-A finished change is a commit on the checked-out branch, from the first one on. `changes.rs` skips dependency bumps,
+A finished change is a commit on `main` (or `master`, or the checked-out branch when a repository has neither), from the
+first one on, and a merged pull request that no stored commit stands for, such as one from a repository that is gone or
+was renamed. The project page, its chapters and its chart read this one list. `changes.rs` skips dependency bumps,
 lockfile refreshes and merge commits. The text is the sentence stored in `change_lines` (`bt prove line`), else the commit
 title without its prefix and number. `--upkeep` keeps a change in the full list and off Home.
 

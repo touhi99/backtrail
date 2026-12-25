@@ -44,7 +44,7 @@ export default function Thread() {
     return () => clearInterval(t)
   }, [target])
 
-  const untold = !!d && !d.recap?.recap && d.changes.total > 0
+  const untold = !!d && !focus && !d.recap?.recap && d.changes.total > 0
   useEffect(() => { if (untold) setView('finished') }, [untold, name])
 
   if (!d?.thread) return <div className="p-8 text-mut">Loading</div>

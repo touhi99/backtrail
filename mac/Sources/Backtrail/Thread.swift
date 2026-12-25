@@ -14,6 +14,7 @@ struct ThreadView: View {
     @State private var shelf = Shelf(rawValue: Snapshot.env["BACKTRAIL_TAB"] ?? "") ?? .steps
     @State private var chapter: Int?
     @State private var showRejected = false
+    @State private var opened = false
     @State private var pages = API.cached("/api/reading")?.arr ?? []
 
     enum View_: String { case parts, history, finished, filed }
@@ -34,7 +35,10 @@ struct ThreadView: View {
             } else if d == nil {
                 d = API.cached(threadPage(name))
             }
-            if let d, view == .parts, d["recap"]["recap"].isNull, d["changes"]["total"].int > 0 { view = .finished }
+            if !opened, let d {
+                opened = true
+                if view == .parts, d["recap"]["recap"].isNull, d["changes"]["total"].int > 0 { view = .finished }
+            }
         }
     }
 

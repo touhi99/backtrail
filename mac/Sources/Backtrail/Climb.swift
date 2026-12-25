@@ -236,7 +236,7 @@ struct Climb: View {
                 Circle().fill(Color(hex: 0xece9ff).opacity(0.9)).frame(width: r * 2, height: r * 2)
                     .position(x: dot.x, y: g.y(g.valueAt(dot.to))).help("\(c) decision\(c > 1 ? "s" : "") \(when)")
             }
-            ForEach(data.releases, id: \.tag) { rel in
+            ForEach(roomy(data.releases, g), id: \.tag) { rel in
                 let x = g.mid(rel.day), y = g.y(g.valueAt(rel.day))
                 Rectangle().fill(Color.white.opacity(0.7)).frame(width: 1, height: 30).position(x: x, y: y - 15)
                 Text(rel.tag).font(.system(size: 12.5, weight: .bold, design: .monospaced)).foregroundStyle(.white).fixedSize()
@@ -247,6 +247,12 @@ struct Climb: View {
                     .position(x: min(x + CGFloat(rel.tag.count) * 3.9 + 9, g.cw - CGFloat(rel.tag.count) * 3.9 - 9), y: y - 40)
             }
         }
+    }
+
+    private func roomy(_ all: [(day: String, tag: String, title: String)], _ g: ClimbGeo) -> [(day: String, tag: String, title: String)] {
+        var out: [(day: String, tag: String, title: String)] = []
+        for rel in all where out.isEmpty || g.mid(out[out.count - 1].day) - g.mid(rel.day) >= CGFloat(rel.tag.count) * 7.8 + 22 { out.append(rel) }
+        return out
     }
 
     private func decidedDots(_ g: ClimbGeo, _ data: ClimbData) -> [(from: String, to: String, n: Int, x: CGFloat)] {

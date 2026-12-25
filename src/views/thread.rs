@@ -266,34 +266,6 @@ impl<'a> Project<'a> {
         });
         v
     }
-
-    fn prs(&self) -> Vec<Value> {
-        let owned: Vec<String> = crate::prs::homes(self.c)
-            .into_iter()
-            .filter(|h| self.family.contains(&h.thread))
-            .map(|h| h.repo)
-            .collect();
-        if owned.is_empty() {
-            return Vec::new();
-        }
-        let marks = vec!["?"; owned.len()].join(",");
-        let args: Vec<&dyn ToSql> = owned.iter().map(|r| r as &dyn ToSql).collect();
-        let mut seen = HashSet::new();
-        rows(
-            self.c,
-            &format!(
-                "SELECT repo, number, url, ts, source, ifnull(state,'') AS state, ifnull(merged_on,'') AS merged_on,
-                        ifnull(title,'') AS title, opened_here
-                 FROM session_pr
-                 WHERE repo IN ({marks})
-                 ORDER BY ts DESC"
-            ),
-            &args,
-        )
-        .into_iter()
-        .filter(|p| seen.insert(s(p, "url").to_string()))
-        .collect()
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -443,19 +415,11 @@ fn releases(merged: &[&Value]) -> Vec<Value> {
     flags
 }
 
-fn merged(done: &[crate::changes::Change], opened: Vec<Value>) -> Vec<Value> {
-    let known: HashSet<&str> = done.iter().map(|x| x.url.as_str()).collect();
-    let rest = opened
-        .into_iter()
-        .filter(|p| !known.contains(s(p, "url")) && !crate::changes::is_upkeep(s(p, "title")));
-    let mut all: Vec<Value> = done
-        .iter()
+fn merged(done: &[crate::changes::Change]) -> Vec<Value> {
+    done.iter()
         .filter(|x| !x.url.is_empty())
         .map(crate::changes::Change::merged)
-        .chain(rest)
-        .collect();
-    all.sort_by(|a, b| s(b, "merged_on").cmp(s(a, "merged_on")));
-    all
+        .collect()
 }
 
 fn made(sources: &[Value]) -> Vec<Value> {
@@ -704,7 +668,7 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
     let items = p.light();
     let sources = p.sources();
     let done = crate::changes::of(c, &p.family);
-    let prs = merged(&done, p.prs());
+    let prs = merged(&done);
     let written = s(&recap, "written");
     let newer = !written.is_empty() && done.first().is_some_and(|x| x.at.as_str() > written);
     let artifacts = p.artifacts();

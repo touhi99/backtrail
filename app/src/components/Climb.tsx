@@ -52,6 +52,14 @@ function mono(p: [number, number][]) {
   return o
 }
 
+type Release = ThreadDetail['climb']['releases'][number]
+
+function roomy(releases: Release[], at: (day: string) => number) {
+  const out: Release[] = []
+  for (const r of releases) if (!out.length || at(out[out.length - 1].day) - at(r.day) >= r.tag.length * 7.8 + 22) out.push(r)
+  return out
+}
+
 export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadDetail; color: string; focus: number | null; onHover: (k: number | null) => void; onPick: (k: number) => void }) {
   const [ref, w] = useWidth<HTMLDivElement>()
   const { first, last, made, decided, releases } = d.climb
@@ -135,7 +143,7 @@ export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadD
         {Object.entries(decided).filter(([dd]) => dd >= first && dd <= last).map(([dd, c]) => (
           <circle key={'d' + dd} cx={mid(dd)} cy={Y(valueAt(dd))} r={Math.min(4.6, 1.6 + Math.sqrt(c) * 0.55)} fill="#ece9ff" fillOpacity={0.9} className="pointer-events-none"><title>{`${c} decision${c > 1 ? 's' : ''} on ${dayFmt(dd)}`}</title></circle>
         ))}
-        {releases.map((r) => {
+        {roomy(releases, mid).map((r) => {
           const x = mid(r.day), y = Y(valueAt(r.day)), tw = r.tag.length * 7.8 + 18, tx = Math.min(x, cw - tw)
           return (
             <g key={r.tag + r.day}>
