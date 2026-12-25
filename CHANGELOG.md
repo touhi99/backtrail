@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A thread's map lists each linked thread once per kind, with the weights added up, and never links to itself. A repeated
+  link crashed the Mac app's map.
 - `bt prove`: state what has to be true and the command that shows it. Backtrail runs the command and keeps the exit code,
   output, picture, time and commit. A step closes when all its checks pass and one ran on the live app, and opens again
   when a later run fails.
