@@ -22,7 +22,8 @@ The complete CLI and the scripts that call it. Hooks, `skill/*.sh` and agents ca
 | `prove add --claim T --eyes "<where to look, what a good result is>" [--step ID]` | State something only the user can see or hear; it waits on Home until the user answers |
 | `prove run [ID...]` | Run these checks, or every check of the current branch, side by side, and keep the exit code, output, time and commit of each. Exits 1 when one fails |
 | `prove list [--step ID]` | Claims with their proof, as a table |
-| `prove gate --repo OWNER/NAME --branch B --sha SHA` | Exits 0 only when the branch has checks and all of them passed on that commit with nothing unsaved |
+| `prove line --pr N\|--commit SHA --text T [--repo OWNER/NAME]` | What the change means for the person who uses the app, in one plain sentence of at most 90 characters. Home and the project pages show it instead of the commit title. `--upkeep` in place of `--text` keeps a change off Home |
+| `prove gate --repo OWNER/NAME --branch B --sha SHA [--pr N]` | Exits 0 only when the branch has checks and all of them passed on that commit with nothing unsaved. With `--pr` the pull request also needs its `prove line` |
 | `prove seen <check id> --source REF --quote Q [--broken]` | Record what the user said about a check only they can see, in their own words |
 | `prove ask <check id> --reason T` | Ask the user to look again, after a fix for what they said does not work |
 | `prove report --session ID [--changed FOLDER]...` | What was stated and run in a session since the last report, the user's words that closed a step, checks taken back, and each changed repository that nothing checked |

@@ -56,11 +56,10 @@ struct RootView: View {
                 }
                 switch store.page {
                 case .home: HomeView()
-                case .graph: GraphView()
-                case .corrections: CorrectionsView()
+                case .read: ReadView()
+                case .memory: MemoryView()
                 case .decisions(let name): DecisionsView(project: name).id(name)
                 case .thread(let name): ThreadView(name: name).id(name)
-                case .map(let name): MapView(thread: name).id(name)
                 case .source(let id, let c): SourceView(id: id, chunk: c).id("\(id)-\(c ?? 0)")
                 }
             }
@@ -121,8 +120,8 @@ struct Sidebar: View {
             .padding(.bottom, 12)
 
             NavRow(icon: "house", label: "Home", active: store.page == .home) { store.go(.home) }
-            NavRow(icon: "safari", label: "Explore", active: store.page == .graph) { store.go(.graph) }
-            NavRow(icon: "arrow.uturn.backward.circle", label: "Corrections", active: store.page == .corrections) { store.go(.corrections) }
+            NavRow(icon: "book", label: "Read", active: store.page == .read) { store.go(.read) }
+            NavRow(icon: "archivebox", label: "Memory", active: store.page == .memory) { store.go(.memory) }
 
             Text("Projects").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.mut)
                 .padding(.horizontal, 10).padding(.top, 20).padding(.bottom, 5)

@@ -1,132 +1,134 @@
+use super::{waiting_for_eyes, waiting_on_owner};
+use crate::changes;
 use crate::clock::now;
 use crate::db::{rows, s, strings};
-use crate::recap::{clip, family, in_family};
+use crate::recap::{family, in_family};
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use std::collections::HashSet;
 
-const CARDS: usize = 6;
-const CHAPTERS: usize = 4;
-const NOW_LEN: usize = 90;
-const NEXT_LEN: usize = 70;
-const LABEL_LEN: usize = 26;
+const LATEST: usize = 2;
+const CLIPPED: usize = 110;
 
-fn latest_work(c: &Connection, fam: &str) -> String {
+fn whole_words(title: &str) -> String {
+    match title.rsplit_once(' ') {
+        Some((kept, _)) if title.chars().count() >= CLIPPED => format!("{kept}…"),
+        _ => title.to_string(),
+    }
+}
+
+fn typed_next(c: &Connection, fam: &str) -> Option<Value> {
     rows(
         c,
         &format!(
-            "SELECT MAX(d) AS d FROM (
-               SELECT MAX(last_ts) AS d FROM sources WHERE thread IN ({fam}) AND kind IN ('session','owner')
-               UNION ALL SELECT MAX(asserted_at) FROM claims WHERE thread IN ({fam}) AND state!='rejected')"
+            "SELECT n.id, n.title, n.thread, substr(n.created,1,10) AS day FROM claims n JOIN step_stat p ON p.id=n.id
+             WHERE n.thread IN ({fam}) AND n.origin='owner' AND p.label IN ('open','doing')
+             ORDER BY p.label!='doing', n.created DESC LIMIT 1"
         ),
         &[],
     )
-    .first()
-    .map(|r| s(r, "d").to_string())
-    .unwrap_or_default()
+    .into_iter()
+    .next()
+    .map(|mut n| {
+        n["title"] = json!(whole_words(s(&n, "title")));
+        n
+    })
 }
 
-fn open_step(c: &Connection, id: &str) -> Option<String> {
-    strings(
+fn worked_on(c: &Connection, fam: &str, since: &str) -> Option<Value> {
+    rows(
         c,
-        "SELECT n.title FROM claims n JOIN step_stat p ON p.id=n.id WHERE n.id=?1 AND p.label IN ('open','doing','eyes','suggested')",
-        &[&id],
+        &format!(
+            "SELECT title, substr(last_ts,1,10) AS day FROM sources
+             WHERE kind='session' AND thread IN ({fam}) AND title NOT LIKE 'Untitled%' AND substr(last_ts,1,10) > ?1
+               AND last_ts > strftime('%Y-%m-%dT%H:%M:%SZ','now','-14 days')
+             ORDER BY last_ts DESC LIMIT 1"
+        ),
+        &[&since],
     )
     .into_iter()
     .next()
 }
 
-fn next_line(c: &Connection, recap: &Value) -> String {
-    let todo = recap["todo"].as_str().unwrap_or("");
-    let ids: Vec<&str> = recap["next"]
-        .as_array()
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    let Some(first) = ids.first() else {
-        return clip(todo, NEXT_LEN);
-    };
-    if !todo.is_empty() && open_step(c, first).is_some() {
-        return clip(todo, NEXT_LEN);
-    }
-    ids.iter()
-        .find_map(|id| open_step(c, id))
-        .map(|title| clip(&title, NEXT_LEN))
-        .unwrap_or_default()
-}
-
-fn first_step(c: &Connection, thread: &str) -> String {
+fn last_chapter(c: &Connection, name: &str) -> Value {
     strings(
         c,
-        "SELECT title FROM claims WHERE thread=?1 AND type='step' AND state IN ('doing','open') ORDER BY asserted_at DESC LIMIT 1",
-        &[&thread],
+        "SELECT recap FROM thread_recap WHERE thread=?1",
+        &[&name],
     )
     .first()
-    .map(|title| clip(title, NEXT_LEN))
-    .unwrap_or_default()
+    .and_then(|text| serde_json::from_str::<Value>(text).ok())
+    .and_then(|recap| recap["chapters"].as_array()?.last().cloned())
+    .map_or(
+        Value::Null,
+        |ch| json!({"day": ch["to"], "line": ch["title"], "url": ""}),
+    )
 }
 
-fn now_line(recap: &Value) -> String {
-    let short = recap["now"].as_str().filter(|x| !x.is_empty());
-    let stands = recap["stands"].as_str().unwrap_or("");
-    let text = short.unwrap_or_else(|| stands.split(". ").next().unwrap_or(""));
-    clip(text, NOW_LEN)
-}
-
-fn trail(recap: &Value) -> Vec<Value> {
-    let all = recap["chapters"].as_array().cloned().unwrap_or_default();
-    all.iter()
-        .skip(all.len().saturating_sub(CHAPTERS))
-        .map(|ch| {
-            let label = ch["label"].as_str().filter(|x| !x.is_empty());
-            let title = label.or_else(|| ch["title"].as_str()).unwrap_or("");
-            json!({"from": ch["from"], "label": clip(title, LABEL_LEN)})
-        })
-        .collect()
-}
-
-fn cards(c: &Connection) -> Vec<Value> {
-    let threads = rows(
-        c,
-        "SELECT t.name, IFNULL(NULLIF(t.parent,''), t.name) AS family, r.recap
-         FROM threads t LEFT JOIN thread_recap r ON r.thread=t.name
-         WHERE t.name!='Unsorted' AND IFNULL(t.kind,'') NOT IN ('discussion','idea')
-           AND IFNULL(t.state,'') NOT IN ('parked','dropped')
-           AND NOT EXISTS (SELECT 1 FROM threads k JOIN thread_recap kr ON kr.thread=k.name WHERE k.parent=t.name)",
-        &[],
-    );
-    let mut list: Vec<((bool, String), String, Value)> = threads
+fn product(c: &Connection, name: &str, needs: &[Value]) -> Option<Value> {
+    let members = family(c, name);
+    let fam = in_family(&members);
+    let done = changes::of(c, &members);
+    let mut visible = done.iter().filter(|x| !x.upkeep).peekable();
+    let latest: Vec<Value> = match visible.peek().map(|x| x.day.clone()) {
+        Some(first) => visible
+            .take_while(|x| x.day == first)
+            .take(LATEST)
+            .map(changes::Change::row)
+            .collect(),
+        None => Some(last_chapter(c, name))
+            .filter(|x| !x.is_null())
+            .into_iter()
+            .collect(),
+    };
+    let last = latest.first().map_or("", |x| s(x, "day")).to_string();
+    let open = worked_on(c, &fam, &last);
+    if last.is_empty() && open.is_none() {
+        return None;
+    }
+    let mine: Vec<&Value> = needs
         .iter()
-        .filter_map(|row| {
-            let name = s(row, "name");
-            let recap: Value = serde_json::from_str(s(row, "recap")).unwrap_or_else(|_| json!({}));
-            if recap["status"] == "dropped" {
-                return None;
-            }
-            let latest = latest_work(c, &in_family(&family(c, name)));
-            if latest.is_empty() {
-                return None;
-            }
-            let next = if recap.get("status").is_some() {
-                next_line(c, &recap)
-            } else {
-                first_step(c, name)
-            };
-            let card = json!({"thread": name, "last": latest.get(..10).unwrap_or(""),
-                              "now": now_line(&recap), "next": next,
-                              "chapters": trail(&recap)});
-            let written = recap.get("status").is_some();
-            Some(((written, latest), s(row, "family").to_string(), card))
-        })
+        .filter(|n| members.iter().any(|m| m == s(n, "thread")))
         .collect();
-    list.sort_by(|a, b| b.0.cmp(&a.0));
-    let mut shown = HashSet::new();
-    list.into_iter()
-        .filter(|(_, family, _)| shown.insert(family.clone()))
-        .take(CARDS)
-        .map(|x| x.2)
-        .collect()
+    Some(json!({
+        "thread": name, "last": last, "latest": latest, "days": changes::per_day(&done), "total": done.len(),
+        "next": typed_next(c, &fam), "needs": mine, "open": open,
+    }))
+}
+
+fn needs(c: &Connection) -> Vec<Value> {
+    let asks = waiting_on_owner(c)
+        .into_iter()
+        .map(|q| json!({"id": q["id"], "kind": "ask", "text": q["title"], "place": "", "thread": q["thread"]}));
+    let eyes = waiting_for_eyes(c)
+        .into_iter()
+        .map(|k| json!({"id": k["id"], "kind": "eyes", "text": k["claim"], "place": k["place"], "thread": k["thread"]}));
+    asks.chain(eyes).collect()
 }
 
 pub fn home(c: &Connection) -> Value {
-    json!({"today": &now()[..10], "cards": cards(c)})
+    let needs = needs(c);
+    let names = strings(
+        c,
+        "SELECT name FROM threads WHERE name!='Unsorted' AND IFNULL(parent,'')=''
+           AND IFNULL(kind,'') NOT IN ('discussion','idea') AND IFNULL(state,'') NOT IN ('parked','dropped')",
+        &[],
+    );
+    let mut products: Vec<Value> = names
+        .iter()
+        .filter_map(|name| product(c, name, &needs))
+        .collect();
+    let waits = |p: &Value| p["needs"].as_array().is_some_and(|x| !x.is_empty());
+    products.sort_by(|a, b| {
+        waits(b)
+            .cmp(&waits(a))
+            .then_with(|| s(b, "last").cmp(s(a, "last")))
+            .then_with(|| b["total"].as_u64().cmp(&a["total"].as_u64()))
+    });
+    let placed = |n: &Value| {
+        products
+            .iter()
+            .any(|p| p["needs"].as_array().is_some_and(|x| x.contains(n)))
+    };
+    let other: Vec<&Value> = needs.iter().filter(|n| !placed(n)).collect();
+    json!({"today": &now()[..10], "projects": products, "needs": other})
 }

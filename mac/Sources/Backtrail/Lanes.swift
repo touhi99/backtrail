@@ -44,7 +44,6 @@ private func lanesPath(_ only: String?, _ replaced: Bool) -> String {
 
 struct LanesView: View {
     @EnvironmentObject var store: Store
-    let tabs: AnyView
     @State private var data: J? = API.cached(lanesPath(nil, true))
     @State private var only: String?
     @State private var showReplaced = true
@@ -57,10 +56,7 @@ struct LanesView: View {
         let lanes = order.filter { t in rows.contains { $0.thread == t } }
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 16) {
-                    Text("Explore").font(.system(size: 22, weight: .semibold)).tracking(-0.3)
-                    tabs
-                }
+                MemoryHeader()
                 if let cur = start(rows) { guide(rows, cur: cur).padding(.top, 8) }
             }
             filters(order)
@@ -89,7 +85,7 @@ struct LanesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.clear)
         .task(id: "\(store.tick)|\(only ?? "")|\(showReplaced)") { await load() }
-        .onAppear { if let t = store.graphThread { only = t; store.graphThread = nil } }
+        .onAppear { if let t = store.memoryThread { only = t; store.memoryThread = nil } }
     }
 
     private func start(_ rows: [LaneRow]) -> LaneRow? {

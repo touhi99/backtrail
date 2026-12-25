@@ -128,10 +128,10 @@ export type PullRequest = {
 }
 
 export type Counted = { n: number; top: Item[] }
-export type ChapterGroup = { built: Counted; decided: Counted; prs: PullRequest[]; arts: ArtifactLink[] }
+export type ChapterGroup = { built: Counted; decided: Counted; prs: PullRequest[]; merged: number; arts: ArtifactLink[] }
 export type MadeRow = { day: string; title: string; id: number; kind: string; n: number }
 export type SettledRow = { text: string; quote: string | null; you: boolean; ok: boolean; day: string; answer: boolean; item: Item | null }
-export type ThreadList = 'open' | 'done' | 'asks' | 'proposed' | 'rejected' | 'settled' | 'sources' | 'artifacts' | 'made'
+export type ThreadList = 'open' | 'done' | 'asks' | 'proposed' | 'rejected' | 'settled' | 'sources' | 'artifacts' | 'made' | 'changes'
 export type ListPage<T> = { total: number; ok?: number; rows: T[] }
 export type FileFocus = { tab: 'steps' | 'suggestions' | 'decisions'; list: ThreadList; at: number; id: string }
 
@@ -151,6 +151,7 @@ export type ThreadDetail = {
   made: MadeRow[]
   counts: { steps: number; done: number; said: number; open: number; asks: number; proposed: number; rejected: number; sources: number; artifacts: number; made: number }
   focus: FileFocus | null
+  changes: { total: number; newer: boolean; top: ChangeRow[] }
 }
 
 export type Thing = { name: string; part: string }
@@ -172,69 +173,7 @@ export type Recap = {
 }
 export type RecapView = { recap: Recap | null; fresh: boolean; running: boolean; first?: string; last: string; as_of?: string; written?: string }
 
-export type PendingSource = {
-  id: number
-  ref: string
-  title: string
-  thread: string
-  last_ts: string
-  nchunks: number
-}
-
-export type MovedSource = {
-  id: number
-  ref: string
-  title: string
-  kind: string
-  thread: string
-  last_ts: string
-}
-
-export type StaleWork = {
-  id: string
-  title: string
-  type: string
-  thread: string
-  since: string
-  why: string
-}
-
-export type Today = {
-  todo: Item[]
-  pending: PendingSource[]
-  waiting: Item[]
-  asks: Item[]
-  eyes: { id: string; claim: string; place: string; step: string; title: string; thread: string }[]
-  threads: ThreadStat[]
-  moved: MovedSource[]
-  stale: StaleWork[]
-  totals: { sessions: number; notes: number; artifacts: number; chunks: number; items: number }
-  date: string
-}
-
-export type FocusNote = {
-  id: number
-  kind: string
-  title: string
-  gist: string
-  outline: { heading: string; chunk_id: number }[]
-  cited: number
-  last_ts: string
-  passages: number
-  links: number
-}
-
-export type Focus = {
-  thread: (ThreadStat & { n: number }) | null
-  items: Item[]
-  notes: FocusNote[]
-  note_edges: { a: number; b: number }[]
-  wikilinks_resolved: number
-  counts: { kind: string; n: number }[]
-  sessions: { id: number; title: string; last_ts: string; nchunks: number }[]
-  linked: { name: string; kind: string; w: number; dir: string }[]
-  hidden_notes: number
-}
+export type Today = { threads: ThreadStat[]; date: string }
 
 export type Chunk = {
   id: number
@@ -286,61 +225,6 @@ export type LogEntry = {
   action: string
   target: string
   detail: string
-}
-
-export type GraphNode = {
-  id: string
-  name: string
-  kind: string
-  aliases: string | null
-  claims: number
-}
-
-export type KgGraph = {
-  nodes: GraphNode[]
-  edges: { a: string; b: string; w: number }[]
-  none: { n: number }[]
-}
-
-export type KgClaim = {
-  id: string
-  type: string
-  text: string
-  body: string
-  speaker: string
-  asserted_at: string
-  status: string
-  entities: string
-}
-
-export type KgEvidence = {
-  claim_id: string
-  quote: string
-  stated: string
-  ts: string
-  source_id: number
-  source: string
-  source_title: string
-}
-
-export type KgClaims = {
-  total: number
-  claims: KgClaim[]
-  evidence: KgEvidence[]
-}
-
-export type LineageClaim = {
-  id: string
-  type: string
-  text: string
-  speaker: string
-  asserted_at: string
-  status: string
-  path: string
-  quote: string | null
-  stated: string
-  source_id: number | null
-  source_title: string | null
 }
 
 export type Suggestion = {
@@ -411,3 +295,18 @@ export type CorrectionMessages = {
   n: number
   items: { chunk_id: number; source_id: number; thread: string; kind: string | null; ts: string; text: string }[]
 }
+
+export type ChangeRow = { day: string; line: string; url: string }
+export type Need = { id: string; kind: 'ask' | 'eyes'; text: string; place: string; thread: string }
+export type Project = {
+  thread: string
+  last: string
+  latest: ChangeRow[]
+  days: Record<string, number>
+  total: number
+  next: { id: string; title: string; thread: string; day: string } | null
+  needs: Need[]
+  open: { title: string; day: string } | null
+}
+export type HomeData = { today: string; projects: Project[]; needs: Need[] }
+export type ReadingPage = { id: number; title: string; about: string; project: string; url: string; picture: boolean }

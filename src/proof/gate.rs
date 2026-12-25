@@ -1,7 +1,13 @@
 use crate::db::{rows, s};
 use rusqlite::Connection;
 
-pub fn gate(c: &Connection, repo: &str, branch: &str, sha: &str) -> Result<usize, String> {
+pub fn gate(
+    c: &Connection,
+    repo: &str,
+    branch: &str,
+    sha: &str,
+    number: i64,
+) -> Result<usize, String> {
     let checks = rows(
         c,
         "SELECT claim, state, ifnull(sha,'') AS sha FROM check_stat WHERE kind='merge' AND repo=?1 AND branch=?2",
@@ -25,6 +31,11 @@ pub fn gate(c: &Connection, repo: &str, branch: &str, sha: &str) -> Result<usize
             Some(format!("  - {}: {why}", s(k, "claim")))
         })
         .collect();
+    if open.is_empty() && number > 0 && !crate::changes::is_told(c, repo, number) {
+        return Err(format!(
+            "the checks pass, but nothing says what #{number} changes for the person who uses it. Write one plain sentence for Home: `bt prove line --pr {number} --text \"...\"`, or `--upkeep` when nothing they see changes."
+        ));
+    }
     if open.is_empty() {
         return Ok(checks.len());
     }

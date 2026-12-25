@@ -71,19 +71,18 @@ enum API {
 
 enum Page: Hashable {
     case home
-    case graph
-    case corrections
+    case read
+    case memory
     case decisions(String)
     case thread(String)
-    case map(String)
     case source(Int, chunk: Int?)
 
     var label: String {
         switch self {
         case .home: "Home"
-        case .graph: "Explore"
-        case .corrections: "Corrections"
-        case .decisions(let name), .thread(let name), .map(let name): name
+        case .read: "Read"
+        case .memory: "Memory"
+        case .decisions(let name), .thread(let name): name
         case .source: "Source"
         }
     }
@@ -96,8 +95,8 @@ final class Store: ObservableObject {
     @Published var page: Page = .home
     @Published var back: [Page] = []
     @Published var sheet: Sheet?
-    var graphMode: String?
-    var graphThread: String?
+    @Published var memory: MemoryTab = .search
+    var memoryThread: String?
 
     enum Sheet: Identifiable, Equatable {
         case search(String, thread: String)
@@ -138,7 +137,7 @@ final class Store: ObservableObject {
         Task.detached(priority: .utility) {
             await withTaskGroup(of: Void.self) { g in
                 for n in names { g.addTask { _ = try? await API.get(threadPage(n)) } }
-                g.addTask { _ = await GraphData.load() }
+                g.addTask { _ = try? await API.get("/api/reading") }
             }
         }
     }

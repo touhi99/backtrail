@@ -34,6 +34,7 @@ pub struct Config {
     pub workspace: PathBuf,
     pub note_dirs: Vec<String>,
     pub screens_dir: String,
+    pub reading: String,
     pub threads: Vec<ThreadRule>,
     pub note_rules: Vec<(String, String)>,
     pub artifact_rules: Vec<(String, String)>,
@@ -190,6 +191,7 @@ fn load() -> Config {
         workspace: PathBuf::from(text(&v, "workspace")),
         note_dirs: strings(&v["note_dirs"]),
         screens_dir: text(&v, "screens_dir"),
+        reading: text(&v, "reading"),
         threads: checked_parents(
             threads
                 .as_array()

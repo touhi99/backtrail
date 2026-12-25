@@ -1,73 +1,11 @@
-use super::{stale, threads, waiting_on_claude, waiting_on_owner};
-use crate::clock::{days_ago, now};
+use super::threads;
+use crate::clock::now;
 use crate::db::{rows, s};
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use std::collections::HashSet;
 
 pub fn today(c: &Connection) -> Value {
-    let eyes = rows(
-        c,
-        "SELECT k.id, k.claim, k.place, k.step, n.title, n.thread FROM check_stat k JOIN claims n ON n.id=k.step
-         JOIN step_stat p ON p.id=k.step WHERE k.state='eyes' AND p.label='eyes' ORDER BY k.created",
-        &[],
-    );
-    let recent = rows(
-        c,
-        "SELECT id, ref, title, kind, thread, last_ts FROM sources
-         WHERE kind='session' AND thread IS NOT NULL ORDER BY last_ts DESC LIMIT 400",
-        &[],
-    );
-    let mut moved: Vec<Value> = vec![];
-    let mut seen = HashSet::new();
-    for r in recent
-        .iter()
-        .filter(|r| !s(r, "title").starts_with("Untitled"))
-    {
-        if days_ago(s(r, "last_ts")) > 3 || moved.len() >= 6 {
-            break;
-        }
-        if seen.insert(s(r, "thread").to_string()) {
-            moved.push(r.clone());
-        }
-    }
-    let totals = rows(
-        c,
-        "SELECT (SELECT COUNT(*) FROM sources WHERE kind='session') AS sessions,
-                (SELECT COUNT(*) FROM sources WHERE kind='note') AS notes,
-                (SELECT COUNT(*) FROM sources WHERE kind='artifact') AS artifacts,
-                (SELECT COUNT(*) FROM chunks) AS chunks,
-                (SELECT COUNT(*) FROM item) AS items",
-        &[],
-    );
-    let todo = rows(
-        c,
-        "SELECT i.* FROM item i JOIN threads t ON t.name=i.thread
-         WHERE i.type='step' AND i.state IN ('open','doing') AND i.origin!='suggested' AND t.state!='dropped'
-         ORDER BY i.created DESC LIMIT 60",
-        &[],
-    );
-    let pending: Vec<Value> = rows(
-        c,
-        "SELECT s.id, s.ref, s.title, s.thread, s.last_ts, s.nchunks FROM source_stat s
-         WHERE s.kind='session' AND s.thread!='Unsorted' AND s.nchunks>=6 AND s.cited=0 AND s.reviewed=0
-         ORDER BY s.last_ts DESC LIMIT 200",
-        &[],
-    )
-    .into_iter()
-    .filter(|r| days_ago(s(r, "last_ts")) <= 3)
-    .collect::<Vec<_>>()
-    .into_iter()
-    .filter({
-        let mut seen = HashSet::new();
-        move |r| seen.insert((s(r, "title").to_string(), s(r, "thread").to_string()))
-    })
-    .collect();
-    json!({
-        "todo": todo, "pending": pending,
-        "waiting": waiting_on_owner(c), "asks": waiting_on_claude(c), "eyes": eyes,
-        "threads": threads(c), "moved": moved, "stale": stale(c), "totals": totals[0], "date": now(),
-    })
+    json!({"threads": threads(c), "date": now()})
 }
 
 pub fn decided(c: &Connection, thread: &str, limit: i64) -> Vec<Value> {

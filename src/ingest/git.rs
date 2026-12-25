@@ -28,7 +28,16 @@ pub fn read_repos(c: &Connection) -> (usize, usize) {
             .filter(|(_, _, dir)| dir.join(".git").exists())
             .map(|(rel, th, dir)| {
                 scope.spawn(move || {
-                    let log = git(&dir, &["log", "-n", "400", "--format=%h|%aI|%s"]);
+                    let log = ["main", "master", "HEAD"]
+                        .iter()
+                        .map(|branch| {
+                            git(
+                                &dir,
+                                &["log", branch, "-n", "4000", "--format=%h|%aI|%s", "--"],
+                            )
+                        })
+                        .find(|log| !log.is_empty())
+                        .unwrap_or_default();
                     let st = if log.is_empty() {
                         String::new()
                     } else {

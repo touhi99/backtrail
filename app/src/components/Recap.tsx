@@ -3,6 +3,7 @@ import { ArrowRight, Check, ChevronDown, LoaderCircle, RefreshCw, Sparkles } fro
 import { dayFmt, post } from '@/lib/api'
 import { you } from '@/components/Story'
 import { range } from '@/components/Chapters'
+import { ChangeLine } from '@/components/Finished'
 import Climb from '@/components/Climb'
 import { stepLook } from '@/lib/next'
 import type { Item, Recap as RecapT, ThreadDetail } from '@/lib/types'
@@ -73,7 +74,8 @@ export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; 
 
   const last = view?.last || d.thread?.last?.slice(0, 10) || ''
   const days = daysSince(last)
-  const status = STATUS[r?.status ?? 'active']
+  const newer = d.changes.newer
+  const status = STATUS[newer ? 'active' : r?.status ?? 'active']
   const next = d.next
   const partOf = new Map<string, string>()
   r?.parts.forEach((p) => p.steps.forEach((id) => partOf.set(id, p.name)))
@@ -81,8 +83,8 @@ export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; 
   const awayTo = [...new Set(away.map((e) => e.to))]
   const moveAway = async (list: { id: string; to: string }[]) => { for (const e of list) await post('/api/move', { id: e.id, thread: e.to }); done() }
   const fallback = d.decided[0]?.title
-  const ended = r?.status === 'dropped' || r?.status === 'done'
-  const away7 = days >= 7 || r?.status === 'paused'
+  const ended = !newer && (r?.status === 'dropped' || r?.status === 'done')
+  const away7 = days >= 7 || (!newer && r?.status === 'paused')
   const chs = r?.chapters ?? []
   const focus = hover ?? pin
   const fc = focus !== null ? chs[focus] : undefined
@@ -120,8 +122,8 @@ export default function Recap({ d, color, done, onChapter }: { d: ThreadDetail; 
                 </div>
               ) : (
                 <div className="flex flex-col gap-2 rounded-[18px] border px-6 py-5" style={{ borderColor: color + '55', background: color + '12' }}>
-                  <div className="flex items-center gap-2 text-fine font-semibold" style={{ color }}><span className="size-1.5 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />{lead.label}</div>
-                  <p className="text-[17.5px] leading-[1.5] text-ink/95">{you(lead.text)}</p>
+                  <div className="flex items-center gap-2 text-fine font-semibold" style={{ color }}><span className="size-1.5 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />{newer ? 'What changed last' : lead.label}</div>
+                  {newer ? <div className="flex flex-col divide-y divide-white/[.07]">{d.changes.top.map((x, i) => <ChangeLine key={i} x={x} />)}</div> : <p className="text-[17.5px] leading-[1.5] text-ink/95">{you(lead.text)}</p>}
                 </div>
               )}
               <div className="flex flex-col gap-3 rounded-[18px] border border-line2 bg-white/[.035] px-6 py-5">

@@ -77,7 +77,7 @@ export default function Lanes({ tabs }: { tabs: ReactNode }) {
   return (
     <div className="nx-page">
       <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
-        <div className="nx-in flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="nx-title">Explore</h1>{tabs}</div>
+        <div className="nx-in flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="nx-title">Memory</h1>{tabs}</div>
         {guide}
         <div className="flex flex-wrap items-center gap-1.5">
           <Chip on={!only} onClick={() => setOnly(null)}>All threads</Chip>

@@ -57,11 +57,12 @@ indexed. It holds custom thread rules, note folders and repositories:
 | `workspace` | Root folder that note paths are relative to |
 | `note_dirs` | Folders of Markdown notes to index |
 | `screens_dir` | Folder of HTML design files to index |
+| `reading` | JSON file that lists the pages on Read, relative to the data directory or starting with `~/`. A list of objects with `title`, `about`, `url` (`https://`), and optionally `project` (shows the page on that project too) and `cover` (a PNG of at most 4 MB) |
 | `threads` | Thread definitions: `name`, `area`, `state`, `summary`, `kind`, `regex` (matches session titles and project folders), `parent` (the name of another thread, one level deep). When set, one thread per project folder is no longer created |
 | `note_rules`, `artifact_rules` | Lists of `[thread name, regex]` pairs that assign notes and artifacts to threads |
 | `generic_projects` | Project folder names left out when choosing a thread (default `["home"]`) |
 | `repos` | Repository folder to thread table: their git history is read, and a pull request belongs to the thread that owns its repo |
-| `aliases` | Alternative names used for mention edges |
+| `aliases` | Other names of a thread; search matches them together |
 | `compile` | Extraction settings (the key keeps its old name): `daily_cap`, extraction runs a day; unset means no limit |
 | `agent` | The CLI that reads sessions: `cli` is `claude` (default), `codex`, `antigravity` or `command`; `small`, `medium`, `large` name the models for the CLIs other than `claude`; `command` is a shell command that reads the prompt on stdin and prints the answer. `BACKTRAIL_AGENT` overrides `cli`. See [`harnesses.md`](harnesses.md#extraction-model) |
 | `port` | Server port (8799) |

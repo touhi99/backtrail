@@ -52,6 +52,14 @@ function mono(p: [number, number][]) {
   return o
 }
 
+type Release = ThreadDetail['climb']['releases'][number]
+
+function roomy(releases: Release[], at: (day: string) => number) {
+  const out: Release[] = []
+  for (const r of releases) if (!out.length || at(out[out.length - 1].day) - at(r.day) >= r.tag.length * 7.8 + 22) out.push(r)
+  return out
+}
+
 export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadDetail; color: string; focus: number | null; onHover: (k: number | null) => void; onPick: (k: number) => void }) {
   const [ref, w] = useWidth<HTMLDivElement>()
   const { first, last, made, decided, releases } = d.climb
@@ -135,7 +143,7 @@ export default function Climb({ d, color, focus, onHover, onPick }: { d: ThreadD
         {Object.entries(decided).filter(([dd]) => dd >= first && dd <= last).map(([dd, c]) => (
           <circle key={'d' + dd} cx={mid(dd)} cy={Y(valueAt(dd))} r={Math.min(4.6, 1.6 + Math.sqrt(c) * 0.55)} fill="#ece9ff" fillOpacity={0.9} className="pointer-events-none"><title>{`${c} decision${c > 1 ? 's' : ''} on ${dayFmt(dd)}`}</title></circle>
         ))}
-        {releases.map((r) => {
+        {roomy(releases, mid).map((r) => {
           const x = mid(r.day), y = Y(valueAt(r.day)), tw = r.tag.length * 7.8 + 18, tx = Math.min(x, cw - tw)
           return (
             <g key={r.tag + r.day}>
@@ -227,9 +235,10 @@ function Became({ d, color, cs, sw, phone, focus, onHover, onPick }: { d: Thread
         {chs.map((c, k) => <span key={'g' + c.from} className="pointer-events-none absolute inset-y-0 w-px" style={{ left: cs[k], background: `linear-gradient(${color}00, ${color}${focus === k ? '66' : '26'}, ${color}00)` }} />)}
         {rows.map((row) => {
           const per = chs.map((_, k) => row.cells.filter((c) => c.k === k))
-          const tall = Math.max(1, ...per.map((p) => p.length))
+          const wraps = (sw - 16 - 26) / 6.9
+          const tall = Math.max(30, ...per.map((p) => p.reduce((h, c) => h + (c.t.name.length + (c.gone ? 2 : 0) > wraps ? 45 : 30), 0)))
           return (
-            <div key={row.name} className="relative border-t border-white/[.07]" style={{ height: 26 + tall * 30 }}>
+            <div key={row.name} className="relative border-t border-white/[.07]" style={{ height: 26 + tall }}>
               <span className="absolute left-0 top-1.5 text-cap font-medium text-mut">{row.name}</span>
               {per.map((list, k) => list.length > 0 && (
                 <div key={k} className="absolute flex flex-col items-center gap-1.5" style={{ left: cs[k] - sw / 2 + 8, width: sw - 16, top: 24 }}>

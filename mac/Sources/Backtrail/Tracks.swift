@@ -31,7 +31,6 @@ private func trailPath() -> String { "/api/trail?since=\(isoDay(Date.now.addingT
 
 struct TracksView: View {
     @EnvironmentObject var store: Store
-    let tabs: AnyView
     @State private var data: J? = API.cached(trailPath())
     @State private var span = 14
     @State private var day: String?
@@ -41,8 +40,7 @@ struct TracksView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 16) {
-                    Text("Explore").font(.system(size: 22, weight: .semibold)).tracking(-0.3)
-                    tabs
+                    MemoryHeader()
                     Spacer()
                     HStack(spacing: 2) {
                         ForEach([(7, "Week"), (14, "2 weeks"), (30, "Month")], id: \.0) { k, l in
@@ -96,7 +94,7 @@ struct TracksView: View {
             HStack(spacing: 8) { Text("At the playhead").font(.system(size: 15, weight: .semibold)); Text(dayFmt(cur)).font(.system(size: 12.5)).foregroundStyle(Color.mut) }
             if decided.isEmpty && sessions.isEmpty { Text("Nothing logged that day.").font(.system(size: 13)).foregroundStyle(Color.mut) }
             ForEach(Array(decided.prefix(8).enumerated()), id: \.offset) { _, x in
-                Button { store.graphMode = "lanes"; store.graphThread = x.0; store.go(.graph) } label: {
+                Button { store.memoryThread = x.0; store.memory = .lanes } label: {
                     HStack(alignment: .top, spacing: 10) {
                         RoundedRectangle(cornerRadius: 1.5).fill(store.hue(x.0)).frame(width: 8, height: 8).rotationEffect(.degrees(45)).padding(.top, 5)
                         VStack(alignment: .leading, spacing: 2) {
