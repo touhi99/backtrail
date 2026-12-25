@@ -147,7 +147,7 @@ fn tools() -> Value {
             "title": "All projects and threads",
             "description": "List all Backtrail projects/threads with state, kind, parent, open item counts, and latest update.",
             "inputSchema": {"type": "object", "properties": {
-                "state": {"type": "string", "description": "Optional thread state filter (e.g. active, parked, done)"}
+                "state": {"type": "string", "description": "Optional state filter: active (in development), built, parked, dropped or open"}
             }},
             "annotations": read_only
         },
@@ -303,6 +303,11 @@ fn recent(c: &Connection, project: &str, kind: &str, state: &str, limit: i64) ->
 }
 
 fn threads(c: &Connection, state: &str) -> String {
+    let state = if state.eq_ignore_ascii_case("active") {
+        "moving"
+    } else {
+        state
+    };
     let rows = db::rows(
         c,
         "SELECT t.name, COALESCE(t.state, '') AS state, COALESCE(t.kind, '') AS kind,
@@ -314,7 +319,11 @@ fn threads(c: &Connection, state: &str) -> String {
         params![state],
     );
     if rows.is_empty() {
-        return "No threads found.".into();
+        return if state.is_empty() {
+            "No threads found.".into()
+        } else {
+            format!("No project is {state}. A project is active, built, parked, dropped or open.")
+        };
     }
     rows.iter()
         .map(|r| {

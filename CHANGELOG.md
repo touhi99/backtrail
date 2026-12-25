@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The MCP tool `threads` understands `active`, which its own description suggested and which always answered "No threads
+  found". For a state that does not exist it names the ones that do.
 - The apps have three places: Home, Read and Memory. Home shows what changed in each project, a 14-day strip of finished
   changes, what waits on the user and the next step they typed. Read lists the pages named in `config.json` under
   `reading`. Memory holds Search, Decisions over time, Day by day and Corrections.
