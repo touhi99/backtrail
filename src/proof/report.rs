@@ -31,7 +31,7 @@ fn shown(k: &Value) -> String {
             String::new()
         }
     });
-    match s(k, "state") {
+    let text = match s(k, "state") {
         "eyes" => s(k, "place").to_string(),
         "unrun" => "the check has not run".into(),
         "unsaved" => "it ran with unsaved changes".into(),
@@ -41,7 +41,8 @@ fn shown(k: &Value) -> String {
             format!("failed before, passes now{on} in {took:.1} s: {last}")
         }
         _ => format!("passes{on} in {took:.1} s: {last}"),
-    }
+    };
+    text.trim_end_matches([' ', ':']).to_string()
 }
 
 pub fn table(c: &Connection, step: Option<&str>) -> String {

@@ -33,7 +33,7 @@ export function ProofLines({ checks }: { checks?: Check[] }) {
   if (!checks?.length) return null
   const failed = checks.some((k) => k.state === 'failed')
   return (
-    <More label={failed ? 'Check failed' : `${checks.length} check${checks.length === 1 ? '' : 's'}`} className="mr-3 mt-1 text-fine text-mut">
+    <More label={failed ? 'Check failed' : `${checks.length} check${checks.length === 1 ? '' : 's'}`} className={`mr-3 mt-1 text-fine ${failed ? 'text-dropped' : 'text-mut'}`}>
       <span className="mt-2 flex flex-col gap-2.5">
         {checks.map((k) => {
           const [Icon, color] = CHECK[k.state]
