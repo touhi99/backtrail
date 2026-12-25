@@ -100,15 +100,21 @@ pub fn focus(c: &Connection, name: &str) -> Value {
         note_edges.extend(targets.into_iter().map(|b| json!({"a": a, "b": b})));
     }
     let me = format!("T:{name}");
-    let mut linked = vec![];
+    let mut linked: Vec<Value> = vec![];
     for e in thread_edges(c) {
         let (a, b, kind) = (s(&e, "a"), s(&e, "b"), s(&e, "kind"));
-        if (kind == "mentions" || kind == "built on") && (a == me || b == me) {
-            let other = if a == me { b } else { a };
-            linked.push(json!({
-                "name": other.trim_start_matches("T:"), "kind": kind, "w": e["w"],
-                "dir": if a == me { "out" } else { "in" },
-            }));
+        if (kind != "mentions" && kind != "built on") || (a == me) == (b == me) {
+            continue;
+        }
+        let (other, dir) = if a == me { (b, "out") } else { (a, "in") };
+        let other = other.trim_start_matches("T:");
+        if let Some(seen) = linked
+            .iter_mut()
+            .find(|l| l["name"] == other && l["kind"] == kind)
+        {
+            seen["w"] = json!(seen["w"].as_i64().unwrap_or(0) + e["w"].as_i64().unwrap_or(0));
+        } else {
+            linked.push(json!({"name": other, "kind": kind, "w": e["w"], "dir": dir}));
         }
     }
     json!({
