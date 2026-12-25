@@ -1,7 +1,7 @@
 import SwiftUI
 
 let ITEM_STATE_COLOR: [String: Color] = [
-    "open": .open, "doing": .moving, "done": .accent, "looks_done": .accent, "settled": .purple,
+    "open": .open, "doing": .moving, "done": .accent, "proven": .accent, "confirmed": .accent, "said": .mut, "eyes": .open, "suggested": .mut, "settled": .purple,
     "answered": .accent, "proposed": .mut, "rejected": .dropped,
 ]
 let SOURCE_KIND_NAME: [String: String] = ["session": "Conversation", "note": "Note", "artifact": "Artifact", "commit": "Commits", "owner": "Typed in the app"]
@@ -110,8 +110,8 @@ struct SearchView: View {
                                 Chip(text: i["type"].str, color: .soft)
                                 Text(i["thread"].str)
                                 Spacer()
-                                Circle().fill(ITEM_STATE_COLOR[i["state"].str] ?? .mut).frame(width: 7, height: 7)
-                                Text(i["state"].str.replacingOccurrences(of: "_", with: " "))
+                                Circle().fill(ITEM_STATE_COLOR[standing(i)] ?? .mut).frame(width: 7, height: 7)
+                                Text(STATE_LABEL[standing(i)] ?? standing(i))
                             }
                             .font(.system(size: 12)).foregroundStyle(Color.mut)
                             Text(i["title"].str).font(.system(size: 14, weight: .medium))
@@ -159,7 +159,7 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(linked) { i in
                         HStack(spacing: 6) {
-                            Circle().fill(i["dead"].bool ? Color.dropped : ITEM_STATE_COLOR[i["state"].str] ?? .mut).frame(width: 6, height: 6)
+                            Circle().fill(i["dead"].bool ? Color.dropped : ITEM_STATE_COLOR[standing(i)] ?? .mut).frame(width: 6, height: 6)
                             Text("\(i["type"].str): \(i["title"].str)").lineLimit(1)
                         }
                     }

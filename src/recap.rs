@@ -253,23 +253,25 @@ pub fn packet(c: &Connection, thread: &str) {
     );
     section(
         &mut out,
-        "OPEN STEPS (id | state | thread | title | detail); proposed = suggested by Claude, not yet accepted",
+        "OPEN STEPS (id | state | thread | title | detail); suggested = by Claude, not yet accepted; eyes = built, waits for the user to look",
         &format!(
-            "SELECT id, state, thread, title, substr(ifnull(body,''),1,160) AS body FROM claims
-             WHERE thread IN ({f}) AND type='step' AND state IN ('open','doing','looks_done','proposed')
-             ORDER BY created DESC LIMIT 40"
+            "SELECT n.id, p.label AS state, n.thread, n.title, substr(ifnull(n.body,''),1,160) AS body
+             FROM claims n JOIN step_stat p ON p.id=n.id
+             WHERE n.thread IN ({f}) AND p.label IN ('open','doing','eyes','suggested')
+             ORDER BY n.created DESC LIMIT 40"
         ),
         &["id", "state", "thread", "title", "body"],
     );
     section(
         &mut out,
-        "FINISHED STEPS, latest first (id | date | thread | title)",
+        "FINISHED STEPS, latest first (id | how sure | date | thread | title); said = nothing checked it",
         &format!(
-            "SELECT id, substr(COALESCE(NULLIF(asserted_at,''), created),1,10) AS d, thread, title FROM claims
-             WHERE thread IN ({f}) AND type='step' AND state IN ('done','looks_done')
+            "SELECT n.id, p.label, substr(COALESCE(NULLIF(n.asserted_at,''), n.created),1,10) AS d, n.thread, n.title
+             FROM claims n JOIN step_stat p ON p.id=n.id
+             WHERE n.thread IN ({f}) AND p.label IN ('proven','confirmed','said')
              ORDER BY d DESC LIMIT 200"
         ),
-        &["id", "d", "thread", "title"],
+        &["id", "label", "d", "thread", "title"],
     );
     section(
         &mut out,
@@ -298,7 +300,7 @@ pub fn packet(c: &Connection, thread: &str) {
         "FACTS STATED (date | who | text)",
         &format!(
             "SELECT substr(asserted_at,1,10) AS d, CASE WHEN speaker!='owner' AND state='proposed' THEN speaker||', not checked' ELSE speaker END AS speaker, title FROM claims
-             WHERE thread IN ({f}) AND type IN ('state','rationale') AND state!='rejected'
+             WHERE thread IN ({f}) AND (type='rationale' OR (type='state' AND state='settled')) AND state!='rejected'
              ORDER BY asserted_at DESC LIMIT 25"
         ),
         &["d", "speaker", "title"],
@@ -366,17 +368,15 @@ pub fn apply(c: &Connection, thread: &str, v: &Value) -> anyhow::Result<String> 
     let known: Vec<Value> = rows(
         c,
         &format!(
-            "SELECT id, type, state, thread, IFNULL(stale,'') AS stale, IFNULL(superseded_by,'') AS sup FROM claims WHERE thread IN ({f})"
+            "SELECT n.id, n.type, n.state, n.thread, IFNULL(n.stale,'') AS stale, IFNULL(n.superseded_by,'') AS sup, IFNULL(p.label,'') AS label
+             FROM claims n LEFT JOIN step_stat p ON p.id=n.id WHERE n.thread IN ({f})"
         ),
         &[],
     );
     let find = |id: &str| known.iter().find(|k| s(k, "id") == id);
     let is_step = |id: &str| find(id).is_some_and(|k| s(k, "type") == "step");
     let is_next = |id: &str| {
-        find(id).is_some_and(|k| {
-            s(k, "type") == "step"
-                && matches!(s(k, "state"), "open" | "doing" | "looks_done" | "proposed")
-        })
+        find(id).is_some_and(|k| matches!(s(k, "label"), "open" | "doing" | "eyes" | "suggested"))
     };
     let is_rule = |id: &str| {
         find(id).is_some_and(|k| {

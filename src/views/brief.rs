@@ -31,6 +31,25 @@ fn next_step(c: &Connection, thread: &str) -> Option<String> {
     .map(|r| s(r, "title").to_string())
 }
 
+fn tally(total: impl Fn(&str) -> i64) -> String {
+    let mut line = format!("{} open", total("open_s"));
+    if total("suggested_s") > 0 {
+        let _ = write!(line, " ({} suggested)", total("suggested_s"));
+    }
+    if total("eyes_s") > 0 {
+        let _ = write!(
+            line,
+            " ({} built, for the user to look at)",
+            total("eyes_s")
+        );
+    }
+    let _ = write!(line, ", {} done", total("done_s"));
+    if total("said_s") > 0 {
+        let _ = write!(line, ", {} said done but not proven", total("said_s"));
+    }
+    line
+}
+
 fn brief_short(c: &Connection) -> String {
     let mut out = String::new();
     say!(out, "Backtrail · {}", &now()[..10]);
@@ -54,7 +73,7 @@ fn brief_short(c: &Connection) -> String {
                 .map(|t| t[key].as_i64().unwrap_or(0))
                 .sum::<i64>()
         };
-        let mut line = format!("{name}: {} open, {} done", total("open_s"), total("done_s"));
+        let mut line = format!("{name}: {}", tally(total));
         let n: usize = members.iter().map(|t| count(&waiting, s(t, "name"))).sum();
         if n > 0 {
             let _ = write!(line, ", {n} waiting on the owner");
@@ -185,14 +204,13 @@ pub fn brief(c: &Connection, only: Option<&str>, detail: Detail) -> String {
         let parent = s(t, "parent");
         say!(
             out,
-            "  - {name}{}: {} open steps, {} done; last activity {}",
+            "  - {name}{}: {}; last activity {}",
             if parent.is_empty() {
                 String::new()
             } else {
                 format!(" (in {parent})")
             },
-            t["open_s"],
-            t["done_s"],
+            tally(|key| t[key].as_i64().unwrap_or(0)),
             s(
                 t,
                 if parent.is_empty() {

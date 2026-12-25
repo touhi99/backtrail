@@ -2,8 +2,8 @@ import SwiftUI
 
 private let OPT: [String: [(String, String)]] = [
     "type": [("", "All types"), ("decision", "Decisions"), ("step", "Steps"), ("question", "Questions"), ("turn", "Turns")],
-    "state": [("", "Any state"), ("open", "To do"), ("doing", "In progress"), ("done", "Done"), ("looks_done", "Built, check it"), ("settled", "Settled"),
-              ("answered", "Answered"), ("proposed", "Suggested"), ("rejected", "Rejected"), ("parked", "Not valid now")],
+    "state": [("", "Any state"), ("open", "To do"), ("doing", "In progress"), ("eyes", "Needs your eyes"), ("proven", "Proven"), ("confirmed", "You confirmed"), ("said", "Said done"), ("settled", "Settled"),
+              ("answered", "Answered"), ("suggested", "Suggested step"), ("proposed", "Suggested"), ("rejected", "Rejected"), ("parked", "Not valid now")],
     "kind": [("", "Any kind"), ("idea", "Idea"), ("plan", "Plan"), ("build", "Build"), ("study", "Study"), ("discussion", "Discussion")],
 ]
 private let TYPE_ICON: [String: (String, Color)] = [
@@ -12,15 +12,17 @@ private let TYPE_ICON: [String: (String, Color)] = [
 private let ITEM_HELP: [String: String] = [
     "": "Every decision, step and question filed across threads. The tag shows who filed it, You or Claude. Open a title for its thread. Row buttons accept, reject, mark not valid now, mark replaced, or move it.",
     "decision": "Choices made in sessions. A suggested decision is accepted to keep it or rejected to drop it. A kept decision stays standing until marked replaced.",
-    "step": "Todos and bugs. Open the thread to start, tick or confirm them.",
+    "step": "Todos and bugs. The mark shows whether each one was proven.",
     "question": "Questions that wait for an answer. Answer them on Today or on the thread page.",
 ]
-private let STATE_LABEL = ["proposed": "suggested", "open": "to do", "doing": "in progress", "looks_done": "built, check it", "parked": "not valid now"]
-private let CLOSED: Set<String> = ["done", "answered", "settled", "rejected", "parked", "superseded"]
+let STATE_LABEL = ["proposed": "suggested", "open": "to do", "doing": "in progress", "eyes": "needs your eyes", "confirmed": "you confirmed", "said": "said done", "parked": "not valid now"]
+private let CLOSED: Set<String> = ["done", "proven", "confirmed", "said", "closed", "answered", "settled", "rejected", "parked", "superseded"]
 private let ROW_STATE_COLOR: [String: Color] = [
-    "open": .open, "doing": .moving, "done": .accent, "looks_done": .accent, "settled": .purple, "answered": .accent,
+    "open": .open, "doing": .moving, "done": .accent, "proven": .accent, "confirmed": .accent, "said": .mut, "eyes": .open, "suggested": .mut, "settled": .purple, "answered": .accent,
     "proposed": .mut, "rejected": .dropped, "parked": .mut,
 ]
+
+func standing(_ i: J) -> String { i["label"].s ?? i["state"].str }
 
 struct ItemsPage: View {
     @EnvironmentObject var store: Store
@@ -33,10 +35,10 @@ struct ItemsPage: View {
     var body: some View {
         let showClosed = closed || !(f["state"] ?? "").isEmpty
         let showSug = suggested || !(f["state"] ?? "").isEmpty
-        let nSug = (all ?? []).filter { $0["state"].str == "proposed" }.count
-        let rows = (all ?? []).filter { (showClosed || !CLOSED.contains($0["state"].str)) && (showSug || $0["state"].str != "proposed") }
-        let nClosed = (all ?? []).filter { CLOSED.contains($0["state"].str) }.count
-        let mix = Dictionary(grouping: rows, by: { $0["state"].str }).map { ($0.key, $0.value.count) }.sorted { $0.1 > $1.1 }
+        let nSug = (all ?? []).filter { ["proposed", "suggested"].contains(standing($0)) }.count
+        let rows = (all ?? []).filter { (showClosed || !CLOSED.contains(standing($0))) && (showSug || !["proposed", "suggested"].contains(standing($0))) }
+        let nClosed = (all ?? []).filter { CLOSED.contains(standing($0)) }.count
+        let mix = Dictionary(grouping: rows, by: { standing($0) }).map { ($0.key, $0.value.count) }.sorted { $0.1 > $1.1 }
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("Everything filed").font(.system(size: 15, weight: .semibold)).help(ITEM_HELP[f["type"] ?? ""] ?? ITEM_HELP[""]!)
@@ -133,7 +135,7 @@ struct ItemsPage: View {
     private func row(_ i: J) -> some View {
         let t = TYPE_ICON[i["tag"].str == "bug" ? "step" : i["type"].str] ?? TYPE_ICON["turn"]!
         let st = staleOf(i)
-        let state = i["state"].str
+        let state = standing(i)
         return HStack(spacing: 12) {
             Image(systemName: t.0).font(.system(size: 15)).foregroundStyle(t.1)
                 .frame(width: 36, height: 36).background(t.1.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))

@@ -1,11 +1,52 @@
 -- Read models. Each screen and command filters one of these views instead of repeating the joins.
 -- They are TEMP views, created on every connection, so they always match the binary and need no migration.
 
+-- A check with its latest run. `state` is passed, failed, unsaved (it passed, with uncommitted changes), unrun or eyes
+-- (waits for the user). `failed_before` is 1 when an earlier run of the same check failed.
+CREATE TEMP VIEW IF NOT EXISTS check_stat AS
+SELECT
+  k.id, k.claim, k.kind, k.command, k.place, k.step, k.repo, k.branch, k.session, k.created,
+  p.id AS proof_id, p.ts AS checked_at, p.sha, p.exit, p.seconds, p.output, p.owner, p.picture IS NOT NULL AS pictured,
+  CASE WHEN p.id IS NULL THEN CASE k.kind WHEN 'eyes' THEN 'eyes' ELSE 'unrun' END
+       WHEN p.exit!=0 THEN 'failed'
+       WHEN k.kind='merge' AND p.clean=0 THEN 'unsaved'
+       ELSE 'passed' END AS state,
+  EXISTS(SELECT 1 FROM proofs f WHERE f.check_id=k.id AND f.id<p.id AND f.exit NOT IN (0,126,127)) AS failed_before
+FROM checks k
+LEFT JOIN proofs p ON p.id=(SELECT MAX(x.id) FROM proofs x WHERE x.check_id=k.id)
+WHERE k.dropped IS NULL;
+
+-- Where a step stands, in one word that every screen, count and command uses:
+--   proven     every check passed, one of them on the running program and after the last merge check
+--   confirmed  the user said or ticked it
+--   said       an agent, a session or a commit says it is finished, and it has no check. With a check, only the check counts
+--   eyes       only a check the user has to look at is left
+--   doing, open, suggested, closed
+CREATE TEMP VIEW IF NOT EXISTS step_stat AS
+SELECT n.id, n.thread,
+  CASE
+    WHEN n.state IN ('superseded','rejected','parked') OR (n.state='proposed' AND n.stale LIKE 'superseded%') THEN 'closed'
+    WHEN n.state='done' AND n.done_by='owner' THEN 'confirmed'
+    WHEN k.n=k.passed AND k.real>0 AND k.first_real>COALESCE(k.last_merge,0) THEN 'proven'
+    WHEN k.eyes>0 AND k.passed+k.eyes=k.n THEN 'eyes'
+    WHEN k.n IS NULL AND (n.state IN ('done','looks_done') OR (n.state='proposed' AND n.stale LIKE 'done|%')) THEN 'said'
+    WHEN n.state='doing' THEN 'doing'
+    WHEN n.state='proposed' THEN 'suggested'
+    ELSE 'open'
+  END AS label
+FROM claims n
+LEFT JOIN (
+  SELECT step, COUNT(*) AS n, SUM(state='passed') AS passed, SUM(state='eyes') AS eyes, SUM(kind!='merge') AS real,
+    MIN(CASE WHEN kind!='merge' THEN proof_id END) AS first_real, MAX(CASE WHEN kind='merge' THEN proof_id END) AS last_merge
+  FROM check_stat WHERE step IS NOT NULL GROUP BY step) k ON k.step=n.id
+WHERE n.type='step';
+
 -- A work item: a decision, step, question or turn, with the source it cites and who last changed it.
 CREATE TEMP VIEW IF NOT EXISTS item AS
 SELECT
   n.id, n.type, n.thread, n.title, n.body, n.state, n.origin, n.tag, n.done_by, n.answer, n.stale, n.review, n.check_how,
   n.quote, n.created, n.updated, n.superseded_by, n.source_id, n.chunk_id,
+  (SELECT p.label FROM step_stat p WHERE p.id=n.id) AS label,
   s.ref AS source_ref, s.title AS source_title, s.kind AS source_kind, s.last_ts AS source_ts,
   (SELECT l.actor FROM log l WHERE l.target=n.id ORDER BY l.id DESC LIMIT 1) AS by_actor
 FROM claims n
@@ -37,8 +78,11 @@ SELECT
   (SELECT MAX(s.last_ts) FROM sources s WHERE s.thread=t.name AND s.kind='session') AS session_last,
   (SELECT COUNT(*) FROM claims q WHERE q.thread=t.name AND q.type='question' AND q.state='open') AS open_questions,
   (SELECT COUNT(*) FROM claims q WHERE q.thread=t.name AND q.type='question' AND q.state='open' AND q.origin!='owner') AS open_q,
-  (SELECT COUNT(*) FROM claims q WHERE q.thread=t.name AND q.type='step' AND q.state IN ('open','doing')) AS open_s,
-  (SELECT COUNT(*) FROM claims q WHERE q.thread=t.name AND q.type='step' AND q.state='done') AS done_s
+  (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label IN ('open','doing','eyes','suggested')) AS open_s,
+  (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label='suggested') AS suggested_s,
+  (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label='eyes') AS eyes_s,
+  (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label IN ('proven','confirmed')) AS done_s,
+  (SELECT COUNT(*) FROM step_stat q WHERE q.thread=t.name AND q.label='said') AS said_s
 FROM threads t;
 
 -- A source with the number of work items that cite it.

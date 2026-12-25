@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import { dayFmt } from '@/lib/api'
-import { builtOn, STEP_LOOK } from '@/components/Recap'
+import { builtOn } from '@/components/Recap'
+import { isFinished, stepLook } from '@/lib/next'
 import { useWidth, you } from '@/components/Story'
 import type { Item, RecapPart, ThreadDetail } from '@/lib/types'
 
-const DONE = new Set(['done', 'looks_done'])
 const GONE = new Set(['rejected', 'parked', 'superseded'])
-const when = (i: Item, last: string) => (DONE.has(i.state) ? builtOn(i, last) : (i.source_ts ?? i.created ?? '').slice(0, 10))
+const when = (i: Item, last: string) => (isFinished(i) ? builtOn(i, last) : (i.source_ts ?? i.created ?? '').slice(0, 10))
 const dayMs = (s: string) => Date.parse(s + 'T12:00:00')
 const AHEAD = 96
 const src = (i: Item) => (i.source_id ? `/source/${i.source_id}${i.chunk_id ? `?c=${i.chunk_id}` : ''}` : '')
@@ -21,13 +21,13 @@ function marksOf(p: RecapPart, byId: Map<string, Item>, last: string): Mark[] {
   for (const id of p.steps) {
     const i = byId.get(id)
     if (!i || GONE.has(i.state)) continue
-    out.push({ i, kind: DONE.has(i.state) ? 'built' : i.state === 'proposed' ? 'suggested' : 'open', day: when(i, last) })
+    out.push({ i, kind: isFinished(i) ? 'built' : i.label === 'suggested' ? 'suggested' : 'open', day: when(i, last) })
   }
   return out.sort((a, b) => a.day.localeCompare(b.day))
 }
 
 function Glyph({ m, color }: { m: Mark; color: string }) {
-  const tip = `${m.kind === 'decision' ? 'Decided' : m.kind === 'built' ? 'Built' : m.kind === 'open' ? 'To do' : 'Suggested'}, ${dayFmt(m.day)}: ${you(m.i.title)}`
+  const tip = `${m.kind === 'decision' ? 'Decided' : m.kind === 'built' ? (m.i.label === 'said' ? 'Said done' : 'Built') : m.kind === 'open' ? 'To do' : 'Suggested'}, ${dayFmt(m.day)}: ${you(m.i.title)}`
   const cls = 'block shrink-0 transition hover:scale-125'
   if (m.kind === 'decision') return <span title={tip} className={`${cls} size-[9px] rotate-45 rounded-[2px]`} style={{ background: '#d9d4ff', opacity: 0.85 }} />
   if (m.kind === 'built') return <span title={tip} className={`${cls} size-3 rounded-full`} style={{ background: color, boxShadow: `0 0 10px ${color}88` }} />
@@ -99,7 +99,7 @@ function Lane({ p, byId, color, open, toggle, t0, last }: { p: RecapPart; byId: 
             <ul className="flex flex-col gap-1.5">{[...steps].reverse().map((m) => (
               <li key={m.i.id} className="flex items-start gap-2.5 text-body">
                 <span className="mt-[5px]"><Glyph m={m} color={color} /></span>
-                <Link to={`?item=${m.i.id}`} className={`min-w-0 hover:text-ink ${m.kind === 'built' ? 'text-soft' : ''}`}>{you(m.i.title)}<span className="ml-2 text-cap" style={{ color: STEP_LOOK[m.i.state]?.c ?? '#84839a' }}>{m.kind === 'built' ? dayFmt(m.i.updated) : STEP_LOOK[m.i.state]?.label}</span></Link>
+                <Link to={`?item=${m.i.id}`} className={`min-w-0 hover:text-ink ${m.kind === 'built' ? 'text-soft' : ''}`}>{you(m.i.title)}<span className="ml-2 text-cap" style={{ color: stepLook(m.i).color }}>{m.kind === 'built' ? dayFmt(m.i.updated) : stepLook(m.i).label}</span></Link>
               </li>))}
             </ul>
           </div>

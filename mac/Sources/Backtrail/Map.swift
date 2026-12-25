@@ -222,19 +222,21 @@ struct MapView: View {
         case .item:
             let i = n.data
             let icon = i["tag"].str == "bug" ? "ladybug" : ["question": "questionmark.circle", "step": "checklist", "decision": "scale.3d"][i["type"].str] ?? "checklist"
-            let col: Color = i["type"].str == "question" ? .open : i["state"].str == "done" ? .accent : i["tag"].str == "bug" ? .dropped : .mut
+            let col: Color = i["type"].str == "question" ? .open : isFinished(i) ? stepLook(i).color : i["tag"].str == "bug" ? .dropped : .mut
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: icon).font(.system(size: 12)).foregroundStyle(col)
                         .frame(width: 24, height: 24).background(col.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     Text(i["title"].str).font(.system(size: 12.5)).lineLimit(2)
-                        .foregroundStyle(i["state"].str == "done" ? Color.mut : Color.ink).strikethrough(i["state"].str == "done", color: .mut)
+                        .foregroundStyle(isFinished(i) ? Color.mut : Color.ink).strikethrough(isFinished(i) && i["label"].str != "said", color: .mut)
                 }
                 HStack(spacing: 6) {
                     Text(i["type"].str.capitalized)
-                    if i["state"].str == "doing" { Text("doing").foregroundStyle(Color.moving) }
-                    if i["state"].str == "looks_done" { Text("looks done?").foregroundStyle(Color.accent) }
-                    if i["state"].str == "proposed" { Text("suggested").foregroundStyle(Color.moving) }
+                    if !i["label"].isNull && i["label"].str != "open" {
+                        Text(stepLook(i).name).foregroundStyle(stepLook(i).color)
+                    } else if i["state"].str == "proposed" {
+                        Text("Suggested").foregroundStyle(Color.moving)
+                    }
                 }
                 .font(.system(size: 11)).foregroundStyle(Color.mut)
             }
@@ -399,7 +401,7 @@ private struct ItemPanel: View {
                     .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.mut)
             }
             HStack(spacing: 8) {
-                if type == "step" && state != "done" { Button("Mark done") { run("/api/tick") }.buttonStyle(BtnStyle(kind: .primary)) }
+                if type == "step" && !["proven", "confirmed"].contains(it["label"].str) { Button("Mark done") { run("/api/tick") }.buttonStyle(BtnStyle(kind: .primary)) }
                 if type == "step" && (state == "open" || state == "doing") { Button(state == "doing" ? "Stop" : "Start") { run("/api/doing") }.buttonStyle(BtnStyle()) }
                 if state == "proposed" {
                     Button("Accept") { run("/api/review", ["accept": true]) }.buttonStyle(BtnStyle(kind: .primary))

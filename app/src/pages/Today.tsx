@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, CircleCheck, CircleHelp, Hourglass, Plus, Search } from 'lucide-react'
+import { Check, Eye, CircleHelp, Hourglass, Plus, Search } from 'lucide-react'
 import { dayFmt, hueOf, post, useApi } from '@/lib/api'
 import { useShell } from '@/components/Shell'
 import '@/next.css'
@@ -43,11 +43,11 @@ function NeedsYou({ done }: { done: () => void }) {
   const run = async (url: string, body: Record<string, unknown>) => { await post(url, body); done() }
   if (!today) return null
   const threads = today.threads
-  const looks = today.looks.slice(0, 3)
+  const eyes = today.eyes.slice(0, 3)
   const asks = today.waiting.slice(0, 3)
   const quiet = today.stale.slice(0, 4)
-  const rest = today.looks.length + today.waiting.length + today.stale.length - looks.length - asks.length - quiet.length
-  if (!looks.length && !asks.length && !quiet.length) return null
+  const rest = today.eyes.length + today.waiting.length + today.stale.length - eyes.length - asks.length - quiet.length
+  if (!eyes.length && !asks.length && !quiet.length) return null
   const proj = (t: string) => <Project name={t} color={hueOf(t, threads)} />
   return (
     <Panel glow="#fbbf24" title={<><span className="size-2 rounded-full bg-[#fbbf24] shadow-[0_0_10px_#fbbf24]" />Needs you</>}
@@ -57,10 +57,10 @@ function NeedsYou({ done }: { done: () => void }) {
           <Link to={`/thread/${encodeURIComponent(i.thread)}?item=${i.id}`} className="btn sm">Answer</Link>
         </Ask>
       ))}
-      {looks.map((i) => (
-        <Ask key={i.id} icon={<CircleCheck size={15} color={AMBER} />} label="Looks done" title={i.title} to={`/thread/${encodeURIComponent(i.thread)}`} project={proj(i.thread)}>
-          <button type="button" className="btn sm ok" onClick={() => run('/api/tick', { id: i.id })}><Check size={13} />Done</button>
-          <button type="button" className="btn sm" onClick={() => run('/api/notyet', { id: i.id })}>Not yet</button>
+      {eyes.map((i) => (
+        <Ask key={i.id} icon={<Eye size={15} color={AMBER} />} label="Needs your eyes" title={i.claim} to={`/thread/${encodeURIComponent(i.thread)}`} project={proj(i.thread)}>
+          <button type="button" className="btn sm ok" title={i.place} onClick={() => run('/api/seen', { id: i.id, works: true })}><Check size={13} />Works</button>
+          <button type="button" className="btn sm" title={i.place} onClick={() => run('/api/seen', { id: i.id, works: false })}>Doesn’t</button>
         </Ask>
       ))}
       {quiet.map((s) => {

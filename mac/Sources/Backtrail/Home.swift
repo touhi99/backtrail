@@ -193,14 +193,14 @@ private struct NeedsYou: View {
 
     var body: some View {
         let today = store.today
-        let allLooks = today?["looks"].arr ?? []
+        let allEyes = today?["eyes"].arr ?? []
         let allAsks = today?["waiting"].arr ?? []
         let allQuiet = today?["stale"].arr ?? []
         let asks = Array(allAsks.prefix(3))
-        let looks = Array(allLooks.prefix(3))
+        let eyes = Array(allEyes.prefix(3))
         let quiet = Array(allQuiet.prefix(4))
-        let rest = allLooks.count + allAsks.count + allQuiet.count - looks.count - asks.count - quiet.count
-        if !(looks.isEmpty && asks.isEmpty && quiet.isEmpty) {
+        let rest = allEyes.count + allAsks.count + allQuiet.count - eyes.count - asks.count - quiet.count
+        if !(eyes.isEmpty && asks.isEmpty && quiet.isEmpty) {
             HomePanel(title: AnyView(HStack(spacing: 8) { Circle().fill(AMBER).frame(width: 6, height: 6); Text("Needs you") })) {
                 Text(rest > 0 ? "\(rest) more on their projects" : "only what you can answer")
             } content: {
@@ -210,17 +210,17 @@ private struct NeedsYou: View {
                         Button("Answer") { store.go(.thread(i["thread"].str)) }.buttonStyle(BtnStyle(small: true))
                     }
                 }
-                ForEach(Array(looks.enumerated()), id: \.offset) { n, i in
-                    row(first: asks.isEmpty && n == 0, icon: AnyView(Image(systemName: "checkmark.circle").font(.system(size: 13)).foregroundStyle(AMBER)),
-                        label: "Looks done", title: i["title"].str, thread: i["thread"].str) {
-                        Button { run("/api/tick", i) } label: { HStack(spacing: 4) { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)); Text("Done") } }
-                            .buttonStyle(BtnStyle(kind: .ok, small: true))
-                        Button("Not yet") { run("/api/notyet", i) }.buttonStyle(BtnStyle(small: true))
+                ForEach(Array(eyes.enumerated()), id: \.offset) { n, i in
+                    row(first: asks.isEmpty && n == 0, icon: AnyView(Image(systemName: "eye").font(.system(size: 12)).foregroundStyle(AMBER)),
+                        label: "Needs your eyes", title: i["claim"].str, thread: i["thread"].str) {
+                        Button { run("/api/seen", i, ["works": true]) } label: { HStack(spacing: 4) { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)); Text("Works") } }
+                            .buttonStyle(BtnStyle(kind: .ok, small: true)).help(i["place"].str)
+                        Button("Doesn't") { run("/api/seen", i, ["works": false]) }.buttonStyle(BtnStyle(small: true)).help(i["place"].str)
                     }
                 }
                 ForEach(Array(quiet.enumerated()), id: \.offset) { n, s in
                     let age = max(0, Calendar.current.dateComponents([.day], from: day(s["since"].str) ?? .now, to: .now).day ?? 0)
-                    row(first: asks.isEmpty && looks.isEmpty && n == 0, icon: AnyView(Image(systemName: "hourglass").font(.system(size: 12)).foregroundStyle(AMBER)),
+                    row(first: asks.isEmpty && eyes.isEmpty && n == 0, icon: AnyView(Image(systemName: "hourglass").font(.system(size: 12)).foregroundStyle(AMBER)),
                         label: "Open \(age) days", title: s["title"].str, thread: s["thread"].str, age: age) {
                         Button("Keep") { run("/api/keep", s) }.buttonStyle(BtnStyle(small: true)).help("Still wanted; hide it here for 30 days")
                         Button("Park") { run("/api/review", s, ["accept": false, "park": true, "reason": "parked from Home"]) }

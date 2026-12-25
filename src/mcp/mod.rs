@@ -137,7 +137,7 @@ fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "project": {"type": "string"},
                 "type": {"type": "string", "enum": ["decision", "step", "question"]},
-                "state": {"type": "string", "description": "Optional state filter (e.g. open, done, decided)"},
+                "state": {"type": "string", "description": "Optional state filter: open, suggested, done (proven or confirmed by the user), said (said done, nothing checked it), settled, answered"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 50}
             }},
             "annotations": read_only
@@ -283,14 +283,15 @@ fn without_home(text: &str) -> String {
 fn recent(c: &Connection, project: &str, kind: &str, state: &str, limit: i64) -> String {
     let rows = db::rows(
         c,
-        "SELECT id, type, thread, title, state,
+        "SELECT id, type, thread, title, state, label,
                 (SELECT substr(COALESCE(NULLIF(c.asserted_at,''), c.created, ''),1,10) FROM claims c WHERE c.id=item.id) AS day,
                 (SELECT ifnull(c.speaker,'') FROM claims c WHERE c.id=item.id) AS speaker
          FROM item
          WHERE superseded_by IS NULL AND type != 'turn'
            AND (?1 = '' OR thread = ?1 OR thread IN (SELECT name FROM threads WHERE parent = ?1))
            AND (?2 = '' OR type = ?2)
-           AND (?3 = '' OR state = ?3)
+           AND (?3 = '' OR ifnull(label, state) = ?3 OR (?3 = 'done' AND label IN ('proven','confirmed'))
+             OR (?3 = 'open' AND label IN ('doing','eyes')))
          ORDER BY COALESCE(updated, created) DESC LIMIT ?4",
         params![project, kind, state, limit],
     );
@@ -306,7 +307,7 @@ fn threads(c: &Connection, state: &str) -> String {
         c,
         "SELECT t.name, COALESCE(t.state, '') AS state, COALESCE(t.kind, '') AS kind,
                 COALESCE(t.parent, '') AS parent, COALESCE(t.updated, t.created, '') AS updated,
-                (SELECT COUNT(*) FROM item i WHERE i.thread = t.name AND i.superseded_by IS NULL AND i.state = 'open') AS open_items
+                (SELECT COUNT(*) FROM item i WHERE i.thread = t.name AND i.superseded_by IS NULL AND (i.label IN ('open','doing','eyes','suggested') OR (i.type = 'question' AND i.state = 'open'))) AS open_items
          FROM threads t
          WHERE (?1 = '' OR LOWER(COALESCE(t.state, '')) = LOWER(?1))
          ORDER BY open_items DESC, updated DESC, t.name ASC",

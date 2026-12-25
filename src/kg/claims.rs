@@ -19,9 +19,12 @@ pub struct NewClaim<'a> {
 
 pub fn add(c: &Connection, claim: &NewClaim<'_>) -> anyhow::Result<String> {
     let relation = claim.kind.starts_with("relation:");
-    if !relation && !["state", "rationale"].contains(&claim.kind) {
+    if claim.kind == "state" {
+        anyhow::bail!("what is true now is read from the code and the running system, not filed");
+    }
+    if !relation && claim.kind != "rationale" {
         anyhow::bail!(
-            "type must be state, rationale or relation:<kind> (got {})",
+            "type must be rationale or relation:<kind> (got {})",
             claim.kind
         );
     }

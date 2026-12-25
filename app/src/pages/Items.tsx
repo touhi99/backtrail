@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { CircleHelp, ListTodo, Scale, Sparkles } from 'lucide-react'
 import { dayFmt, get, STALE_LABEL, staleOf } from '@/lib/api'
 import { useShell } from '@/components/Shell'
+import { standing } from '@/lib/next'
 import type { LucideIcon } from 'lucide-react'
 import type { Item } from '@/lib/types'
 import ItemActions, { Who } from '@/components/ItemActions'
@@ -11,7 +12,7 @@ import '@/next.css'
 
 const OPT = {
   type: [['', 'All types'], ['decision', 'Decisions'], ['step', 'Steps'], ['question', 'Questions'], ['turn', 'Turns']],
-  state: [['', 'Any state'], ['open', 'To do'], ['doing', 'In progress'], ['done', 'Done'], ['looks_done', 'Built, check it'], ['settled', 'Settled'], ['answered', 'Answered'], ['proposed', 'Suggested'], ['rejected', 'Rejected'], ['parked', 'Not valid now']],
+  state: [['', 'Any state'], ['open', 'To do'], ['doing', 'In progress'], ['eyes', 'Needs your eyes'], ['proven', 'Proven'], ['confirmed', 'You confirmed'], ['said', 'Said done'], ['suggested', 'Suggested step'], ['settled', 'Settled'], ['answered', 'Answered'], ['proposed', 'Suggested'], ['rejected', 'Rejected'], ['parked', 'Not valid now']],
   kind: [['', 'Any kind'], ['idea', 'Idea'], ['plan', 'Plan'], ['build', 'Build'], ['study', 'Study'], ['discussion', 'Discussion']],
 }
 const TYPE: Record<string, { icon: LucideIcon; c: string }> = {
@@ -20,12 +21,13 @@ const TYPE: Record<string, { icon: LucideIcon; c: string }> = {
 const HELP: Record<string, string> = {
   all: 'Every decision, step and question filed across threads. The tag shows who filed it, You or Claude. Open a title for its thread. Row buttons accept, reject, mark not valid now, mark replaced, or move it.',
   decision: 'Choices made in sessions. A suggested decision is accepted to keep it or rejected to drop it. A kept decision stays standing until marked replaced.',
-  step: 'Todos and bugs. Open the thread to start, tick or confirm them.',
+  step: 'Todos and bugs. The mark shows whether each one was proven.',
   question: 'Questions that wait for an answer. Answer them on Today or on the thread page.',
 }
-const STATE_LABEL: Record<string, string> = { proposed: 'suggested', open: 'to do', doing: 'in progress', looks_done: 'built, check it', parked: 'not valid now' }
-const CLOSED = ['done', 'answered', 'settled', 'rejected', 'parked', 'superseded']
-const STATE_C: Record<string, string> = { open: '#fbbf24', doing: '#60a5fa', done: '#34d399', looks_done: '#34d399', settled: '#c084fc', answered: '#34d399', proposed: '#8b8b95', rejected: '#fb7185', parked: '#8b8b95' }
+const STATE_LABEL: Record<string, string> = { proposed: 'suggested', open: 'to do', doing: 'in progress', eyes: 'needs your eyes', confirmed: 'you confirmed', said: 'said done', parked: 'not valid now' }
+const isSuggested = (i: Item) => ['proposed', 'suggested'].includes(standing(i))
+const CLOSED = ['done', 'proven', 'confirmed', 'said', 'closed', 'answered', 'settled', 'rejected', 'parked', 'superseded']
+const STATE_C: Record<string, string> = { open: '#fbbf24', doing: '#60a5fa', done: '#34d399', proven: '#34d399', confirmed: '#34d399', said: '#8b8b95', eyes: '#fbbf24', suggested: '#8b8b95', settled: '#c084fc', answered: '#34d399', proposed: '#8b8b95', rejected: '#fb7185', parked: '#8b8b95' }
 
 export default function Items() {
   const { today } = useShell()
@@ -33,16 +35,16 @@ export default function Items() {
   const f = { type: sp.get('type') ?? '', state: sp.get('state') ?? '', kind: sp.get('kind') ?? '', thread: sp.get('thread') ?? '' }
   const [all, setRows] = useState<Item[] | null>(null)
   const showClosed = sp.get('closed') === '1' || f.state !== ''
-  const nClosed = (all ?? []).filter((i) => CLOSED.includes(i.state)).length
+  const nClosed = (all ?? []).filter((i) => CLOSED.includes(standing(i))).length
   const showSug = sp.get('sug') === '1' || f.state !== ''
-  const nSug = (all ?? []).filter((i) => i.state === 'proposed').length
-  const rows = all && all.filter((i) => (showClosed || !CLOSED.includes(i.state)) && (showSug || i.state !== 'proposed'))
+  const nSug = (all ?? []).filter((i) => isSuggested(i)).length
+  const rows = all && all.filter((i) => (showClosed || !CLOSED.includes(standing(i))) && (showSug || !isSuggested(i)))
   const [tick, setTick] = useState(0)
   const reloadAll = () => setTick((t) => t + 1)
   useEffect(() => { get<Item[]>(`/api/items?type=${f.type}&state=${f.state}&kind=${f.kind}&thread=${encodeURIComponent(f.thread)}`).then(setRows) }, [f.type, f.state, f.kind, f.thread, tick])
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n) }
   const sel = (k: keyof typeof OPT) => <select className="input !w-auto !rounded-md !px-4" value={f[k]} onChange={(e) => set(k, e.target.value)}>{OPT[k].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-  const mix = useMemo(() => { const m: Record<string, number> = {}; (rows ?? []).forEach((i) => (m[i.state] = (m[i.state] ?? 0) + 1)); return Object.entries(m).sort((a, b) => b[1] - a[1]) }, [rows])
+  const mix = useMemo(() => { const m: Record<string, number> = {}; (rows ?? []).forEach((i) => (m[standing(i)] = (m[standing(i)] ?? 0) + 1)); return Object.entries(m).sort((a, b) => b[1] - a[1]) }, [rows])
   return (
     <div>
       <div className="nx-in flex items-baseline gap-3"><h2 className="text-head font-semibold" title={HELP[f.type] ?? HELP.all}>Everything filed</h2><span className="text-fine text-mut">Type above to search, or filter the list</span></div>
@@ -65,7 +67,7 @@ export default function Items() {
               </div>
               <div className="flex items-center gap-2 text-fine text-mut max-md:col-start-2 max-md:flex-wrap">
                 {st && <span className="nx-chip" style={{ background: '#fbbf2418', color: '#fbbf24' }}>{STALE_LABEL[st.kind]}</span>}
-                <Who i={i} /><span className="chip"><span className="size-1.5 rounded-full" style={{ background: STATE_C[i.state] ?? '#52525b' }} />{STATE_LABEL[i.state] ?? i.state}</span>
+                <Who i={i} /><span className="chip"><span className="size-1.5 rounded-full" style={{ background: STATE_C[standing(i)] ?? '#52525b' }} />{STATE_LABEL[standing(i)] ?? standing(i)}</span>
                 <span className="hidden w-[120px] truncate text-right lg:block">{i.thread}</span>
                 <span className="w-[52px] text-right tabular-nums">{dayFmt(i.source_ts ?? i.created)}</span>
               </div>

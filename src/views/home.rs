@@ -29,7 +29,7 @@ fn latest_work(c: &Connection, fam: &str) -> String {
 fn open_step(c: &Connection, id: &str) -> Option<String> {
     strings(
         c,
-        "SELECT title FROM claims WHERE id=?1 AND type='step' AND state IN ('open','doing','looks_done','proposed')",
+        "SELECT n.title FROM claims n JOIN step_stat p ON p.id=n.id WHERE n.id=?1 AND p.label IN ('open','doing','eyes','suggested')",
         &[&id],
     )
     .into_iter()

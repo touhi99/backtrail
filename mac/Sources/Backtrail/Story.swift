@@ -1,7 +1,6 @@
 import Charts
 import SwiftUI
 
-func isDone(_ s: String) -> Bool { s == "done" || s == "looks_done" }
 
 private func dayDate(_ s: String) -> Date {
     let f = DateFormatter()

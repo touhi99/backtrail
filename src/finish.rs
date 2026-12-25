@@ -120,8 +120,18 @@ pub fn finish(
                 logw(c, "check", "finish", id, &format!("done: {source}"));
             }
             _ => {
-                items::done(c, id, "evidence", &clip(&proof, 420))?;
-                logw(c, "check", "finish", id, &format!("done: {source}"));
+                if speaker == "owner" && items::confirmed(c, id, source, quote).is_ok() {
+                    logw(
+                        c,
+                        "check",
+                        "finish",
+                        id,
+                        &format!("the user said so: {source}"),
+                    );
+                } else {
+                    items::said_done(c, id, "evidence", &clip(&proof, 420));
+                    logw(c, "check", "finish", id, &format!("said done: {source}"));
+                }
             }
         }
     }

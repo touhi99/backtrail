@@ -7,14 +7,15 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{LazyLock, Mutex, OnceLock};
 
-const LISTED_OUT: [&str; 4] = ["proposed", "rejected", "parked", "superseded"];
-const LIVE_STEP: [&str; 3] = ["open", "doing", "looks_done"];
+const OPEN: [&str; 4] = ["eyes", "doing", "open", "suggested"];
+const FINISHED: [&str; 3] = ["proven", "confirmed", "said"];
 const PAGE_MADE: usize = 12;
 
 struct Light {
     id: String,
     kind: String,
     state: String,
+    label: String,
     title: String,
     origin: String,
     stale: String,
@@ -28,8 +29,11 @@ impl Light {
     fn day(&self) -> &str {
         day(self.source_ts.as_deref().unwrap_or(&self.created))
     }
-    fn listed_step(&self) -> bool {
-        self.kind == "step" && !LISTED_OUT.contains(&self.state.as_str())
+    fn open(&self) -> Option<usize> {
+        OPEN.iter().position(|x| *x == self.label)
+    }
+    fn finished(&self) -> Option<usize> {
+        FINISHED.iter().position(|x| *x == self.label)
     }
     fn built_on<'a>(&'a self, last: &'a str) -> &'a str {
         let u = day(self.updated.as_deref().unwrap_or(&self.created));
@@ -120,8 +124,8 @@ impl<'a> Project<'a> {
             .c
             .prepare(
                 "SELECT n.id, n.type, n.state, n.title, n.origin, ifnull(n.stale,''), ifnull(n.created,''),
-                        n.updated, s.last_ts, n.answer IS NOT NULL
-                 FROM claims n LEFT JOIN sources s ON s.id=n.source_id
+                        n.updated, s.last_ts, n.answer IS NOT NULL, ifnull(p.label,'')
+                 FROM claims n LEFT JOIN sources s ON s.id=n.source_id LEFT JOIN step_stat p ON p.id=n.id
                  WHERE n.thread=?1 AND n.type IN ('decision','step','question','turn')",
             )
             .expect("light items query");
@@ -140,6 +144,7 @@ impl<'a> Project<'a> {
                         updated: r.get(7)?,
                         source_ts: r.get(8)?,
                         has_answer: r.get(9)?,
+                        label: r.get(10)?,
                     })
                 })
                 .expect("run light items");
@@ -191,6 +196,7 @@ impl<'a> Project<'a> {
         want.iter()
             .filter_map(|id| by.get(*id).cloned())
             .map(|mut r| {
+                crate::proof::attach(self.c, &mut r);
                 let t = s(&r, "thread").to_string();
                 if t != self.name {
                     r["sub"] = json!(t);
@@ -419,19 +425,16 @@ fn made(sources: &[Value]) -> Vec<Value> {
 
 fn list_ids<'a>(items: &'a [Light], list: &str) -> Vec<&'a str> {
     let mut v: Vec<&Light> = match list {
-        "open" => items
-            .iter()
-            .filter(|i| i.listed_step() && i.state != "done")
-            .collect(),
-        "done" => items
-            .iter()
-            .filter(|i| i.listed_step() && i.state == "done")
-            .collect(),
+        "open" => items.iter().filter(|i| i.open().is_some()).collect(),
+        "done" => items.iter().filter(|i| i.finished().is_some()).collect(),
         "asks" => items
             .iter()
             .filter(|i| i.kind == "question" && i.state == "open" && i.origin == "owner")
             .collect(),
-        "proposed" => items.iter().filter(|i| i.state == "proposed").collect(),
+        "proposed" => items
+            .iter()
+            .filter(|i| i.state == "proposed" && i.finished().is_none())
+            .collect(),
         "rejected" => items
             .iter()
             .filter(|i| {
@@ -442,16 +445,14 @@ fn list_ids<'a>(items: &'a [Light], list: &str) -> Vec<&'a str> {
         _ => Vec::new(),
     };
     match list {
-        "open" => v.sort_by_key(|i| match i.state.as_str() {
-            "looks_done" => 0,
-            "doing" => 1,
-            _ => 2,
-        }),
+        "open" => v.sort_by_key(|i| i.open()),
         "done" => v.sort_by(|a, b| {
-            b.updated
-                .as_deref()
-                .unwrap_or("")
-                .cmp(a.updated.as_deref().unwrap_or(""))
+            a.finished().cmp(&b.finished()).then_with(|| {
+                b.updated
+                    .as_deref()
+                    .unwrap_or("")
+                    .cmp(a.updated.as_deref().unwrap_or(""))
+            })
         }),
         "proposed" => v.sort_by(|a, b| {
             let t = |i: &Light| i.source_ts.clone().unwrap_or_else(|| i.created.clone());
@@ -505,7 +506,7 @@ fn climb(
     let mut made: BTreeMap<String, i64> = BTreeMap::new();
     let mut decided: BTreeMap<String, i64> = BTreeMap::new();
     for i in items.iter().filter(|i| !away.contains(i.id.as_str())) {
-        if i.kind == "step" && matches!(i.state.as_str(), "done" | "looks_done") {
+        if i.finished().is_some() {
             add(&mut made, i.built_on(last));
         }
         if i.kind == "decision" && i.state == "settled" {
@@ -547,17 +548,12 @@ fn pick_next<'a>(items: &'a [Light], r: &Value, away: &HashSet<&str>) -> Vec<&'a
     let wanted: Vec<&Light> = ids(&r["next"])
         .into_iter()
         .filter_map(|id| by.get(id).copied())
-        .filter(|i| {
-            matches!(
-                i.state.as_str(),
-                "open" | "doing" | "looks_done" | "proposed"
-            )
-        })
+        .filter(|i| i.open().is_some() || (i.kind != "step" && i.state == "proposed"))
         .collect();
     let picked: HashSet<&str> = wanted.iter().map(|i| i.id.as_str()).collect();
     let mut rest: Vec<&Light> = items
         .iter()
-        .filter(|i| i.kind == "step" && LIVE_STEP.contains(&i.state.as_str()))
+        .filter(|i| i.open().is_some_and(|at| OPEN[at] != "suggested"))
         .filter(|i| !away.contains(i.id.as_str()) && !picked.contains(i.id.as_str()))
         .collect();
     rest.sort_by(|a, b| {
@@ -624,8 +620,12 @@ fn focus_of(p: &Project<'_>, items: &[Light], id: &str) -> Value {
             .position(|x| matches!(x.said, Said::Decision(d) if d == id))
             .unwrap_or(0);
         ("decisions", "settled", k)
-    } else if i.listed_step() {
-        let list = if i.state == "done" { "done" } else { "open" };
+    } else if i.kind == "step" {
+        let list = if i.finished().is_some() {
+            "done"
+        } else {
+            "open"
+        };
         ("steps", list, at(list))
     } else {
         ("steps", "asks", at("asks"))
@@ -686,7 +686,7 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
         let Some(k) = chapter_of(&chs, i.day()) else {
             continue;
         };
-        if i.kind == "step" && matches!(i.state.as_str(), "done" | "looks_done") {
+        if i.finished().is_some() {
             groups[k].0.push(&i.id);
         }
         if i.kind == "decision" && i.state == "settled" && i.id != s(&chs[k], "turn") {
@@ -743,8 +743,9 @@ pub fn page(c: &Connection, name: &str, item: &str) -> Value {
     let made = made(&sources);
     let count = |list: &str| list_ids(&items, list).len();
     let counts = json!({
-        "steps": items.iter().filter(|i| i.listed_step()).count(),
-        "done": count("done"), "open": count("open"), "asks": count("asks"),
+        "steps": items.iter().filter(|i| i.open().is_some() || i.finished().is_some()).count(),
+        "done": items.iter().filter(|i| matches!(i.label.as_str(), "proven" | "confirmed")).count(),
+        "said": items.iter().filter(|i| i.label == "said").count(), "open": count("open"), "asks": count("asks"),
         "proposed": count("proposed"), "rejected": count("rejected"),
         "sources": sources.len(), "artifacts": artifacts.len(), "made": made.len(),
     });

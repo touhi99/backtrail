@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom'
-import { Bug, CheckCheck, CircleHelp, FileText, Sparkles } from 'lucide-react'
+import { Bug, CircleHelp, FileText, Sparkles } from 'lucide-react'
 import { dayFmt, post, STALE_LABEL, staleOf } from '@/lib/api'
 import { Settled, Thumb } from '@/components/Story'
 import ItemActions, { Who } from '@/components/ItemActions'
 import More from '@/components/More'
 import { ListPaged } from '@/components/Paged'
 import Fold from '@/components/Fold'
-import { STEP_STATUS } from '@/lib/next'
+import { ProofLines, StepChip, StepMark } from '@/components/Proof'
+import { isFinished } from '@/lib/next'
 import type { ArtifactLink, FileFocus, Item, SourceStat, ThreadDetail } from '@/lib/types'
 
 export type Shelf = 'steps' | 'suggestions' | 'decisions' | 'artifacts' | 'sources'
@@ -24,7 +25,7 @@ function Panel({ title, count, children }: { title: string; count?: number | str
 }
 const Sub = ({ name }: { name?: string }) => name ? <span className="nx-chip mr-2 align-middle text-mut" style={{ background: '#ffffff0f' }}>{name}</span> : null
 const Empty = ({ children }: { children: React.ReactNode }) => <div className="px-5 pb-5 text-body text-mut">{children}</div>
-const Src = ({ i }: { i: Item }) => i.source_id ? <Link to={`/source/${i.source_id}${i.chunk_id ? `?c=${i.chunk_id}` : ''}`} className="mt-1 inline-flex items-center gap-1.5 text-fine text-mut hover:text-ink" title={i.state === 'looks_done' ? 'Where the step was planned. It does not show the built result.' : undefined}><FileText size={12} />{i.state === 'looks_done' ? 'Planned in: ' : ''}{i.source_title}</Link> : null
+const Src = ({ i }: { i: Item }) => i.source_id ? <Link to={`/source/${i.source_id}${i.chunk_id ? `?c=${i.chunk_id}` : ''}`} className="mt-1 inline-flex items-center gap-1.5 text-fine text-mut hover:text-ink" ><FileText size={12} />{i.source_title}</Link> : null
 
 type SourceRow = Pick<SourceStat, 'id' | 'kind' | 'title' | 'last_ts'>
 
@@ -37,23 +38,22 @@ export default function Filed({ d, shelf, setShelf, focus, color, done }: { d: T
 
   const stepRow = (s: Item) => (
     <div key={s.id} id={`item-${s.id}`} className="nx-row" style={{ gridTemplateColumns: '24px minmax(0,1fr) auto', alignItems: 'start', cursor: 'default', ...hl(s.id) }}>
-      <button type="button" aria-label="Done" onClick={() => tick('/api/tick', { id: s.id })} className="mt-0.5 grid size-5 place-items-center rounded-full border transition active:scale-90" style={{ borderColor: s.state === 'done' ? color : '#3a3a42', background: s.state === 'done' ? color : 'transparent' }}>
-        {s.state === 'done' && <CheckCheck size={12} color="#04130c" strokeWidth={3} />}
-      </button>
+      <StepMark i={s} />
       <div className="min-w-0">
-        <div className={`text-head ${s.state === 'done' ? 'text-mut line-through' : 'font-medium'}`}><Sub name={s.sub} />{s.tag === 'bug' && <Bug size={13} className="mr-1.5 inline text-dropped" />}{s.title}{STEP_STATUS[s.state] && <span title={STEP_STATUS[s.state].hint} className="nx-chip ml-2 align-middle" style={{ background: STEP_STATUS[s.state].color + '22', color: STEP_STATUS[s.state].color }}>{STEP_STATUS[s.state].label}</span>}</div>
-        {s.state !== 'done' && s.check_how && <More label="How to check" className="mr-3 mt-1 text-fine text-mut">{s.check_how}</More>}
-        {s.state === 'looks_done' && s.answer && <p className="mr-3 mt-1 text-body text-soft"><span className="text-mut">Claude says it built: </span>{s.answer}</p>}
-        {s.body && s.state !== 'done' && <p className="mr-3 mt-1 text-body text-soft">{s.body}</p>}
+        <div className={`text-head ${isFinished(s) ? `text-mut ${s.label === 'said' ? '' : 'line-through'}` : 'font-medium'}`}><Sub name={s.sub} />{s.tag === 'bug' && <Bug size={13} className="mr-1.5 inline text-dropped" />}{s.title}<StepChip i={s} /></div>
+        {!isFinished(s) && s.check_how && <More label="How to check" className="mr-3 mt-1 text-fine text-mut">{s.check_how}</More>}
+        <ProofLines checks={s.checks} />
+        {s.body && !isFinished(s) && <p className="mr-3 mt-1 text-body text-soft">{s.body}</p>}
         {s.blocked_by?.length ? <p className="mr-3 mt-1 text-fine text-mut">Blocked by {s.blocked_by.map((b, i) => <span key={b.id}>{i > 0 && ', '}<a href={`#item-${b.id}`} className="hover:text-ink">{b.title}</a></span>)}</p> : null}
-        {s.state === 'done' && (s.body || s.answer) && <More label="Detail" className="mr-3 text-fine text-mut">{s.body}{s.answer ? <span style={{ color }}> {s.answer}</span> : null}</More>}
+        {isFinished(s) && (s.body || s.answer) && <More label="Detail" className="mr-3 text-fine text-mut">{s.body}{s.answer ? <span style={{ color }}> {s.answer}</span> : null}</More>}
         <Src i={s} />
-        {s.origin === 'owner' && s.state !== 'done' && <div className="mt-1.5"><ItemActions i={s} done={done} /></div>}
+        {s.origin === 'owner' && !isFinished(s) && s.label !== 'suggested' && <div className="mt-1.5"><ItemActions i={s} done={done} /></div>}
       </div>
       <div className="flex items-center gap-2">
-        {(s.state === 'open' || s.state === 'doing') && <button className={`btn sm ${s.state === 'doing' ? '' : 'ghost'}`} onClick={() => tick('/api/doing', { id: s.id })}>{s.state === 'doing' ? 'Back to to-do' : 'Mark in progress'}</button>}
-        {s.state !== 'done' && <button className="btn sm" onClick={() => tick('/api/tick', { id: s.id })}>Done</button>}
-        {s.state !== 'done' && <button className="btn sm ghost" title="Not a problem or not needed any more. Kept on file, out of the list." onClick={() => { const reason = prompt('Why ignore it?'); if (reason !== null) tick('/api/review', { id: s.id, accept: false, park: true, reason }) }}>Ignore</button>}
+        {s.label === 'suggested' && <><button className="btn sm" onClick={() => tick('/api/review', { id: s.id, accept: true })}>Keep</button><button className="btn sm ghost" title="Not needed. Kept on file, out of the list." onClick={() => tick('/api/review', { id: s.id, accept: false, park: true, reason: 'Skipped from the project page' })}>Skip</button></>}
+        {s.label === 'said' && s.state !== 'proposed' && <button className="btn sm ghost" title="Put it back in the open list." onClick={() => tick('/api/notyet', { id: s.id })}>Not done</button>}
+        {(s.label === 'open' || s.label === 'doing') && <button className={`btn sm ${s.label === 'doing' ? '' : 'ghost'}`} onClick={() => tick('/api/doing', { id: s.id })}>{s.label === 'doing' ? 'Back to to-do' : 'Mark in progress'}</button>}
+        {(s.label === 'open' || s.label === 'doing' || s.label === 'eyes') && <><button className="btn sm" onClick={() => tick('/api/tick', { id: s.id })}>{s.label === 'eyes' ? 'It works' : 'Done'}</button><button className="btn sm ghost" title="Not a problem or not needed any more. Kept on file, out of the list." onClick={() => { const reason = prompt('Why ignore it?'); if (reason !== null) tick('/api/review', { id: s.id, accept: false, park: true, reason }) }}>Ignore</button></>}
       </div>
     </div>
   )
@@ -81,10 +81,10 @@ export default function Filed({ d, shelf, setShelf, focus, color, done }: { d: T
               <div className="min-w-0 flex-1"><div className="flex items-center gap-2 text-fine text-mut"><Who i={i} />Your question, {dayFmt(i.created)}</div><h3 className="mt-1 text-head font-semibold">{i.title}</h3>{i.body && <p className="mt-1 text-body text-soft">{i.body}</p>}</div></div>
           </section>
         ))}</ListPaged>}
-        <Panel title="Steps" count={`${counts.done} of ${counts.steps} done`}>
+        <Panel title="Steps" count={`${counts.open} open, ${counts.done} done${counts.said ? `, ${counts.said} said done but not proven` : ''}`}>
           {counts.open === 0 && <Empty>No open steps.</Empty>}
           {counts.open > 0 && <ListPaged<Item> name={name} list="open" size={10} stamp={d} start={at('open')}>{(rows) => rows.map(stepRow)}</ListPaged>}
-          <Fold key={focus?.id ?? ''} label="Done" count={counts.done} defaultOpen={focus?.list === 'done'}><ListPaged<Item> name={name} list="done" size={10} stamp={d} start={at('done')}>{(rows) => rows.map(stepRow)}</ListPaged></Fold>
+          <Fold key={focus?.id ?? ''} label="Finished" count={counts.done + counts.said} defaultOpen={focus?.list === 'done'}><ListPaged<Item> name={name} list="done" size={10} stamp={d} start={at('done')}>{(rows) => rows.map(stepRow)}</ListPaged></Fold>
         </Panel>
       </>}
       {shelf === 'suggestions' && <>

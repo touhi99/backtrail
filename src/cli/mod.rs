@@ -1,5 +1,6 @@
 mod dispatch;
 mod kg;
+mod prove;
 mod setup;
 
 struct Args(Vec<String>);

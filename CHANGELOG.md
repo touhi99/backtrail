@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `bt prove`: state what has to be true and the command that shows it. Backtrail runs the command and keeps the exit code,
+  output, picture, time and commit. A step closes when all its checks pass and one ran on the live app, and opens again
+  when a later run fails.
+- `bt prove gate` exits 0 only when every check of a branch passed on the named commit, for a hook that guards merges.
+- Steps show one label everywhere: Proven, You confirmed, Said done, Needs your eyes, In progress, To do or Suggested. A
+  step that only an agent, a session or a commit reports finished is "Said done" and is counted apart.
+- `bt done` closes a step only when it is proven or the user's own quoted words say so. `bt built` and the typed
+  `--proof` are removed; `bt reopen` is new.
+- Home asks for the checks only the user can see, with Works and Doesn't, instead of every step that looks done.
+- The brief counts suggested steps as open. It left them out and could say "0 open".
+- Notes about how something is now (`state` claims) are no longer collected. Database version 5 parks the unconfirmed
+  ones, after a backup.
 - A `state`, `rationale` or `relation` claim counts as said by the user only when the user said it. Assistant text pasted
   back into a turn counts as the assistant's, and text from a session summary or tool notice as `unknown`. `bt keep`
   corrects stored claims the same way; the ones kept automatically go back to `proposed`.

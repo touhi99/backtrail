@@ -43,7 +43,7 @@ fn transaction<T>(c: &Connection, body: impl FnOnce() -> anyhow::Result<T>) -> a
     }
 }
 
-const CURRENT_VERSION: i64 = 4;
+const CURRENT_VERSION: i64 = 5;
 
 pub fn run(c: &Connection, dir: &Path) -> anyhow::Result<()> {
     sql(c, "PRAGMA busy_timeout=8000; PRAGMA synchronous=NORMAL;")?;
@@ -84,6 +84,34 @@ pub fn run(c: &Connection, dir: &Path) -> anyhow::Result<()> {
     }
     if count(c, "PRAGMA user_version", &[]) < 4 {
         version_4(c)?;
+    }
+    if count(c, "PRAGMA user_version", &[]) < 5 {
+        version_5(c, dir)?;
+    }
+    Ok(())
+}
+
+fn version_5(c: &Connection, dir: &Path) -> anyhow::Result<()> {
+    if count(c, "SELECT COUNT(*) FROM sources", &[]) > 0 {
+        backup(c, dir, "backtrail.pre-proof.db")?;
+    }
+    let n = transaction(c, || {
+        let n = c.execute(
+            "UPDATE claims SET state='superseded', answer='parked: what is true now is read from the code and the running system', updated=?1
+             WHERE type='state' AND state='proposed'",
+            params![now()],
+        )?;
+        sql(c, "PRAGMA user_version=5")?;
+        Ok(n)
+    })?;
+    if n > 0 {
+        logw(
+            c,
+            "migrate",
+            "v5",
+            "claims",
+            &format!("{n} unchecked notes about the state of things parked"),
+        );
     }
     Ok(())
 }
