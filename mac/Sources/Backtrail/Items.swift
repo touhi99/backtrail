@@ -61,7 +61,7 @@ struct ItemsPage: View {
                                 ForEach(mix, id: \.0) { s, n in
                                     Capsule().fill(ROW_STATE_COLOR[s] ?? Color(hex: 0x52525b))
                                         .frame(width: max(2, (g.size.width - CGFloat(mix.count - 1) * 3) * CGFloat(n) / CGFloat(rows.count)))
-                                        .help("\(s.replacingOccurrences(of: "_", with: " ")): \(n)")
+                                        .help("\(STATE_LABEL[s] ?? s): \(n)")
                                 }
                             }
                         }
@@ -70,7 +70,7 @@ struct ItemsPage: View {
                             ForEach(mix, id: \.0) { s, n in
                                 HStack(spacing: 6) {
                                     Circle().fill(ROW_STATE_COLOR[s] ?? Color(hex: 0x52525b)).frame(width: 8, height: 8)
-                                    Text(s.replacingOccurrences(of: "_", with: " "))
+                                    Text(STATE_LABEL[s] ?? s)
                                     Text("\(n)").monospacedDigit()
                                 }
                                 .font(.system(size: 12)).foregroundStyle(Color.mut)

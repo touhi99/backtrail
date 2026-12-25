@@ -52,8 +52,8 @@ export default function Items() {
         <select className="input !w-auto !rounded-md !px-4" value={f.thread} onChange={(e) => set('thread', e.target.value)}><option value="">All threads</option>{(today?.threads ?? []).map((t) => <option key={t.name}>{t.name}</option>)}</select></div>
       {mix.length > 0 && (
         <div className="nx-in mt-4" style={{ '--d': '80ms' }}>
-          <div className="flex h-2 gap-[3px] overflow-hidden rounded-full">{mix.map(([s, n]) => <span key={s} title={`${s.replace('_', ' ')}: ${n}`} className="rounded-full" style={{ flex: n, background: STATE_C[s] ?? '#52525b' }} />)}</div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-fine text-mut">{mix.map(([s, n]) => <span key={s} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STATE_C[s] ?? '#52525b' }} />{s.replace('_', ' ')} <span className="tabular-nums">{n}</span></span>)}</div>
+          <div className="flex h-2 gap-[3px] overflow-hidden rounded-full">{mix.map(([s, n]) => <span key={s} title={`${STATE_LABEL[s] ?? s}: ${n}`} className="rounded-full" style={{ flex: n, background: STATE_C[s] ?? '#52525b' }} />)}</div>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-fine text-mut">{mix.map(([s, n]) => <span key={s} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STATE_C[s] ?? '#52525b' }} />{STATE_LABEL[s] ?? s} <span className="tabular-nums">{n}</span></span>)}</div>
         </div>
       )}
       <section className="nx-panel nx-in mt-4 overflow-hidden" style={{ '--d': '120ms' }}>

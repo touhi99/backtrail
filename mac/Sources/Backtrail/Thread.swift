@@ -268,11 +268,11 @@ struct ThreadView: View {
     }
 }
 
-let STALE_LABEL = ["in_effect": "Already in effect", "superseded": "Replaced later", "done": "Already done"]
+let STALE_LABEL = ["in_effect": "Already in effect", "superseded": "Replaced later", "done": "Said done"]
 
 func staleOf(_ i: J) -> (label: String, reason: String)? {
     let parts = (i["stale"].s ?? "").split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-    guard let k = parts.first, let l = STALE_LABEL[k] else { return nil }
+    guard let k = parts.first, let l = STALE_LABEL[k], k != "done" || i["label"].str.isEmpty else { return nil }
     return (l, parts.dropFirst().joined(separator: "|"))
 }
 
