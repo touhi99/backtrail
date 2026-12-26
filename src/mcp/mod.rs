@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
 
 use rusqlite::{Connection, OpenFlags, params};
@@ -145,9 +146,9 @@ fn tools() -> Value {
         {
             "name": "threads",
             "title": "All projects and threads",
-            "description": "List all Backtrail projects/threads with state, kind, parent, open item counts, and latest update.",
+            "description": "The projects active now, by name, then every project and thread with state, kind, parent, open item count and latest change.",
             "inputSchema": {"type": "object", "properties": {
-                "state": {"type": "string", "description": "Optional thread state filter (e.g. active, parked, done)"}
+                "state": {"type": "string", "description": "Optional state filter: active (in development), built, parked, dropped or open"}
             }},
             "annotations": read_only
         },
@@ -303,10 +304,15 @@ fn recent(c: &Connection, project: &str, kind: &str, state: &str, limit: i64) ->
 }
 
 fn threads(c: &Connection, state: &str) -> String {
+    let state = if state.eq_ignore_ascii_case("active") {
+        "moving"
+    } else {
+        state
+    };
     let rows = db::rows(
         c,
         "SELECT t.name, COALESCE(t.state, '') AS state, COALESCE(t.kind, '') AS kind,
-                COALESCE(t.parent, '') AS parent, COALESCE(t.updated, t.created, '') AS updated,
+                COALESCE(t.parent, '') AS parent, MAX(COALESCE(t.updated, t.created, ''), COALESCE((SELECT MAX(COALESCE(i.updated, i.created)) FROM item i WHERE i.thread = t.name), '')) AS updated,
                 (SELECT COUNT(*) FROM item i WHERE i.thread = t.name AND i.superseded_by IS NULL AND (i.label IN ('open','doing','eyes','suggested') OR (i.type = 'question' AND i.state = 'open'))) AS open_items
          FROM threads t
          WHERE (?1 = '' OR LOWER(COALESCE(t.state, '')) = LOWER(?1))
@@ -314,29 +320,42 @@ fn threads(c: &Connection, state: &str) -> String {
         params![state],
     );
     if rows.is_empty() {
-        return "No threads found.".into();
+        return if state.is_empty() {
+            "No threads found.".into()
+        } else {
+            format!("No project is {state}. A project is active, built, parked, dropped or open.")
+        };
     }
-    rows.iter()
-        .map(|r| {
-            let parent = s(r, "parent");
-            let parent_tag = if parent.is_empty() {
-                String::new()
-            } else {
-                format!(" (under {parent})")
-            };
-            let open = r["open_items"].as_i64().unwrap_or(0);
-            format!(
-                "{}{} [{} {}]: {} open · updated {}",
-                s(r, "name"),
-                parent_tag,
-                s(r, "kind"),
-                s(r, "state"),
-                open,
-                s(r, "updated")
-            )
+    let active: BTreeSet<&str> = rows
+        .iter()
+        .filter(|r| s(r, "state") == "moving")
+        .map(|r| match s(r, "parent") {
+            "" => s(r, "name"),
+            parent => parent,
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect();
+    let names = active.into_iter().collect::<Vec<_>>();
+    let lead = (!names.is_empty())
+        .then(|| format!("Active now, {} projects: {}", names.len(), names.join(", ")));
+    let lines = rows.iter().map(|r| {
+        let parent = s(r, "parent");
+        let parent_tag = if parent.is_empty() {
+            String::new()
+        } else {
+            format!(" (under {parent})")
+        };
+        let open = r["open_items"].as_i64().unwrap_or(0);
+        format!(
+            "{}{} [{} {}]: {} open · updated {}",
+            s(r, "name"),
+            parent_tag,
+            s(r, "kind"),
+            s(r, "state"),
+            open,
+            s(r, "updated")
+        )
+    });
+    lead.into_iter().chain(lines).collect::<Vec<_>>().join("\n")
 }
 
 fn prs(c: &Connection, repo: &str, state: &str, limit: i64) -> String {
