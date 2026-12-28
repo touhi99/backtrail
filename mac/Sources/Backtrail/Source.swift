@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SourceView: View {
     @EnvironmentObject var store: Store
-    @Environment(\.openURL) private var openURL
     let id: Int
     let chunk: Int?
     @State private var d: J?
@@ -44,10 +43,6 @@ struct SourceView: View {
                     Chip(text: span, color: .soft)
                     Chip(text: "\(s["nchunks"].int) passages", color: .soft)
                     Spacer()
-                    if s["kind"].str == "artifact" || s["kind"].str == "note" {
-                        Button { openURL(API.web("/source/\(id)")) } label: { Label("Formatted", systemImage: "arrow.up.right") }
-                            .buttonStyle(BtnStyle(kind: .ghost)).help("Opens the rendered page in the web app")
-                    }
                 }
                 Text(s["title"].str).font(.system(size: 22, weight: .semibold)).tracking(-0.3)
                     .frame(maxWidth: 720, alignment: .leading)

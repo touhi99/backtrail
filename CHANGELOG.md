@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Mac app is the only app. The web app is removed; its last version is on the `web` branch. `install.sh` no longer
+  needs Node.js, and `BT_FRONTEND` is gone.
 - Backtrail installs from a clone with `./install.sh`. The Homebrew formula, the prebuilt release archives and the GitHub
   Actions workflows are removed.
 - The MCP tool `threads` understands `active`, which its own description suggested and which always answered "No threads

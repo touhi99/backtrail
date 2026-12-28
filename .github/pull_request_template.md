@@ -3,4 +3,4 @@
 ## Check
 
 - [ ] `./scripts/check` passes
-- [ ] Screenshot attached for a UI change, from both the web app and the Mac app
+- [ ] Screenshot attached for a change to the Mac app

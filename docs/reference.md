@@ -10,7 +10,7 @@ Everyday commands:
 | Command | Purpose |
 | --- | --- |
 | `build` | Ingest sources, create configured entities and embed on first run |
-| `serve [--port N]` | Run the app |
+| `serve [--port N]` | Run the local server that the Mac app reads |
 | `mcp` | Read-only MCP server on stdio: `brief`, `search`, `item` and `recent` return items, never session text |
 | `brief [--thread T \| --all]` | Print what was decided and what is next |
 | `search <words>` | Search with cited sources |
@@ -39,10 +39,7 @@ handshake and `server/discover`. A client config entry:
 - `install.sh` links the binary as `bt` in `$BT_BIN_DIR` (default `~/.local/bin`). On macOS it also writes and loads
   the LaunchAgent `~/Library/LaunchAgents/dev.backtrail.serve.plist`, which runs `backtrail serve` from login.
   `BT_NO_AGENT=1` skips it. Elsewhere, run `bt serve`.
-- `BT_FRONTEND` picks the frontends: `web` (needs Node.js 22+), `mac` (needs macOS and Swift) or `both`. Unset, it is
-  `both` on macOS with Swift and `web` otherwise; in a terminal on macOS with Swift the script asks first.
-  `BT_NO_MAC_APP=1` means `web`. The server runs either way, since the Mac app reads its API; with `mac` alone the
-  binary holds no web pages.
+- On macOS with Swift it also builds the Mac app. `BT_NO_MAC_APP=1` skips it.
 - `BACKTRAIL_HOME` sets the data directory: default `~/Library/Application Support/Backtrail` on macOS,
   `~/.local/share/backtrail` elsewhere. The database is `0600` in a `0700` folder.
 - `mac/build.sh` rebuilds the Mac app alone.

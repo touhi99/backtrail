@@ -11,7 +11,7 @@ private struct Cover: View {
 
     var body: some View {
         if p["picture"].bool {
-            AsyncImage(url: API.web("/api/reading/cover?id=\(p["id"].int)")) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.04) }
+            AsyncImage(url: API.url("/api/reading/cover?id=\(p["id"].int)")) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.04) }
         }
     }
 }

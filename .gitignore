@@ -5,9 +5,6 @@
 .env
 .env.*
 /node_modules
-app/node_modules
-app/dist
-app/tsconfig.tsbuildinfo
 .DS_Store
 __pycache__/
 /config.json

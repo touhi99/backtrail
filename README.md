@@ -71,7 +71,7 @@ Per-agent setup: [`docs/harnesses.md`](docs/harnesses.md).
 
 ## Install
 
-With Rust 1.89+, plus Node.js 22+ for the web UI or Swift for the Mac app:
+With Rust 1.89+, plus Swift for the Mac app:
 
 ```bash
 git clone https://github.com/touhi99/backtrail.git
@@ -80,7 +80,7 @@ cd backtrail
 bt build
 ```
 
-`install.sh` asks which frontend to build (`web`, `mac`, or `both`; set `BT_FRONTEND` to pre-select) and which agents to connect, installs hooks and skills, and on macOS registers a LaunchAgent for `backtrail serve`. See [`docs/reference.md`](docs/reference.md).
+`install.sh` builds the `bt` command and, on macOS with Swift, the Mac app. It asks which agents to connect, installs hooks and skills, and on macOS registers a LaunchAgent for `backtrail serve`. See [`docs/reference.md`](docs/reference.md).
 
 For semantic search, [set up an embedding server](docs/reference.md#embeddings), then run `bt embed`.
 
@@ -98,7 +98,7 @@ Any MCP client can connect read-only via stdio:
 
 ## Usage
 
-- Web UI at `http://127.0.0.1:8799` (and `mac/Backtrail.app` on macOS with the Mac frontend).
+- The Mac app is `mac/Backtrail.app`, linked in `~/Applications`. On Linux, use `bt` and the MCP server.
 - `bt build` indexes all sessions and notes; the background server extracts them using one small-model call per session plus confirmation calls for reversals or completed steps. Set `compile.daily_cap` in `config.json` to cap daily extraction runs.
 - `bt search <words>` searches claims and transcripts with cited sources.
 - `bt brief [--thread <name> | --all]` prints active threads, settled decisions, and open steps.
