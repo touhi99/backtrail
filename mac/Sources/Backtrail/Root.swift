@@ -173,7 +173,6 @@ struct NavRow: View {
     var small = false
     var muted = false
     var turn = false
-    var external = false
     var action: () -> Void
     @State private var hover = false
 
@@ -187,9 +186,6 @@ struct NavRow: View {
                 if let dot { Dot(color: dot).shadow(color: dot.opacity(0.7), radius: 4).frame(width: 16) }
                 Text(label).lineLimit(1)
                 Spacer(minLength: 0)
-                if external && hover {
-                    Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.mut)
-                }
             }
             .font(.system(size: 13))
             .foregroundStyle(active || hover ? Color.ink : muted ? Color.mut : Color.soft)
@@ -208,6 +204,5 @@ struct NavRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help(external ? "Opens in the web app" : "")
     }
 }

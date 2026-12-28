@@ -13,28 +13,9 @@ cargo clippy --all-targets --quiet -- -D warnings
 step "tests"
 cargo test --quiet
 
-if [ -d app/node_modules ]; then
-  step "typescript"
-  (cd app && ./node_modules/.bin/tsc --noEmit -p .)
-
-  step "eslint"
-  (cd app && ./node_modules/.bin/eslint --max-warnings 0 src)
-else
-  printf '== typescript and eslint (skipped; app/node_modules is missing)\n'
-fi
-
 if command -v swift >/dev/null && [ "$(uname)" = Darwin ]; then
   step "swift"
   (cd mac && swift build --quiet)
-fi
-
-step "app parity"
-endpoints() { grep -rhoE "/api/[a-z0-9_/-]+" "$1" | sort -u; }
-gap=$(diff <(endpoints app/src) <(endpoints mac/Sources) | grep '^[<>]' || true)
-if [ -n "$gap" ]; then
-  echo "API endpoints used by only one app (< web, > mac):"
-  echo "$gap"
-  exit 1
 fi
 
 step "shell syntax"

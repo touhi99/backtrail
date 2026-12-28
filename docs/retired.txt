@@ -3,3 +3,6 @@ Mentions tab -> bt kg
 project map -> the project page
 brew tap -> ./install.sh
 brew services -> ./install.sh
+web app -> Mac app
+web UI -> Mac app
+BT_FRONTEND -> BT_NO_MAC_APP

@@ -1,42 +1,15 @@
 #!/bin/sh
 set -e
 cd "$(dirname "$0")"
-mac_ok=""
-[ "$(uname)" = Darwin ] && command -v swift >/dev/null && mac_ok=1
-frontend="${BT_FRONTEND:-}"
-[ -z "$frontend" ] && [ -n "$BT_NO_MAC_APP" ] && frontend=web
-if [ -z "$frontend" ]; then
-  frontend=web
-  [ -n "$mac_ok" ] && frontend=both
-  if [ -t 0 ] && [ -n "$mac_ok" ]; then
-    printf 'Frontend to install (web, mac or both) [%s]: ' "$frontend"
-    read -r answer
-    frontend="${answer:-$frontend}"
-  fi
-fi
-case "$frontend" in
-  web | mac | both) ;;
-  *) echo "Frontend must be web, mac or both (got $frontend)." >&2; exit 1 ;;
-esac
-[ "$frontend" = web ] || [ -n "$mac_ok" ] || { echo "The Mac app needs macOS and Swift." >&2; exit 1; }
-want_web=""
-[ "$frontend" = mac ] || want_web=1
 want_mac=""
-[ "$frontend" = web ] || want_mac=1
-tools="cargo"
-[ -n "$want_web" ] && tools="cargo node npm"
-for tool in $tools; do
-  command -v "$tool" >/dev/null || { echo "$tool is required but not installed." >&2; exit 1; }
-done
+[ "$(uname)" = Darwin ] && command -v swift >/dev/null && [ -z "$BT_NO_MAC_APP" ] && want_mac=1
+command -v cargo >/dev/null || { echo "cargo is required but not installed." >&2; exit 1; }
 command -v rustc >/dev/null && [ "$(rustc --version | awk '{print $2}' | awk -F. '{print $1*1000+$2}')" -lt 1089 ] \
   && { echo "Rust 1.89 or newer is required (found $(rustc --version))." >&2; exit 1; }
-[ -n "$want_web" ] && [ "$(node --version | tr -d v | cut -d. -f1)" -lt 22 ] \
-  && { echo "Node.js 22 or newer is required (found $(node --version))." >&2; exit 1; }
 if ! command -v gh >/dev/null || ! gh auth status >/dev/null 2>&1; then
   echo "Note: gh is not installed or logged in; GitHub PR checks are skipped until you run \`gh auth login\`."
 fi
 echo "Note: semantic search needs an OpenAI-compatible embedding server; without one search is keyword only. See docs/reference.md#embeddings."
-[ -z "$want_web" ] || (cd app && npm install && npm run build)
 cargo build --release
 bin_dir="${BT_BIN_DIR:-$HOME/.local/bin}"
 mkdir -p "$bin_dir"
@@ -116,11 +89,7 @@ PLIST
     printf '%s\n' "$new_plist" > "$plist"
     launchctl bootstrap "gui/$(id -u)" "$plist" && echo "Installed login agent $label ($plist)"
   fi
-  if [ -n "$want_web" ]; then
-    echo "The server starts at http://127.0.0.1:8799 (port: config.json key \"port\")."
-  else
-    echo "The server starts on port 8799 for the Mac app (port: config.json key \"port\")."
-  fi
+  echo "The server starts on port 8799 for the Mac app (port: config.json key \"port\")."
   echo "If macOS asks whether backtrail may access a folder, allow it; the server waits for the answer."
 fi
 if [ -n "$want_mac" ]; then

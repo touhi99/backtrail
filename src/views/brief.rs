@@ -6,7 +6,6 @@ macro_rules! say {
 
 use super::{decided, threads, waiting_on_claude, waiting_on_owner};
 use crate::clock::now;
-use crate::config::cfg;
 use crate::db::{rows, s};
 use rusqlite::Connection;
 use serde_json::Value;
@@ -264,8 +263,7 @@ pub fn brief(c: &Connection, only: Option<&str>, detail: Detail) -> String {
 
     say!(
         out,
-        "\nThe store is the source of truth: backtrail serve (http://127.0.0.1:{}). Sources are read only; notes carry no status.",
-        cfg().port
+        "\nThe store is the source of truth: the Backtrail Mac app and `bt`. Sources are read only; notes carry no status."
     );
     out
 }

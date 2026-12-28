@@ -66,7 +66,7 @@ enum API {
         return J(v: try JSONSerialization.jsonObject(with: data))
     }
 
-    static func web(_ path: String) -> URL { URL(string: base + path)! }
+    static func url(_ path: String) -> URL { URL(string: base + path)! }
 }
 
 enum Page: Hashable {

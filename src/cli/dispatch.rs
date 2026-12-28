@@ -21,7 +21,7 @@ const HELP: &str =
   bt build                    index sessions and notes; offers to read recent sessions
   bt brief [--thread T|--all] what was decided and what is next
   bt search <words>           search with cited sources
-  bt serve [--port N]         web app on port 8799
+  bt serve [--port N]         local server the Mac app reads, on port 8799
   bt mcp                      read-only MCP server on stdin and stdout, for agents
   bt hooks [status|install|remove] [--harness claude|codex|antigravity]
   bt status [--all]           which sessions are read into the trail, and why not

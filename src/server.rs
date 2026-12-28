@@ -12,45 +12,9 @@ type Reply = Response<std::io::Cursor<Vec<u8>>>;
 
 const WORKERS: usize = 4;
 
-#[derive(rust_embed::RustEmbed)]
-#[folder = "app/dist/"]
-#[allow_missing = true]
-struct Assets;
-
 fn png_reply(bytes: Vec<u8>) -> Reply {
     Response::from_data(bytes).with_header(
         Header::from_bytes("Content-Type", "image/png").expect("static header is valid"),
-    )
-}
-
-fn asset(path: &str) -> Option<Reply> {
-    let name = path.trim_start_matches('/');
-    let name = if name.is_empty() { "index.html" } else { name };
-    let file = match Assets::get(name) {
-        Some(file) => file,
-        None if name.starts_with("assets/") => return None,
-        None => Assets::get("index.html")?,
-    };
-    let mime = match name.rsplit('.').next().unwrap_or("") {
-        "js" => "text/javascript",
-        "css" => "text/css",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "woff2" => "font/woff2",
-        "json" => "application/json",
-        _ => "text/html; charset=utf-8",
-    };
-    let cache = if name.starts_with("assets/") {
-        "public, max-age=31536000, immutable"
-    } else {
-        "no-cache"
-    };
-    Some(
-        Response::from_data(file.data.to_vec())
-            .with_header(Header::from_bytes("Content-Type", mime).expect("static header is valid"))
-            .with_header(
-                Header::from_bytes("Cache-Control", cache).expect("static header is valid"),
-            ),
     )
 }
 
@@ -309,16 +273,6 @@ fn handle(c: &Connection, rq: &mut Request) -> Reply {
     let url = rq.url().to_string();
     let path = url.split('?').next().unwrap_or("/");
     let reply = match rq.method() {
-        Method::Get if !path.starts_with("/api/") => {
-            return asset(path).unwrap_or_else(|| {
-                let message = if Assets::get("index.html").is_none() {
-                    "the web app is not installed in this build; run install.sh with the web frontend"
-                } else {
-                    "not found"
-                };
-                error_reply(404, message)
-            });
-        }
         Method::Get if path == "/api/proof/picture" => {
             return crate::proof::picture(c, Query::parse(&url).id("id"))
                 .map_or_else(|| error_reply(404, "not found"), png_reply);

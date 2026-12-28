@@ -6,8 +6,8 @@ Describes the code as built. The full command list is in `commands.md`; everyday
 
 ## Overview
 
-A Rust binary with a SQLite database, a web app embedded in the binary and a SwiftUI Mac app (`mac/`) that reads the same
-JSON API. The binary writes the database; sources (session logs, notes, git history, artifact snapshots) are read.
+A Rust binary with a SQLite database and a local JSON API, and a SwiftUI Mac app (`mac/`) that reads that API. The
+binary writes the database; sources (session logs, notes, git history, artifact snapshots) are read.
 
 - The binary calls the embedding server (Ollama, `127.0.0.1:11434` unless `config.json` names another). Search,
   resolution candidates and the finish sweep use its vectors. When it does not answer, they fall back to word
@@ -55,7 +55,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `views/` | Read-only page data (`home.rs`, `reading.rs`, `thread.rs`, `browse.rs`, `brief.rs`, `today.rs`, `graph.rs`), with shared queries in `mod.rs`. `decided()` lists a project's latest settled decisions still in force, with who confirmed each; the brief uses it, and `/api/thread/page` falls back to it when the recap names no rules. `/api/thread/page` returns a project page of fixed size: the recap, counts, the climb chart's per-day totals, chapter groups and the items those name. Long lists (steps, suggestions, decisions, sources, artifacts, made, changes) come from `/api/thread/list` a page at a time, so opening a project costs the same at a year of history as at a week. |
 | `search.rs` | Hybrid chunk search (BM25 and vectors, merged by reciprocal rank fusion) and the item index. |
 | `check.rs` | `check`, `check --pairs`, `match`, `artifacts`, `show` and `log`. |
-| `proof/` | Checks and their runs: stating one and closing or opening its step (`mod.rs`), running it (`run.rs`), whether a commit is proven (`gate.rs`) and the text the user sees (`report.rs`). `check_stat` and `step_stat` in `sql/views.sql` turn them into one label that the CLI, the MCP server and both apps show. |
+| `proof/` | Checks and their runs: stating one and closing or opening its step (`mod.rs`), running it (`run.rs`), whether a commit is proven (`gate.rs`) and the text the user sees (`report.rs`). `check_stat` and `step_stat` in `sql/views.sql` turn them into one label that the CLI, the MCP server and the Mac app show. |
 | `prs/` | `bt prs`: GitHub state of linked PRs through `gh pr list`, one call per repo (`mod.rs`), and the PR part of `bt check` (`audit.rs`). |
 | `coverage.rs` | Session states (`complete`, `running`, `unread`, `behind`, `failed`, `excluded`) for `status`, the brief and the extraction queue. |
 | `server.rs` | Local HTTP server (`tiny_http`, loopback only): routes, request guard and the background scan. Each route calls one function. Four workers answer requests, each with its own database connection. |
@@ -69,8 +69,7 @@ JSON API. The binary writes the database; sources (session logs, notes, git hist
 | `changes.rs` | Finished changes of a project and its parts, read from the stored commits: day, plain line, link. |
 | `config.rs`, `clock.rs` | `config.json`, read once per process; UTC timestamps. |
 | `src/sql/` | `schema.sql` (tables), `views.sql` (the `item`, `fact`, `thread_stat`, `source_stat` and `entity_stat` read views that pages filter) and `migrate_unify.sql`. Other statements are inline next to the code that runs them. |
-| `app/` | React and Vite web app, built to `app/dist/` and embedded into the binary. Home and project pages are in the main bundle; Read, Memory, Decisions and the source page load on first visit. Hashed files under `assets/` are served as cacheable for a year, `index.html` as `no-cache`. |
-| `mac/` | SwiftUI Mac app, a client of the `/api` routes on `127.0.0.1:8799`. Keeps the last answer per route in memory, so a page shows it at once and refreshes. Built by `mac/build.sh`. Has the same pages and actions as the web app; `scripts/check` fails when an `/api` route is called by only one of the two apps. |
+| `mac/` | SwiftUI Mac app, a client of the `/api` routes on `127.0.0.1:8799`. Keeps the last answer per route in memory, so a page shows it at once and refreshes. Built by `mac/build.sh`. |
 
 ## Data
 
@@ -226,8 +225,8 @@ Rust code is formatted with `cargo fmt`. Tables are defined in `src/sql/schema.s
 `src/sql/views.sql`; a page or command filters a view instead of repeating its joins. Statements stay inline next to
 the code that runs them. A change to existing tables is a migration in `src/migrate.rs`.
 
-`scripts/check` runs format, Clippy, tests, TypeScript, ESLint and the Swift build. When `SLOP_CHECK` points at the
-local docs linter, it also checks docs and comments; CI runs the script without that optional step.
+`scripts/check` runs format, Clippy, tests and the Swift build. When `SLOP_CHECK` points at the
+local docs linter, it also checks docs and comments.
 
 - `db.rs`: the default data directory is made readable by its user only (it holds session text); a folder named by
   `BACKTRAIL_HOME` may hold other files and is left as it is. Entity ids and pre-version-1 fact ids are 32-bit FNV-1a;
@@ -318,7 +317,7 @@ local docs linter, it also checks docs and comments; CI runs the script without 
   rewritten only when its fingerprint (source count, settled decision count, last activity) changes. Ticking, keeping
   or skipping a step leaves it alone, so reviewing suggestions does not queue a paid rewrite; keeping or moving a
   decision does, because decisions shape the recap. It uses sonnet at $0.01 to $0.08 per thread.
-- Climb chart (`Climb.tsx`, `Climb.swift`): the story is drawn as one rising line, the running total of finished steps,
+- Climb chart (`Climb.swift`): the story is drawn as one rising line, the running total of finished steps,
   merged PRs and sessions. Decisions are dots on the line, not part of its height: a talk-heavy day files 40 decisions
   and would read as a big climb. Chapters are bands with their titles above. Release flags come from merged PR titles
   that hold a version number, the one fact that marks a release reliably. Gaps over 30 days and the quiet stretch up to today
@@ -343,11 +342,11 @@ local docs linter, it also checks docs and comments; CI runs the script without 
 - `migrate.rs`: the keep rule reads tables only, because the views do not exist yet while a database is being opened.
 - Mac app: day strings are UTC midnights and the trail uses a UTC calendar, since a local calendar drifts at daylight
   saving changes. Search shows the keyword answer first and replaces it when the embedding answer arrives.
-- Claims are written in the third person; both apps speak to the user.
+- Claims are written in the third person; the Mac app speaks to the user.
 
 ## Decision graph
 
-A project's Decisions page (`app/src/pages/DecisionGraph.tsx`, data from `kg/decisions.rs`).
+A project's Decisions page (`mac/Sources/Backtrail/Decisions.swift`, data from `kg/decisions.rs`).
 
 - A project (`/api/kg/decisions?project=&d=`): its decisions plus any decision a link reaches in another project. The
   server merges `restates` groups into one dot, picks the lanes (one per most common other subject, at least six) and
