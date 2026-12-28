@@ -19,7 +19,7 @@ body:
     id: os
     attributes:
       label: OS and Backtrail version
-      description: For example macOS 26.2, backtrail 0.2.0 (Homebrew)
+      description: For example macOS 26.2, backtrail 0.3.1
     validations:
       required: true
   - type: textarea

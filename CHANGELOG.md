@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Backtrail installs from a clone with `./install.sh`. The Homebrew formula, the prebuilt release archives and the GitHub
+  Actions workflows are removed.
 - The MCP tool `threads` understands `active`, which its own description suggested and which always answered "No threads
   found". For a state that does not exist it names the ones that do. Its first line names the
   projects active now, and the date of each project is its latest change.

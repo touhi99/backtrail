@@ -1,3 +1,5 @@
 Explore -> Memory
 Mentions tab -> bt kg
 project map -> the project page
+brew tap -> ./install.sh
+brew services -> ./install.sh
