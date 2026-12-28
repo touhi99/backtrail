@@ -71,27 +71,18 @@ Per-agent setup: [`docs/harnesses.md`](docs/harnesses.md).
 
 ## Install
 
-Homebrew (macOS and Linux):
+With Rust 1.89+, plus Node.js 22+ for the web UI or Swift for the Mac app:
 
 ```bash
-brew tap touhi99/backtrail https://github.com/touhi99/backtrail
-brew trust --formula touhi99/backtrail/backtrail
-brew install touhi99/backtrail/backtrail
-bt hooks install --harness claude
-brew services start backtrail
-bt build
-```
-
-For semantic search, [set up an embedding server](docs/reference.md#embeddings), then run `bt embed`.
-
-From source (Rust 1.89+, plus Node.js 22+ for the web UI or Swift for the Mac app):
-
-```bash
+git clone https://github.com/touhi99/backtrail.git
+cd backtrail
 ./install.sh
 bt build
 ```
 
 `install.sh` asks which frontend to build (`web`, `mac`, or `both`; set `BT_FRONTEND` to pre-select) and which agents to connect, installs hooks and skills, and on macOS registers a LaunchAgent for `backtrail serve`. See [`docs/reference.md`](docs/reference.md).
+
+For semantic search, [set up an embedding server](docs/reference.md#embeddings), then run `bt embed`.
 
 Claude Code can install the plugin instead of running `bt hooks install`:
 
@@ -107,7 +98,7 @@ Any MCP client can connect read-only via stdio:
 
 ## Usage
 
-- Web UI at `http://127.0.0.1:8799` (and `mac/Backtrail.app` on macOS source builds with the Mac frontend).
+- Web UI at `http://127.0.0.1:8799` (and `mac/Backtrail.app` on macOS with the Mac frontend).
 - `bt build` indexes all sessions and notes; the background server extracts them using one small-model call per session plus confirmation calls for reversals or completed steps. Set `compile.daily_cap` in `config.json` to cap daily extraction runs.
 - `bt search <words>` searches claims and transcripts with cited sources.
 - `bt brief [--thread <name> | --all]` prints active threads, settled decisions, and open steps.
