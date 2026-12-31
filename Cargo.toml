@@ -12,7 +12,7 @@ regex = "1.13.1"
 rusqlite = { version = "0.42.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
-tiny_http = "0.12.0"
+tiny_http = "0.12.2"
 ureq = { version = "3", default-features = false, features = ["json"] }
 
 # Lint policy: the library-only lints (missing docs, print_stdout, print_stderr,
