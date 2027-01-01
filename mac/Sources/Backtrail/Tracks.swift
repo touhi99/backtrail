@@ -49,7 +49,7 @@ struct TracksView: View {
                                     .background(span == k ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                                     .foregroundStyle(span == k ? Color.ink : Color.mut).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.fullArea)
                         }
                     }
                     .padding(2)
@@ -104,7 +104,7 @@ struct TracksView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fullArea)
             }
             if !sessions.isEmpty { Text("Sessions").font(.system(size: 12.5)).foregroundStyle(Color.mut).padding(.top, 4) }
             ForEach(Array(sessions.prefix(6).enumerated()), id: \.offset) { _, x in
@@ -115,7 +115,7 @@ struct TracksView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fullArea)
             }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).panel(radius: 16)
@@ -162,7 +162,7 @@ struct TracksView: View {
                         }
                         .padding(.horizontal, 14).frame(height: TRACK_H).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fullArea)
                     .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
                 }
             }

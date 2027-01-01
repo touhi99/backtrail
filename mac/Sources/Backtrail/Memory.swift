@@ -40,7 +40,7 @@ struct MemoryHeader: View {
                             .foregroundStyle(on ? Color.ink : Color.mut)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fullArea)
                 }
             }
             .padding(2)

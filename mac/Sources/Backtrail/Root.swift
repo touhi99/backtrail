@@ -16,6 +16,11 @@ struct RootView: View {
         .background(Color.side)
         .foregroundStyle(Color.ink)
         .task { await store.reload() }
+        .alert("Not saved", isPresented: Binding(get: { store.problem != nil }, set: { if !$0 { store.problem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(store.problem ?? "")
+        }
         .sheet(isPresented: Binding(get: { store.capture != nil }, set: { if !$0 { store.capture = nil } })) {
             CaptureSheet(thread: store.capture ?? nil)
         }
@@ -202,7 +207,7 @@ struct NavRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fullArea)
         .onHover { hover = $0 }
     }
 }

@@ -57,7 +57,7 @@ struct ReadView: View {
             .contentShape(Rectangle())
             .panel()
         }
-        .buttonStyle(.plain).help("Opens in the browser")
+        .buttonStyle(.fullArea).help("Opens in the browser")
     }
 }
 
@@ -75,7 +75,7 @@ struct ReadingRow: View {
                     }
                     .padding(.leading, 8).padding(.trailing, 18).padding(.vertical, 8).contentShape(Rectangle()).panel()
                 }
-                .buttonStyle(.plain).help(p["about"].str)
+                .buttonStyle(.fullArea).help(p["about"].str)
             }
         }
     }

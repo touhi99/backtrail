@@ -129,7 +129,7 @@ struct ItemsPage: View {
             Text(label).font(.system(size: 13)).foregroundStyle(Color.mut)
                 .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fullArea)
     }
 
     private func row(_ i: J) -> some View {
@@ -141,10 +141,10 @@ struct ItemsPage: View {
                 .frame(width: 36, height: 36).background(t.1.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             Button { store.go(.thread(i["thread"].str)) } label: {
                 Text(i["title"].str).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.fullArea)
             .help([i["body"].s, i["answer"].s].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 if let st { Chip(text: st.label, color: .open).fixedSize() }
                 WhoChip(i: i).fixedSize()

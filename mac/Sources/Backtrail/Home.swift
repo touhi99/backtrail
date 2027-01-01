@@ -190,7 +190,7 @@ private struct NeedLine: View {
 
     private func seen(_ works: Bool) {
         Task {
-            _ = try? await API.post("/api/seen", ["id": need.id, "works": works])
+            await store.save("/api/seen", ["id": need.id, "works": works])
             done()
         }
     }
@@ -215,7 +215,7 @@ private struct QuietCard: View {
             .panel()
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(over ? 0.18 : 0)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fullArea)
         .onHover { over = $0 }
     }
 }

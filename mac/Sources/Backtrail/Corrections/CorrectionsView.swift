@@ -272,7 +272,7 @@ struct CorrectionsView: View {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.mut)
                     .frame(width: 20, height: 20).contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.fullArea)
         }
         .padding(.leading, 12).padding(.trailing, 6).frame(height: 32)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -291,7 +291,7 @@ struct CorrectionsView: View {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.soft)
                         .frame(width: 28, height: 28).background(Color.white.opacity(0.06), in: Circle()).contentShape(Circle())
                 }
-                .buttonStyle(.plain).help("Clear")
+                .buttonStyle(.fullArea).help("Clear")
             }
             if n == 0 {
                 Text("No corrections match both filters. Remove one to widen it.").font(.system(size: 13)).foregroundStyle(Color.mut)
@@ -310,7 +310,7 @@ struct CorrectionsView: View {
                         .padding(.horizontal, 8).padding(.vertical, 7)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fullArea)
                 }
             }
             if let n, n > (msgs?["items"].arr.count ?? 0) {
@@ -354,7 +354,7 @@ struct CorrectionsView: View {
                                 .foregroundStyle(week == w["week"].str ? Color.ink : Color.mut)
                                 .frame(maxWidth: .infinity).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.fullArea)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -374,7 +374,7 @@ struct CorrectionsView: View {
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.line2, lineWidth: 1))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).help(style?.hint ?? "")
+                    .buttonStyle(.fullArea).help(style?.hint ?? "")
                 }
             }
         }

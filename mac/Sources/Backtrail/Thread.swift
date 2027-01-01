@@ -72,7 +72,7 @@ struct ThreadView: View {
                     Text(th["name"].str).font(.system(size: 26, weight: .bold)).tracking(-0.5)
                     HStack(spacing: 0) {
                         if let p = th["parent"].s, !p.isEmpty {
-                            Button { store.go(.thread(p)) } label: { (Text("Part of ") + Text(p).foregroundStyle(Color.soft) + Text(". ")) }.buttonStyle(.plain)
+                            Button { store.go(.thread(p)) } label: { (Text("Part of ") + Text(p).foregroundStyle(Color.soft) + Text(". ")) }.buttonStyle(.fullArea)
                         }
                         if let s = th["summary"].s { Text(s).lineLimit(1) }
                     }
@@ -121,7 +121,7 @@ struct ThreadView: View {
                     Label("Every decision, with what replaced what", systemImage: "arrow.right").labelStyle(TrailingIcon())
                         .font(.system(size: 13.5)).foregroundStyle(Color.soft)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fullArea)
             case .finished:
                 FinishedView(thread: name)
             case .filed:
@@ -154,7 +154,7 @@ struct ThreadView: View {
                     .background(shelf == t ? Color.white.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fullArea)
             }
         }
         .padding(4)
@@ -201,7 +201,7 @@ struct ThreadView: View {
                         .font(.system(size: 13.5)).foregroundStyle(Color.soft)
                         .padding(.horizontal, 20).padding(.vertical, 12).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fullArea)
                     if showDone { PagedRows(name, "done", size: 10) { s in StepRow(s: s, color: c) } }
                 }
             }
@@ -261,7 +261,7 @@ struct ThreadView: View {
                     .font(.system(size: 13.5)).foregroundStyle(Color.soft)
                     .padding(.horizontal, 20).padding(.vertical, 12).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fullArea)
                 if showRejected {
                     PagedRows(name, "rejected", size: 15) { i in
                         VStack(alignment: .leading, spacing: 3) {
@@ -340,7 +340,7 @@ struct StepRow: View {
                     Button { store.go(.source(s["source_id"].int, chunk: s["chunk_id"].int > 0 ? s["chunk_id"].int : nil)) } label: {
                         Label(s["source_title"].str, systemImage: "doc.text").font(.system(size: 12)).foregroundStyle(Color.mut)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fullArea)
                 }
                 if s["origin"].str == "owner" && !done && label != "suggested" { ItemActions(i: s).padding(.top, 2) }
             }
@@ -378,7 +378,7 @@ struct StepRow: View {
     private func act(_ path: String, _ extra: [String: Any] = [:]) {
         busy = true
         Task {
-            _ = try? await API.post(path, extra.merging(["id": s.id]) { a, _ in a })
+            await store.save(path, extra.merging(["id": s.id]) { a, _ in a })
             busy = false
             store.changed()
         }

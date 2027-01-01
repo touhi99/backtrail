@@ -1,4 +1,4 @@
-use super::{MAX_BODY, clip, update};
+use super::{clip, update};
 use crate::clock::now;
 use crate::db::logw;
 use rusqlite::Connection;
@@ -11,7 +11,6 @@ pub enum Verdict {
 }
 
 pub fn review(c: &Connection, id: &str, verdict: Verdict, reason: &str) -> bool {
-    let reason = clip(reason, MAX_BODY);
     let ts = now();
     let (ok, action) = match verdict {
         Verdict::Accept => (
@@ -39,7 +38,7 @@ pub fn review(c: &Connection, id: &str, verdict: Verdict, reason: &str) -> bool 
         }
     };
     if ok {
-        logw(c, "owner", action, id, &reason);
+        logw(c, "owner", action, id, reason);
     }
     ok
 }

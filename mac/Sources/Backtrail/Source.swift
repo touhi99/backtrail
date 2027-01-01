@@ -58,7 +58,7 @@ struct SourceView: View {
                                 .padding(.horizontal, 10).frame(height: 26).frame(maxWidth: 340)
                                 .background(Color(hex: 0x1c1c21), in: Capsule())
                             }
-                            .buttonStyle(.plain).modifier(HoverLift())
+                            .buttonStyle(.fullArea).modifier(HoverLift())
                         }
                         if items.count > 6 {
                             Text("\(items.count - 6) more filed from this").font(.system(size: 12)).foregroundStyle(Color.mut)

@@ -18,6 +18,12 @@ if command -v swift >/dev/null && [ "$(uname)" = Darwin ]; then
   (cd mac && swift build --quiet)
 fi
 
+step "button click areas"
+if git grep --untracked -nE 'buttonStyle\(\.plain\)|PlainButtonStyle' -- '*.swift'; then
+  echo "use .buttonStyle(.fullArea): a plain button ignores clicks on its empty space" >&2
+  exit 1
+fi
+
 step "shell syntax"
 for f in install.sh mac/build.sh skill/*.sh hooks/*.sh scripts/check; do bash -n "$f"; done
 

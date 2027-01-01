@@ -38,7 +38,7 @@ struct AskButton: View {
             .overlay(Capsule().strokeBorder(Color.white.opacity(ask.active ? 0.18 : hover ? 0.2 : 0.12), lineWidth: 1))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fullArea)
         .onHover { hover = $0 }
         .accessibilityAddTraits(ask.active ? .isSelected : [])
     }

@@ -9,6 +9,8 @@ struct CaptureSheet: View {
     @State private var detail = ""
     @State private var error = ""
     @FocusState private var focused: Bool
+    private static let maxText = 110
+    private static let maxDetail = 320
 
     private static let kinds: [(String, String, String, String)] = [
         ("step|todo", "Todo", "checklist", "A todo you own. Claude marks it built when it is, and you confirm."),
@@ -37,7 +39,7 @@ struct CaptureSheet: View {
                             .background(kind == k.0 ? Color.white.opacity(0.1) : .clear, in: Capsule())
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fullArea)
                 }
             }
             .padding(4)
@@ -48,6 +50,8 @@ struct CaptureSheet: View {
                 .textFieldStyle(.roundedBorder).controlSize(.large).focused($focused)
             TextField("Details (optional)", text: $detail, axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(3...5)
+            if textLeft < 20 { left(textLeft, "line", "Move the rest to the details.") }
+            if detailLeft < 40 { left(detailLeft, "details", "Shorten them to add this.") }
             Text(hint).font(.system(size: 12)).foregroundStyle(Color.mut)
             if !error.isEmpty { Text(error).font(.system(size: 12)).foregroundStyle(Color.dropped) }
             HStack {
@@ -55,7 +59,7 @@ struct CaptureSheet: View {
                 Button("Cancel") { dismiss() }.buttonStyle(BtnStyle()).keyboardShortcut(.cancelAction)
                 Button("Add") { submit() }.buttonStyle(BtnStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || thread.isEmpty)
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || thread.isEmpty || textLeft < 0 || detailLeft < 0)
             }
         }
         .padding(24)
@@ -67,13 +71,21 @@ struct CaptureSheet: View {
         }
     }
 
+    private var textLeft: Int { Self.maxText - text.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count }
+    private var detailLeft: Int { Self.maxDetail - detail.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count }
+
+    private func left(_ n: Int, _ field: String, _ advice: String) -> some View {
+        Text(n < 0 ? "The \(field) \(field == "line" ? "is" : "are") \(-n) characters too long. \(advice)" : "\(n) characters left in the \(field)")
+            .font(.system(size: 12)).foregroundStyle(n < 0 ? Color.dropped : Color.mut)
+    }
+
     private func submit() {
         let parts = kind.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         Task {
             do {
                 let r = try await API.post("/api/add", [
                     "thread": thread, "type": parts[0], "tag": parts[1],
-                    "text": String(text.prefix(110)), "body": String(detail.prefix(320)),
+                    "text": text.trimmingCharacters(in: .whitespacesAndNewlines), "body": detail.trimmingCharacters(in: .whitespacesAndNewlines),
                 ])
                 if r["ok"].bool { store.changed(); dismiss() } else { error = r["error"].s ?? "Not added" }
             } catch {
