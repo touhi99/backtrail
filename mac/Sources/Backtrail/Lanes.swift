@@ -149,7 +149,7 @@ struct LanesView: View {
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(showReplaced ? REPLACED_AMBER.opacity(0.4) : Color.line2, lineWidth: 1))
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-            .buttonStyle(.plain).help("Show or hide decisions that were replaced later")
+            .buttonStyle(.fullArea).help("Show or hide decisions that were replaced later")
         }
     }
 
@@ -166,7 +166,7 @@ struct LanesView: View {
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(on ? Color.line2 : Color.line, lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fullArea)
     }
 
     private func list(_ rows: [LaneRow], lanes: [String], order: [String]) -> some View {
@@ -231,7 +231,7 @@ struct LanesView: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Color.line.opacity(0.7)).frame(height: 1) }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fullArea)
     }
 
     private var hints: some View {

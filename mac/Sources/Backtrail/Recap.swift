@@ -124,7 +124,7 @@ struct NextCard: View {
     private func act(_ path: String, _ extra: [String: Any] = [:]) {
         busy = true
         Task {
-            _ = try? await API.post(path, extra.merging(["id": i.id]) { a, _ in a })
+            await store.save(path, extra.merging(["id": i.id]) { a, _ in a })
             busy = false
             store.changed()
         }
@@ -198,7 +198,7 @@ struct RecapCard: View {
                     if has { Text("Recap written \(dayFmt(view["written"].s)) from this project's sessions and decisions.") }
                     if has, !view["fresh"].bool, !running {
                         Button { write() } label: { Label("Newer work since then. Rewrite it", systemImage: "arrow.clockwise") }
-                            .buttonStyle(.plain).foregroundStyle(Color.soft)
+                            .buttonStyle(.fullArea).foregroundStyle(Color.soft)
                     }
                     if has, running { Label("Rewriting", systemImage: "hourglass").foregroundStyle(Color.soft) }
                     Spacer(minLength: 0)
@@ -211,7 +211,7 @@ struct RecapCard: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.fullArea)
                     }
                 }
                 .font(.system(size: 12.5)).foregroundStyle(Color.mut)
@@ -303,7 +303,7 @@ struct RecapCard: View {
             .font(.system(size: 12.5)).foregroundStyle(Color.soft).help(turn["quote"].s.map { "“\($0)”" } ?? "")
         }
         Button { onChapter(k) } label: { Label("What was built and decided", systemImage: "arrow.right").labelStyle(TrailingIcon()) }
-            .buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color).padding(.top, 2)
+            .buttonStyle(.fullArea).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color).padding(.top, 2)
     }
 
     private func nextBox(_ r: J, next: [J], partOf: [String: String], days: Int) -> some View {
@@ -325,7 +325,7 @@ struct RecapCard: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).foregroundStyle(Color.soft)
+                    .buttonStyle(.fullArea).foregroundStyle(Color.soft)
                 }
             }
             .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.mut)
@@ -344,12 +344,17 @@ struct RecapCard: View {
 
     private func write() {
         asked = true
-        Task { _ = try? await API.post("/api/recap", ["thread": d["thread"]["name"].str]); store.changed() }
+        Task {
+            if await !store.save("/api/recap", ["thread": d["thread"]["name"].str]) { asked = false }
+            store.changed()
+        }
     }
 
     private func move(_ away: [J]) {
         Task {
-            for e in away { _ = try? await API.post("/api/move", ["id": e["id"].str, "thread": e["to"].str]) }
+            for e in away {
+                guard await store.save("/api/move", ["id": e["id"].str, "thread": e["to"].str]) else { break }
+            }
             store.changed()
         }
     }

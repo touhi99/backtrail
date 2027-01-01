@@ -120,7 +120,7 @@ private struct PartLane: View {
                 }
                 .padding(.horizontal, 20).padding(.vertical, 16).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.fullArea)
             if open {
                 HStack(alignment: .top, spacing: 24) {
                     VStack(alignment: .leading, spacing: 7) {
@@ -153,7 +153,7 @@ private struct PartLane: View {
                                 }
                                 .font(.system(size: 13.5)).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.fullArea)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

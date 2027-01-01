@@ -39,7 +39,8 @@ enum API {
     }
 
     private static func load(_ path: String) async throws -> (J, Bool) {
-        let (data, _) = try await URLSession.shared.data(from: URL(string: base + path)!)
+        let (data, response) = try await URLSession.shared.data(from: URL(string: base + path)!)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         if let same = lock.withLock({ raw[path] == data ? memo[path] : nil }) { return (same, false) }
         let j = J(v: try JSONSerialization.jsonObject(with: data))
         lock.withLock {
@@ -62,7 +63,8 @@ enum API {
         rq.httpMethod = "POST"
         rq.setValue("application/json", forHTTPHeaderField: "Content-Type")
         rq.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, _) = try await URLSession.shared.data(for: rq)
+        let (data, response) = try await URLSession.shared.data(for: rq)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return J(v: try JSONSerialization.jsonObject(with: data))
     }
 
@@ -92,6 +94,7 @@ enum Page: Hashable {
 final class Store: ObservableObject {
     @Published var today: J?
     @Published var offline = false
+    @Published var problem: String?
     @Published var page: Page = .home
     @Published var back: [Page] = []
     @Published var sheet: Sheet?
@@ -140,6 +143,18 @@ final class Store: ObservableObject {
                 g.addTask { _ = try? await API.get("/api/reading") }
             }
         }
+    }
+
+    @discardableResult
+    func save(_ path: String, _ body: [String: Any]) async -> Bool {
+        do {
+            let reply = try await API.post(path, body)
+            if reply["ok"].bool { return true }
+            problem = reply["error"].s ?? "Nothing was changed. The item may have been handled already."
+        } catch {
+            problem = "Backtrail did not answer, so nothing was saved. \(error.localizedDescription)"
+        }
+        return false
     }
 
     func changed() {

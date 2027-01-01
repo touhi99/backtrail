@@ -110,7 +110,7 @@ struct SettledView: View {
             }
             if list.total > list.rows.count {
                 Button("Show \(min(12, list.total - list.rows.count)) more") { Task { await list.more(12) } }
-                    .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accent)
+                    .buttonStyle(.fullArea).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accent)
             }
         }
         .padding(20).panel(radius: 18)
@@ -153,12 +153,12 @@ struct MadeView: View {
                         .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).modifier(HoverLift())
+                    .buttonStyle(.fullArea).modifier(HoverLift())
                 }
             }
             if total > made.count {
                 Button("Show \(min(12, total - made.count)) more") { Task { if list.loaded { await list.more(12) } else { await list.load(made.count + 12) } } }
-                    .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accent)
+                    .buttonStyle(.fullArea).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accent)
             }
         }
         .padding(20).panel(radius: 18)
@@ -237,7 +237,7 @@ struct ArtifactsView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fullArea)
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 16)

@@ -13,7 +13,7 @@ struct ChangeLine: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(x["url"].str.isEmpty)
+        .buttonStyle(.fullArea).disabled(x["url"].str.isEmpty)
     }
 }
 

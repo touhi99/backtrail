@@ -63,7 +63,7 @@ struct ChapterList: View {
                                 FlowChips(prs: prs, arts: arts)
                                 if g["merged"].int > prs.count {
                                     Button("and \(g["merged"].int - prs.count) more finished", action: onAll)
-                                        .buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Color.mut)
+                                        .buttonStyle(.fullArea).font(.system(size: 11.5)).foregroundStyle(Color.mut)
                                 }
                             }
                         }
@@ -115,6 +115,6 @@ private struct FlowChips: View {
             .font(.system(size: 11.5)).foregroundStyle(Color.soft).padding(.horizontal, 10).padding(.vertical, 5)
             .background(Color.white.opacity(0.05), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fullArea)
     }
 }

@@ -42,7 +42,7 @@ struct ProofView: View {
                 }
                 .font(.system(size: 12.5)).foregroundStyle(Color.mut).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.fullArea)
             if open {
                 ForEach(checks) { line($0) }
             }

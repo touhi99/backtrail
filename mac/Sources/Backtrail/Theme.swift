@@ -110,6 +110,20 @@ struct BtnStyle: ButtonStyle {
     }
 }
 
+struct FullAreaButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .opacity(!isEnabled ? 0.5 : configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+extension ButtonStyle where Self == FullAreaButtonStyle {
+    static var fullArea: FullAreaButtonStyle { FullAreaButtonStyle() }
+}
+
 struct HoverLift: ViewModifier {
     @State private var hover = false
     func body(content: Content) -> some View {

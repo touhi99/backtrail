@@ -96,7 +96,7 @@ struct ItemActions: View {
 
     private func run(_ path: String, _ body: [String: Any]) {
         Task {
-            _ = try? await API.post(path, body.merging(["id": i.id]) { a, _ in a })
+            await store.save(path, body.merging(["id": i.id]) { a, _ in a })
             store.changed()
         }
     }

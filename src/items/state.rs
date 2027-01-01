@@ -135,7 +135,6 @@ pub fn rehome(c: &Connection) -> usize {
 }
 
 pub fn supersede(c: &Connection, id: &str, reason: &str) -> bool {
-    let reason = clip(reason, 200);
     let why = if reason.trim().is_empty() {
         "marked replaced in the app"
     } else {
@@ -147,7 +146,7 @@ pub fn supersede(c: &Connection, id: &str, reason: &str) -> bool {
         &[&id, &format!("superseded|{why}"), &now()],
     );
     if ok {
-        logw(c, "owner", "supersede", id, &reason);
+        logw(c, "owner", "supersede", id, reason);
     }
     ok
 }

@@ -328,7 +328,7 @@ struct Climb: View {
                     }
                     .padding(.horizontal, 6).frame(width: g.sw).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fullArea)
                 .onHover { if $0 { onHover(k) } }
             }
         }

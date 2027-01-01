@@ -355,7 +355,7 @@ private struct ChainPanel: View {
                 Text(s.h.quote.isEmpty ? s.h.title : "“\(s.h.quote)”").font(.system(size: 17)).foregroundStyle(alive ? Color.ink : Color.soft)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.fullArea)
             if !s.h.quote.isEmpty { Text(s.h.title).font(.system(size: 12.5)).foregroundStyle(Color.mut).fixedSize(horizontal: false, vertical: true) }
             if !s.because.isEmpty {
                 FlowChips(items: s.because) { b in
@@ -396,7 +396,7 @@ private struct FlowChips: View {
                     .font(.system(size: 12)).padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Color.purple.opacity(0.13), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).foregroundStyle(Color.purple)
                 }
-                .buttonStyle(.plain).help(b["title"].str)
+                .buttonStyle(.fullArea).help(b["title"].str)
             }
         }
     }
